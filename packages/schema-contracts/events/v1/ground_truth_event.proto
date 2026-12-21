@@ -1,0 +1,49 @@
+// packages/schema-contracts/events/v1/ground_truth_event.proto
+//
+// Published to the `ground_truth.raw` Kafka topic (Task 27, ADR-0017),
+// partitioned like `predictions.raw` by hash(tenant_id, model_id).
+// Produced by the Ingestion Service for `POST /v1/ground-truth` after
+// validation; consumed by the archival worker in its `ground_truth` mode,
+// which writes the raw label archive. The nightly batch worker joins the
+// archived labels to the archived predictions by prediction_event_id.
+//
+// EDD references:
+//   - FR-5 (Concept Drift Detection): ground truth may arrive delayed
+//   - §14 (lambda architecture): the nightly job joins late ground truth
+//   - §19: ground-truth late join, event-driven plus nightly catch-up
+//
+// Labels sent inline with a prediction stay in PredictionEvent.ground_truth;
+// this message carries only delayed labels.
+
+syntax = "proto3";
+
+package fddp.events.v1;
+
+option go_package = "packages/schema-contracts/events/v1;eventsv1";
+
+import "google/protobuf/timestamp.proto";
+import "events/v1/common.proto";
+
+message GroundTruthEvent {
+  // metadata.event_id is this label submission's own id (returned to the
+  // client); metadata.occurred_at is the arrival time at the Ingestion
+  // Service.
+  EventMetadata metadata = 1;
+
+  string model_id = 2;
+  string model_version_id = 3;
+
+  // The event_id of the prediction these labels apply to, as returned by
+  // POST /v1/predictions. Required.
+  string prediction_event_id = 4;
+
+  // Keyed by prediction output name (model_versions.prediction_schema);
+  // each label has the declared type of that output. Partial labels are
+  // allowed: a later submission for the same prediction replaces only the
+  // labels it carries.
+  map<string, FeatureValue> labels = 5;
+
+  // When the label was observed; set to the arrival time (the HTTP
+  // contract carries no label timestamp).
+  google.protobuf.Timestamp observed_at = 6;
+}

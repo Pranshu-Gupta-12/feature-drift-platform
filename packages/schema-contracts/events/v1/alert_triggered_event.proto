@@ -1,0 +1,65 @@
+// packages/schema-contracts/events/v1/alert_triggered_event.proto
+//
+// Published to the `alerts.triggered` Kafka topic (EDD §17.2), produced
+// by the Drift Compute -> Alert Rule evaluation path (§21) and consumed
+// by Notification Workers (§17.2).
+//
+// EDD references:
+//   - §21 (Alert Engine Architecture): breach -> dedup/suppression check
+//     -> create alert -> assign severity (magnitude & consecutive
+//     breaches) -> route to notification channels
+//   - §15.2: `alert_rules` (feature_name, metric_type, threshold,
+//     comparison) and `alerts` (severity, status) conceptual tables
+//   - §20: the detector catalog (PSI, KS-test, Chi-Squared, JS
+//     divergence, MMD, CUSUM/Page-Hinkley...) is explicitly described as
+//     pluggable/extensible, so metric_type is a string here rather than
+//     a fixed enum — enumerating it would hard-code a list the EDD
+//     itself says is not fixed.
+
+syntax = "proto3";
+
+package fddp.events.v1;
+
+option go_package = "packages/schema-contracts/events/v1;eventsv1";
+
+import "events/v1/common.proto";
+
+enum AlertSeverity {
+  ALERT_SEVERITY_UNSPECIFIED = 0;
+  ALERT_SEVERITY_WARNING = 1;
+  ALERT_SEVERITY_CRITICAL = 2;
+}
+
+// Only the states relevant at trigger-time are modeled here. Resolution
+// (`alerts.resolved_at`, EDD §15.2) is a database-lifecycle concern the
+// EDD does not describe as its own published event topic (§17.2 lists
+// only `alerts.triggered`), so it is intentionally out of this schema.
+enum AlertStatus {
+  ALERT_STATUS_UNSPECIFIED = 0;
+  ALERT_STATUS_NEW = 1;
+  ALERT_STATUS_ESCALATED = 2;
+}
+
+message AlertTriggeredEvent {
+  EventMetadata metadata = 1;
+
+  string alert_id = 2;
+  string alert_rule_id = 3;
+  string model_id = 4;
+  string model_version_id = 5;
+
+  // Empty for concept-drift (whole-model, not per-feature) alerts (§20
+  // "Concept drift... Rolling accuracy/AUC + change-point detection").
+  string feature_name = 6;
+
+  string metric_type = 7;
+  double threshold = 8;
+  double observed_value = 9;
+
+  // Drives severity assignment per §21: "Assign Severity (based on
+  // magnitude & consecutive breaches)".
+  int32 consecutive_breach_count = 10;
+
+  AlertSeverity severity = 11;
+  AlertStatus status = 12;
+}

@@ -1,0 +1,2050 @@
+openapi: 3.0.3
+info:
+  title: Feature Drift Detection Platform — Public API
+  version: "1.0"
+  description: >
+    Contract-only specification of the public REST API (EDD §24 —
+    Complete API List). This is a schema contract, not a running service:
+    no application code implements these endpoints yet (Phase 0, Task 4).
+    All endpoints are tenant-scoped implicitly via the authenticated
+    principal — never via a client-supplied tenant_id (EDD §24, "to
+    prevent tenant-spoofing").
+servers:
+  - url: https://api.example.invalid/v1
+    description: Placeholder — no environment is provisioned yet.
+
+security:
+  - ApiKeyAuth: []
+
+tags:
+  - name: Model Registry
+  - name: Baselines
+  - name: Ingestion
+  - name: Alert Rules
+  - name: Alerts
+  - name: Metrics/Query
+  - name: Notification Channels
+  - name: Tenant & Users
+  - name: API Keys
+  - name: Audit & Compliance
+  - name: Billing/Usage
+  - name: Backfill
+  - name: Platform
+
+paths:
+  # ---- Model Registry (EDD §24) ----
+  /models:
+    post:
+      tags: [Model Registry]
+      summary: Register a model
+      operationId: createModel
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ModelCreateRequest" }
+      responses:
+        "201":
+          description: Model registered
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Model" }
+    get:
+      tags: [Model Registry]
+      summary: List models
+      operationId: listModels
+      responses:
+        "200":
+          description: List of models
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/Model" }
+
+  /models/{id}:
+    get:
+      tags: [Model Registry]
+      summary: Get a model
+      operationId: getModel
+      parameters:
+        - $ref: "#/components/parameters/ModelId"
+      responses:
+        "200":
+          description: Model
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Model" }
+
+  /models/{id}/versions:
+    post:
+      tags: [Model Registry]
+      summary: Register a model version + feature schema
+      operationId: createModelVersion
+      parameters:
+        - $ref: "#/components/parameters/ModelId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ModelVersionCreateRequest" }
+      responses:
+        "201":
+          description: Model version registered
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ModelVersion" }
+
+  /models/{id}/versions/{version_id}:
+    patch:
+      tags: [Model Registry]
+      summary: Update model version status or performance spec
+      operationId: updateModelVersion
+      description: >
+        Sets either status (active/deprecated) or performance_spec (Task
+        27, ADR-0017): exactly one per request, so each PATCH is one audited
+        change. performance_spec null removes the spec; a spec is checked
+        against the version's stored prediction_schema.
+      parameters:
+        - $ref: "#/components/parameters/ModelId"
+        - $ref: "#/components/parameters/ModelVersionId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ModelVersionUpdateRequest" }
+      responses:
+        "200":
+          description: Updated model version
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ModelVersion" }
+
+  # ---- Baselines (EDD §24) ----
+  /models/{id}/versions/{version_id}/baselines:
+    get:
+      tags: [Baselines]
+      summary: List the baselines of a model version
+      operationId: listBaselines
+      description: >
+        Newest first, without computed_stats. `next_cursor` is present when
+        more baselines follow; pass it as `cursor` (Task 32). Human
+        credentials only (RBAC read).
+      security:
+        - BearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/ModelId"
+        - $ref: "#/components/parameters/ModelVersionId"
+        - name: limit
+          in: query
+          schema: { type: integer, minimum: 1, maximum: 100, default: 20 }
+        - name: cursor
+          in: query
+          schema: { type: string }
+      responses:
+        "200":
+          description: Baselines, newest first
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/BaselineList" }
+        "400":
+          description: Invalid limit or cursor
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ValidationError" }
+        "404":
+          description: Model version not found
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+    post:
+      tags: [Baselines]
+      summary: Register baseline (upload pointer or rolling-window config)
+      operationId: createBaseline
+      parameters:
+        - $ref: "#/components/parameters/ModelId"
+        - $ref: "#/components/parameters/ModelVersionId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/BaselineCreateRequest" }
+      responses:
+        "201":
+          description: Baseline registered
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Baseline" }
+
+  /models/{id}/versions/{version_id}/baselines/{baseline_id}:
+    get:
+      tags: [Baselines]
+      summary: Get baseline stats
+      operationId: getBaseline
+      parameters:
+        - $ref: "#/components/parameters/ModelId"
+        - $ref: "#/components/parameters/ModelVersionId"
+        - name: baseline_id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        "200":
+          description: Baseline
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Baseline" }
+
+  # ---- Ingestion (EDD §24) ----
+  /predictions:
+    post:
+      tags: [Ingestion]
+      summary: Stream single/batch prediction events
+      operationId: ingestPredictions
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/PredictionIngestRequest" }
+      responses:
+        "202":
+          description: >
+            Accepted — durably accepted for async processing (EDD §13.1;
+            not a synchronous confirmation that drift processing ran).
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/PredictionIngestAccepted" }
+        "400":
+          description: Validation failed (field-level errors, EDD §13.1)
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ValidationError" }
+
+  /predictions/batch-upload:
+    post:
+      tags: [Ingestion]
+      summary: Register a batch file (S3/GCS pointer) for async processing
+      operationId: registerBatchUpload
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/BatchUploadRequest" }
+      responses:
+        "202":
+          description: Batch upload registered for async processing
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/BatchUploadAccepted" }
+
+  /ground-truth:
+    post:
+      tags: [Ingestion]
+      summary: Submit delayed labels for concept drift
+      operationId: submitGroundTruth
+      description: >
+        Task 27 (ADR-0017). Labels one earlier prediction, identified by the
+        event_id that POST /predictions returned. The tenant is the
+        caller's. The model version must be the tenant's; each label must be
+        a declared prediction field of the same type (as for inline ground
+        truth). The label is joined to its prediction by the nightly batch
+        job if the prediction is at most 30 days older than the label
+        (configurable 7–90); unmatched or older labels are counted and
+        dropped there, not rejected here. A later label for the same
+        prediction and output replaces the earlier one.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/GroundTruthSubmission" }
+      responses:
+        "202":
+          description: >
+            Accepted for asynchronous processing; event_id is this label
+            submission's own id.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/PredictionIngestAccepted" }
+        "400":
+          description: Validation failed (field-level errors)
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ValidationError" }
+
+  # ---- Alert Rules (EDD §24) ----
+  /models/{id}/versions/{version_id}/alert-rules:
+    post:
+      tags: [Alert Rules]
+      summary: Create an alert rule
+      operationId: createAlertRule
+      description: >
+        Creates a static-threshold rule for one feature of a model version
+        (deprecated versions included). The tenant is taken from the
+        authenticated principal. Every successful create is recorded as an
+        `alert_rule.created` audit event in the same transaction.
+      security:
+        - BearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/ModelId"
+        - $ref: "#/components/parameters/ModelVersionId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/AlertRuleCreateRequest" }
+      responses:
+        "201":
+          description: Alert rule created
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AlertRule" }
+        "400":
+          description: >
+            Invalid path id, body (not valid UTF-8, not a single JSON object, larger
+            than 16 KiB, unknown field) or field value, including a feature that
+            is not in the version's feature_schema, a metric that does not suit
+            the feature type, or a threshold outside the metric's domain.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ValidationError" }
+        "401":
+          description: Missing or invalid bearer token (plain text `unauthorized`)
+          content:
+            text/plain:
+              schema: { type: string }
+        "403":
+          description: Authenticated but the role lacks this alert_rule action
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "404":
+          description: >
+            Model version not found. Identical for nonexistent versions, versions
+            of another model and resources of another tenant.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "500":
+          description: >
+            Internal error, including a failed audit write (the change is rolled back).
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+    get:
+      tags: [Alert Rules]
+      summary: List alert rules
+      operationId: listAlertRules
+      description: >
+        Rules of one model version, ordered by feature_name, metric_type and
+        id (bytewise). Unknown query parameters are ignored.
+      security:
+        - BearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/ModelId"
+        - $ref: "#/components/parameters/ModelVersionId"
+        - name: page
+          in: query
+          description: >
+            1-based page number. A page whose offset ((page - 1) × page_size)
+            would not fit a signed 64-bit integer is rejected with 400
+            "page is too large".
+          schema: { type: integer, format: int64, minimum: 1, default: 1 }
+        - name: page_size
+          in: query
+          schema: { type: integer, minimum: 1, maximum: 200, default: 50 }
+      responses:
+        "200":
+          description: Alert rules (an empty array past the last page)
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/AlertRule" }
+        "400":
+          description: >
+            Invalid path id, or a page / page_size that is not a decimal integer in
+            range, is repeated, or makes the offset too large ("page is too
+            large").
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ValidationError" }
+        "401":
+          description: Missing or invalid bearer token (plain text `unauthorized`)
+          content:
+            text/plain:
+              schema: { type: string }
+        "403":
+          description: Authenticated but the role lacks this alert_rule action
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "404":
+          description: >
+            Model version not found. Identical for nonexistent versions, versions
+            of another model and resources of another tenant.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "500":
+          description: >
+            Internal error, including a failed audit write (the change is rolled back).
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+
+  /models/{id}/versions/{version_id}/alert-rules/{rule_id}:
+    patch:
+      tags: [Alert Rules]
+      summary: Update an alert rule
+      operationId: updateAlertRule
+      description: >
+        Changes only the supplied fields (last write wins). feature_name and
+        metric_type are immutable. Every successful update is recorded as an
+        `alert_rule.updated` audit event (before and after values of the
+        supplied fields) in the same transaction.
+      security:
+        - BearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/ModelId"
+        - $ref: "#/components/parameters/ModelVersionId"
+        - name: rule_id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/AlertRuleUpdateRequest" }
+      responses:
+        "200":
+          description: Updated alert rule
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AlertRule" }
+        "400":
+          description: >
+            Invalid path id, body (as for create), an empty object, an immutable or
+            unknown field, or a threshold outside the stored metric's domain.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ValidationError" }
+        "401":
+          description: Missing or invalid bearer token (plain text `unauthorized`)
+          content:
+            text/plain:
+              schema: { type: string }
+        "403":
+          description: Authenticated but the role lacks this alert_rule action
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "404":
+          description: >
+            Alert rule not found. Identical for nonexistent rules, rules of another
+            version or model and resources of another tenant.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "500":
+          description: >
+            Internal error, including a failed audit write (the change is rolled back).
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+    delete:
+      tags: [Alert Rules]
+      summary: Delete an alert rule
+      operationId: deleteAlertRule
+      description: >
+        Deletes a rule that no alert references. Every successful delete is
+        recorded as an `alert_rule.deleted` audit event in the same
+        transaction.
+      security:
+        - BearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/ModelId"
+        - $ref: "#/components/parameters/ModelVersionId"
+        - name: rule_id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        "204":
+          description: Deleted
+        "400":
+          description: >
+            Invalid path id.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ValidationError" }
+        "401":
+          description: Missing or invalid bearer token (plain text `unauthorized`)
+          content:
+            text/plain:
+              schema: { type: string }
+        "403":
+          description: Authenticated but the role lacks this alert_rule action
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "404":
+          description: >
+            Alert rule not found. Identical for nonexistent rules, rules of another
+            version or model and resources of another tenant.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "409":
+          description: >
+            The rule is referenced by alerts; disable it instead. Nothing is
+            deleted.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "500":
+          description: >
+            Internal error, including a failed audit write (the change is rolled back).
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+
+  # ---- Alerts (EDD §24) ----
+  /alerts:
+    get:
+      tags: [Alerts]
+      summary: List alerts (filterable by model, severity, status, time range)
+      operationId: listAlerts
+      description: >
+        The tenant's alerts, newest first by `triggered_at`, each with its
+        rule's context and the alert engine's evidence (Task 33,
+        ADR-0023). `from` and `to` bound `triggered_at` (from inclusive, to
+        exclusive). `next_cursor` is present when more alerts follow; pass
+        it as `cursor`. Human credentials only (RBAC read on `alert_rule`).
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: model_id
+          in: query
+          schema: { type: string, format: uuid }
+        - name: model_version_id
+          in: query
+          schema: { type: string, format: uuid }
+        - name: severity
+          in: query
+          schema: { $ref: "#/components/schemas/AlertSeverity" }
+        - name: status
+          in: query
+          schema: { $ref: "#/components/schemas/AlertStatus" }
+        - name: from
+          in: query
+          schema: { type: string, format: date-time }
+        - name: to
+          in: query
+          schema: { type: string, format: date-time }
+        - name: limit
+          in: query
+          schema: { type: integer, minimum: 1, maximum: 100, default: 20 }
+        - name: cursor
+          in: query
+          schema: { type: string }
+      responses:
+        "200":
+          description: Alerts, newest first
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AlertList" }
+        "400":
+          description: Invalid filter, limit or cursor
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ValidationError" }
+
+  /alerts/{id}:
+    patch:
+      tags: [Alerts]
+      summary: Acknowledge/resolve an alert
+      operationId: updateAlert
+      description: >
+        new or escalated → acknowledged; new, escalated or acknowledged →
+        resolved (sets `resolved_at`). Acknowledging an acknowledged alert
+        changes nothing (200). A resolved alert cannot change (409). Each
+        change is audited (`alert.acknowledged`, `alert.resolved`). Human
+        credentials only (RBAC update on `alert_rule`; Task 33, ADR-0023).
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/AlertUpdateRequest" }
+      responses:
+        "200":
+          description: Updated alert
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Alert" }
+        "400":
+          description: Invalid id or body
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ValidationError" }
+        "404":
+          description: Alert not found
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "409":
+          description: The alert is already resolved
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+
+  # ---- Metrics/Query (EDD §24) ----
+  /models/{id}/versions/{version_id}/drift:
+    get:
+      tags: [Metrics/Query]
+      summary: Query drift metric time series
+      operationId: getDriftTimeSeries
+      description: >
+        Drift metrics of one model version (Task 17, ADR-0004): the raw
+        5-minute windows by default, or the batch rollups of one hour or
+        one day with `resolution` (Task 26, ADR-0016). Returns one series
+        per (feature_name, metric_type, computed_by); stream and batch rows
+        are never merged, and rollups are always computed_by `batch`. The range
+        is the half-open interval [now - window, now) on window_start,
+        with now taken from the server clock in UTC. At most 10,000
+        points are returned; a query matching more is rejected with 400
+        and returns no data. Machine credentials (X-Api-Key) must carry
+        the `query:read` scope; human credentials (Bearer, OIDC) are
+        authorized by the RBAC `model/model_version` read grant. Sending
+        both credential headers is rejected with 401. Unknown query
+        parameters are ignored. With `reprocess_job_id` (Task 28,
+        ADR-0018) the series are the results of that reprocess job of this
+        model version instead (data-drift metrics only, every series
+        computed_by `batch`), over the job's days; `window` must then not be
+        sent.
+      security:
+        - ApiKeyAuth: []
+        - BearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/ModelId"
+        - $ref: "#/components/parameters/ModelVersionId"
+        - name: window
+          in: query
+          description: >
+            Relative range ending now: 1h–168h or 1d–7d (raw 5-minute
+            data; at most 7 days). Defaults to 24h. May appear at most
+            once.
+          schema:
+            type: string
+            pattern: "^(([1-9]|[1-9][0-9]|1[0-5][0-9]|16[0-8])h|[1-7]d)$"
+            default: 24h
+        - name: feature_name
+          in: query
+          description: >
+            Exact feature names to include. Repeatable, at most 100
+            occurrences and at most 50 distinct values; each value 1–256
+            bytes of valid UTF-8 without NUL. Duplicates are ignored.
+          style: form
+          explode: true
+          schema:
+            type: array
+            maxItems: 100
+            items: { type: string }
+        - name: metric_type
+          in: query
+          description: >
+            Metric types to include. Repeatable, at most 8 occurrences.
+            Duplicates are ignored. The concept-drift metrics (Task 27,
+            ADR-0017: accuracy, f1, auc, brier, ece, macro_f1, label_count
+            and their cusum_ statistics) are daily values and are accepted
+            only with resolution=1d; for them feature_name is the label
+            (prediction output) name.
+          style: form
+          explode: true
+          schema:
+            type: array
+            maxItems: 8
+            items:
+              type: string
+              enum: [psi, ks, chi_squared, js_divergence, accuracy, f1, auc, brier, ece, macro_f1, label_count, cusum_accuracy, cusum_f1, cusum_auc, cusum_brier, cusum_ece, cusum_macro_f1]
+        - name: resolution
+          in: query
+          description: >
+            `5m` (default): the 5-minute windows of the stream and the
+            nightly batch. `1h` or `1d`: the batch rollups, exact hourly or
+            daily windows recomputed from the raw archive (Task 26). May
+            appear at most once.
+          schema:
+            type: string
+            enum: ["5m", "1h", "1d"]
+            default: "5m"
+        - name: reprocess_job_id
+          in: query
+          description: >
+            A reprocess job of this model version (Task 28): returns its
+            results at `resolution` over the job's days (5-minute windows
+            exist only for days that were within 14 days of the job's run).
+            Not with `window` or a concept-drift metric_type (400). A job of
+            another version or tenant is 404. May appear at most once.
+          schema: { type: string, format: uuid }
+      responses:
+        "200":
+          description: Drift metric time series (empty array when nothing matches)
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/DriftTimeSeries" }
+        "400":
+          description: Invalid path, query, or a query matching more than 10,000 points
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ValidationError" }
+        "401":
+          description: Missing, invalid or ambiguous credentials
+          content:
+            text/plain:
+              schema: { type: string }
+        "403":
+          description: Authenticated but not authorized
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "404":
+          description: >
+            Model version (or, with reprocess_job_id, the job) not found.
+            Identical for nonexistent versions, versions of another model and
+            resources of another tenant.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "500":
+          description: Internal error
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+
+  /models/{id}/versions/{version_id}/features/{feature}/distribution:
+    get:
+      tags: [Metrics/Query]
+      summary: Histogram comparison view for a feature
+      operationId: getFeatureDistribution
+      description: >
+        Deferred (Task 17, ADR-0004): requires stored window and baseline
+        histograms, which do not exist yet. After authentication and
+        authorization this operation always returns 501 in this phase.
+      security:
+        - ApiKeyAuth: []
+        - BearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/ModelId"
+        - $ref: "#/components/parameters/ModelVersionId"
+        - name: feature
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        "401":
+          description: Missing, invalid or ambiguous credentials
+          content:
+            text/plain:
+              schema: { type: string }
+        "403":
+          description: Authenticated but not authorized
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "501":
+          description: Not implemented in this phase
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+
+  # ---- Notification Channels (EDD §24; Task 20, ADR-0009; Task 21, ADR-0011) ----
+  /notification-channels:
+    post:
+      tags: [Notification Channels]
+      summary: Create an email, signed-webhook, Slack or PagerDuty notification channel
+      operationId: createNotificationChannel
+      description: >
+        OIDC bearer only (API keys are not accepted); RBAC resource
+        notification_channel, action create (owner and admin). The tenant
+        comes from the authenticated principal; a body tenant_id is
+        rejected. The webhook signing_secret is returned exactly once, in
+        this response, after the transaction commits. The Slack incoming
+        webhook URL and the PagerDuty routing key are credentials: they are
+        sealed at rest and never returned (no signing_secret for these
+        types).
+      security:
+        - BearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/NotificationChannelCreateRequest" }
+      responses:
+        "201":
+          description: Channel created (unverified). Cache-Control is no-store.
+          headers:
+            Cache-Control:
+              schema: { type: string, enum: [no-store] }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/NotificationChannelCreated" }
+        "400":
+          description: Validation failed (nothing stored)
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ValidationError" }
+        "401":
+          description: Missing or invalid bearer token (plain text `unauthorized`)
+          content:
+            text/plain:
+              schema: { type: string }
+        "403":
+          description: Authenticated but the role lacks this notification_channel action
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "500":
+          description: Internal error, including a failed audit write (rolled back; no secret disclosed)
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+
+  /notification-channels/{id}/verify:
+    post:
+      tags: [Notification Channels]
+      summary: Verify a notification channel
+      operationId: verifyNotificationChannel
+      description: >
+        RBAC action update. Webhook — no body: a signed test delivery
+        ("test": true) answered 2xx verifies the channel. Email — step 1,
+        no body: a code is sent (202; another step 1 within 60 s → 429);
+        step 2, {"code"}: the code is checked (15-minute expiry, at most 5
+        failed attempts). Slack — exactly {"send_test_message": true}:
+        exactly one fixed test message (no alert data) is posted to the
+        stored webhook URL, never retried; a 2xx answer verifies the
+        channel (verification_basis slack_test_message). PagerDuty —
+        exactly {"administrative_confirmation": true}. PagerDuty channel verification is an administrative confirmation by a tenant Owner or Admin. FDDP sends nothing to PagerDuty when the channel is verified, and does not check that the routing key is valid or that the PagerDuty service exists or notifies anyone.
+        (verification_basis administrative_confirmation). An already
+        verified channel → 200 no-op. A key belonging to another channel
+        type → 400.
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/NotificationChannelVerifyRequest" }
+      responses:
+        "200":
+          description: Verified (or already verified)
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/NotificationChannel" }
+        "202":
+          description: Email verification code sent
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [status]
+                properties:
+                  status: { type: string, enum: [code_sent] }
+        "400":
+          description: Invalid id or body
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ValidationError" }
+        "401":
+          description: Missing or invalid bearer token (plain text `unauthorized`)
+          content:
+            text/plain:
+              schema: { type: string }
+        "403":
+          description: Authenticated but the role lacks this notification_channel action
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "404":
+          description: >
+            Channel not found. Identical for nonexistent channels and
+            channels of another tenant.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "409":
+          description: The channel is disabled (`channel_disabled`)
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "422":
+          description: >
+            Verification failed: `verification_failed` with a coarse reason
+            (blocked and unreachable destinations are deliberately merged),
+            or an email-code outcome (`invalid_code`, `code_exhausted`,
+            `code_expired`, `no_pending_code`).
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/VerificationError" }
+        "429":
+          description: A verification code was sent less than 60 seconds ago
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "500":
+          description: Internal error, including a failed audit write (rolled back)
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+
+  /notification-channels/{id}:
+    delete:
+      tags: [Notification Channels]
+      summary: Disable (soft-delete) a notification channel
+      operationId: disableNotificationChannel
+      description: >
+        RBAC action delete. The first call sets disabled_at, ends the
+        channel's pending dispatches (failed_permanent, channel_disabled)
+        and is audited; repeats are no-ops (not audited). The row is kept
+        for delivery history; an in-flight send cannot be recalled.
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        "204":
+          description: Disabled (or already disabled)
+        "400":
+          description: Invalid id
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ValidationError" }
+        "401":
+          description: Missing or invalid bearer token (plain text `unauthorized`)
+          content:
+            text/plain:
+              schema: { type: string }
+        "403":
+          description: Authenticated but the role lacks this notification_channel action
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "404":
+          description: >
+            Channel not found. Identical for nonexistent channels and
+            channels of another tenant.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "500":
+          description: Internal error, including a failed audit write (rolled back)
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+
+  # ---- Tenant & Users (EDD §24) ----
+  /users/invite:
+    post:
+      tags: [Tenant & Users]
+      summary: Invite a user
+      operationId: inviteUser
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/UserInviteRequest" }
+      responses:
+        "201":
+          description: User invited
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/User" }
+
+  /users/{id}/role:
+    patch:
+      tags: [Tenant & Users]
+      summary: Update a user's role
+      operationId: updateUserRole
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/UserRoleUpdateRequest" }
+      responses:
+        "200":
+          description: Updated user
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/User" }
+
+  /users/{id}:
+    delete:
+      tags: [Tenant & Users]
+      summary: Remove a user
+      operationId: deleteUser
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        "204":
+          description: Deleted
+
+  /tenant:
+    get:
+      tags: [Tenant & Users]
+      summary: Get tenant settings
+      operationId: getTenant
+      responses:
+        "200":
+          description: Tenant
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Tenant" }
+    patch:
+      tags: [Tenant & Users]
+      summary: Update tenant settings (retention policy, etc.)
+      operationId: updateTenant
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/TenantUpdateRequest" }
+      responses:
+        "200":
+          description: Updated tenant
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Tenant" }
+
+  # ---- API Keys (EDD §24) ----
+  /api-keys:
+    post:
+      tags: [API Keys]
+      summary: Create an API key
+      operationId: createApiKey
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ApiKeyCreateRequest" }
+      responses:
+        "201":
+          description: >
+            API key created. Per EDD §22, the plaintext key is returned
+            exactly once at creation and never again.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ApiKeyCreated" }
+
+  /api-keys/{id}/rotate:
+    post:
+      tags: [API Keys]
+      summary: Rotate an API key (two active keys during rotation window, EDD §22)
+      operationId: rotateApiKey
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        "201":
+          description: New API key created
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ApiKeyCreated" }
+
+  /api-keys/{id}:
+    delete:
+      tags: [API Keys]
+      summary: Revoke an API key
+      operationId: deleteApiKey
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        "204":
+          description: Revoked
+
+  # ---- Audit & Compliance (EDD §24) ----
+  /audit-log:
+    get:
+      tags: [Audit & Compliance]
+      summary: List audit log entries (filterable, paginated)
+      operationId: listAuditLog
+      parameters:
+        - name: page
+          in: query
+          schema: { type: integer, minimum: 1, default: 1 }
+        - name: page_size
+          in: query
+          schema: { type: integer, minimum: 1, maximum: 200, default: 50 }
+      responses:
+        "200":
+          description: Audit log entries
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/AuditLogEntry" }
+
+  /export/audit-log:
+    post:
+      tags: [Audit & Compliance]
+      summary: Trigger an async audit log export job
+      operationId: exportAuditLog
+      responses:
+        "202":
+          description: Export job accepted
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ExportJob" }
+
+  # ---- Billing/Usage (EDD §24) ----
+  /usage:
+    get:
+      tags: [Billing/Usage]
+      summary: Current-period ingestion volume/storage
+      operationId: getUsage
+      responses:
+        "200":
+          description: Usage summary
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/UsageSummary" }
+
+  /invoices:
+    get:
+      tags: [Billing/Usage]
+      summary: List invoices
+      operationId: listInvoices
+      responses:
+        "200":
+          description: Invoices
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/Invoice" }
+
+  # ---- Backfill (EDD §24; Task 28, ADR-0018) ----
+  /models/{id}/versions/{version_id}/reprocess:
+    post:
+      tags: [Backfill]
+      summary: Trigger backfill against a new baseline/detector version
+      operationId: triggerReprocess
+      description: >
+        Queues a reprocess job (Task 28, ADR-0018): the data-drift metrics
+        of the given UTC days recomputed from the raw archive against the
+        given baseline, kept apart from the live series (read them with the
+        drift endpoint's `reprocess_job_id`). Hourly and daily windows for
+        every day; 5-minute windows only for days within 14 days of the
+        run. A tenant has at most one running and three waiting jobs; a job
+        covers at most 92 days. Human credentials only (RBAC
+        `model/model_version` update).
+      security:
+        - BearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/ModelId"
+        - $ref: "#/components/parameters/ModelVersionId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ReprocessRequest" }
+      responses:
+        "202":
+          description: Reprocess job accepted (status pending)
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ReprocessJob" }
+        "400":
+          description: >
+            Invalid body: missing or malformed baseline_id, from or to; to
+            before from; more days than allowed; a day in the future or no
+            longer in the raw archive; an unknown detector_version.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ValidationError" }
+        "401":
+          description: Missing or invalid credentials
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "403":
+          description: Authenticated but not authorized
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "404":
+          description: Model version or baseline not found (identical for another tenant's)
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "409":
+          description: The baseline's statistics are not ready
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "429":
+          description: The tenant already has the maximum number of waiting jobs
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+
+  /models/{id}/versions/{version_id}/reprocess-jobs:
+    get:
+      tags: [Backfill]
+      summary: List the reprocess jobs of a model version
+      operationId: listReprocessJobs
+      description: >
+        Newest first. `next_cursor` is present when more jobs follow; pass
+        it as `cursor` (Task 28). Human credentials only (RBAC read).
+      security:
+        - BearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/ModelId"
+        - $ref: "#/components/parameters/ModelVersionId"
+        - name: limit
+          in: query
+          schema: { type: integer, minimum: 1, maximum: 100, default: 20 }
+        - name: cursor
+          in: query
+          schema: { type: string }
+      responses:
+        "200":
+          description: Jobs, newest first
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ReprocessJobList" }
+        "400":
+          description: Invalid limit or cursor
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ValidationError" }
+        "404":
+          description: Model version not found
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+
+  /reprocess-jobs/{id}:
+    get:
+      tags: [Backfill]
+      summary: Get backfill job status
+      operationId: getReprocessJob
+      description: Human credentials only (RBAC read; Task 28).
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        "200":
+          description: Job status
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ReprocessJob" }
+        "400":
+          description: Malformed id
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ValidationError" }
+        "404":
+          description: Job not found (identical for another tenant's)
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+
+  /reprocess-jobs/{id}/cancel:
+    post:
+      tags: [Backfill]
+      summary: Cancel a backfill job
+      operationId: cancelReprocessJob
+      description: >
+        A pending job is cancelled at once; a running job stops after the
+        day it is computing, and the days already written stay readable
+        until the job's results expire (Task 28). Human credentials only
+        (RBAC `model/model_version` update).
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        "202":
+          description: Cancelled (pending) or cancellation requested (running)
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ReprocessJob" }
+        "400":
+          description: Malformed id
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ValidationError" }
+        "404":
+          description: Job not found (identical for another tenant's)
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "409":
+          description: The job has already finished
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+
+  # ---- Platform (internal, superadmin-only) (EDD §24) ----
+  /internal/tenants/{id}/health:
+    get:
+      tags: [Platform]
+      summary: Internal tenant health (superadmin-only)
+      operationId: getTenantHealth
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        "200":
+          description: Tenant health
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/TenantHealth" }
+
+  /internal/tenants/{id}/suspend:
+    post:
+      tags: [Platform]
+      summary: Suspend a tenant (superadmin-only)
+      operationId: suspendTenant
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        "202":
+          description: Suspension accepted
+
+components:
+  securitySchemes:
+    ApiKeyAuth:
+      type: apiKey
+      in: header
+      name: X-Api-Key
+      description: >
+        Machine-to-machine authentication (EDD §22). Human/dashboard
+        access uses OIDC/OAuth2 (§22), out of scope for this contract
+        file, which documents the public API surface only.
+    BearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: >
+        OIDC ID token for human users (EDD §22), validated by
+        packages/auth-middleware. Used by the Metrics/Query operations
+        (Task 17).
+
+  parameters:
+    ModelId:
+      name: id
+      in: path
+      required: true
+      schema: { type: string, format: uuid }
+    ModelVersionId:
+      name: version_id
+      in: path
+      required: true
+      schema: { type: string, format: uuid }
+
+  schemas:
+    # ---- Shared primitives ----
+    FeatureValue:
+      description: Mirrors events/v1/common.proto FeatureValue's oneof.
+      oneOf:
+        - type: number
+        - type: string
+        - type: boolean
+        - type: array
+          items: { type: number }
+
+    AlertSeverity:
+      type: string
+      enum: [warning, critical]
+
+    AlertStatus:
+      type: string
+      description: EDD §15.2 `alerts.status` (conceptual).
+      enum: [new, escalated, acknowledged, resolved]
+
+    ValidationError:
+      type: object
+      description: Field-level validation errors (EDD §13.1).
+      properties:
+        errors:
+          type: array
+          items:
+            type: object
+            properties:
+              field: { type: string }
+              message: { type: string }
+
+    Error:
+      type: object
+      description: Error body for non-validation failures.
+      required: [error]
+      properties:
+        error: { type: string }
+
+    # ---- Model Registry (EDD §15.2 `models`, `model_versions`) ----
+    Model:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        tenant_id: { type: string, format: uuid }
+        name: { type: string }
+        description: { type: string }
+        owner_team: { type: string }
+
+    ModelCreateRequest:
+      type: object
+      required: [name]
+      properties:
+        name: { type: string }
+        description: { type: string }
+        owner_team: { type: string }
+
+    ModelVersion:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        model_id: { type: string, format: uuid }
+        version_label: { type: string }
+        feature_schema: { type: object, additionalProperties: true }
+        prediction_schema: { type: object, additionalProperties: true }
+        status: { type: string, enum: [active, deprecated] }
+        performance_spec:
+          allOf: [{ $ref: "#/components/schemas/PerformanceSpec" }]
+          nullable: true
+
+    ModelVersionCreateRequest:
+      type: object
+      required: [version_label, feature_schema]
+      properties:
+        version_label: { type: string }
+        feature_schema: { type: object, additionalProperties: true }
+        prediction_schema: { type: object, additionalProperties: true }
+        performance_spec: { $ref: "#/components/schemas/PerformanceSpec" }
+
+    ModelVersionUpdateRequest:
+      type: object
+      properties:
+        status: { type: string, enum: [active, deprecated] }
+        performance_spec:
+          allOf: [{ $ref: "#/components/schemas/PerformanceSpec" }]
+          nullable: true
+
+    PerformanceSpec:
+      type: object
+      additionalProperties: false
+      required: [targets]
+      description: >
+        Task 27 (ADR-0017): what the nightly job compares for concept drift.
+        Requires prediction_schema; every named field must be declared there.
+        binary: label is a boolean or string output, positive is the
+        positive label value (default true for a boolean label, required for
+        a string label); score, if given, is a number output holding the
+        positive-class probability (0–1), and class = score >= threshold;
+        without score, the label field's own predicted value is the class.
+        multiclass: label is a string output; the class is its predicted
+        value. Labels are unique across targets.
+      properties:
+        targets:
+          type: array
+          minItems: 1
+          maxItems: 16
+          items: { $ref: "#/components/schemas/PerformanceTarget" }
+
+    PerformanceTarget:
+      type: object
+      additionalProperties: false
+      required: [label, task]
+      properties:
+        label: { type: string, minLength: 1, maxLength: 256 }
+        task: { type: string, enum: [binary, multiclass] }
+        score: { type: string, minLength: 1, maxLength: 256 }
+        positive:
+          oneOf:
+            - type: boolean
+            - type: string
+        threshold: { type: number, minimum: 0, maximum: 1, default: 0.5 }
+
+    # ---- Baselines (EDD §15.2 `baselines`) ----
+    Baseline:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        model_version_id: { type: string, format: uuid }
+        type: { type: string, enum: [static, rolling] }
+        reference_pointer: { type: string }
+        computed_stats: { type: object, additionalProperties: true }
+        # r8 (migration 0022): statistics lifecycle, set by the baseline
+        # statistics worker; never accepted from clients.
+        stats_status:
+          type: string
+          enum: [pending, ready, failed]
+          readOnly: true
+          description: >-
+            pending until the statistics worker has processed the baseline;
+            ready when computed_stats is filled; failed when it could not be
+            computed (see stats_error). Failed baselines are not retried.
+        stats_error:
+          type: string
+          readOnly: true
+          description: Why statistics could not be computed (stats_status=failed only).
+        stats_skipped:
+          type: object
+          additionalProperties: { type: string }
+          readOnly: true
+          description: Features left out of computed_stats, mapped to the reason.
+
+    # Task 32: one entry of listBaselines (no computed_stats, which can be large).
+    BaselineSummary:
+      type: object
+      required: [id, model_version_id, type, stats_status, created_at]
+      properties:
+        id: { type: string, format: uuid }
+        model_version_id: { type: string, format: uuid }
+        type: { type: string, enum: [static, rolling] }
+        stats_status: { type: string, enum: [pending, ready, failed] }
+        stats_error: { type: string }
+        created_at: { type: string, format: date-time }
+
+    BaselineList:
+      type: object
+      required: [baselines]
+      properties:
+        baselines:
+          type: array
+          items: { $ref: "#/components/schemas/BaselineSummary" }
+        next_cursor: { type: string }
+
+    BaselineCreateRequest:
+      type: object
+      required: [type]
+      properties:
+        type: { type: string, enum: [static, rolling] }
+        reference_pointer:
+          type: string
+          description: Upload pointer, for type=static.
+        rolling_window_config:
+          type: object
+          additionalProperties: true
+          description: Rolling-window config, for type=rolling.
+
+    # ---- Ingestion (EDD §13.1, FR-2, FR-5) ----
+    PredictionIngestRequest:
+      type: object
+      required: [model_id, model_version_id, events]
+      properties:
+        model_id: { type: string, format: uuid }
+        model_version_id: { type: string, format: uuid }
+        events:
+          type: array
+          items:
+            type: object
+            properties:
+              features:
+                type: object
+                additionalProperties: { $ref: "#/components/schemas/FeatureValue" }
+              prediction:
+                type: object
+                additionalProperties: { $ref: "#/components/schemas/FeatureValue" }
+              ground_truth:
+                type: object
+                additionalProperties: { $ref: "#/components/schemas/FeatureValue" }
+
+    PredictionIngestAccepted:
+      type: object
+      properties:
+        event_id: { type: string, format: uuid }
+
+    BatchUploadRequest:
+      type: object
+      required: [model_id, model_version_id, pointer]
+      properties:
+        model_id: { type: string, format: uuid }
+        model_version_id: { type: string, format: uuid }
+        pointer:
+          type: string
+          description: S3/GCS pointer to the batch file (CSV/Parquet).
+
+    BatchUploadAccepted:
+      type: object
+      properties:
+        batch_job_id: { type: string, format: uuid }
+
+    GroundTruthSubmission:
+      type: object
+      required: [model_id, model_version_id, event_id, labels]
+      properties:
+        model_id: { type: string, format: uuid }
+        model_version_id: { type: string, format: uuid }
+        event_id:
+          type: string
+          format: uuid
+          description: >
+            The original prediction event this label applies to: the
+            event_id POST /predictions returned. Required (Task 27).
+        labels:
+          type: object
+          minProperties: 1
+          additionalProperties: { $ref: "#/components/schemas/FeatureValue" }
+
+    # ---- Alert Rules (EDD §15.2 `alert_rules`) ----
+    AlertRule:
+      type: object
+      required: [id, model_version_id, feature_name, metric_type, threshold, comparison, suppression_window, enabled]
+      properties:
+        id: { type: string, format: uuid }
+        model_version_id: { type: string, format: uuid }
+        feature_name: { type: string }
+        metric_type: { type: string, enum: [psi, ks, chi_squared, js_divergence, accuracy, f1, auc, brier, ece, macro_f1, label_count, cusum_accuracy, cusum_f1, cusum_auc, cusum_brier, cusum_ece, cusum_macro_f1] }
+        threshold: { type: number }
+        comparison: { type: string, enum: [gt, gte, lt, lte] }
+        suppression_window: { type: string, nullable: true }
+        enabled: { type: boolean }
+
+    AlertRuleCreateRequest:
+      type: object
+      additionalProperties: false
+      description: >
+        feature_name must be a key of the model version's feature_schema and
+        is at most 256 bytes of UTF-8 without NUL. metric_type must suit the
+        feature type: number → psi or ks; string or boolean → chi_squared or
+        js_divergence. Threshold domains: psi and chi_squared ≥ 0; ks and
+        js_divergence between 0 and 1 inclusive. suppression_window is
+        minutes (5–10080, a multiple of 5) or hours (1–168), without leading
+        zeros; null or absent means none. Concept-drift rules (Task 29,
+        ADR-0019): with accuracy, f1, auc, brier, ece, macro_f1, label_count
+        or cusum_<metric>, feature_name is a target label of the version's
+        performance_spec and the metric must suit it (binary: accuracy, f1,
+        label_count, and auc, brier, ece with a score; multiclass: accuracy,
+        macro_f1, label_count; cusum_ of an allowed metric); thresholds are
+        between 0 and 1 for the ratio metrics and ≥ 0 for label_count and
+        cusum_*; suppression_window is days (1d–30d), absent means 7 days.
+        Such a rule is evaluated on the nightly concept-drift values of each
+        UTC day, including days revised by late labels within 30 days;
+        cusum_<metric> gte 5 alerts on a change point.
+      required: [feature_name, metric_type, threshold, comparison]
+      properties:
+        feature_name: { type: string, minLength: 1, maxLength: 256 }
+        metric_type: { type: string, enum: [psi, ks, chi_squared, js_divergence, accuracy, f1, auc, brier, ece, macro_f1, label_count, cusum_accuracy, cusum_f1, cusum_auc, cusum_brier, cusum_ece, cusum_macro_f1] }
+        threshold: { type: number }
+        comparison: { type: string, enum: [gt, gte, lt, lte] }
+        suppression_window:
+          type: string
+          nullable: true
+          pattern: "^([1-9][0-9]{0,4}m|[1-9][0-9]{0,2}h|[1-9][0-9]?d)$"
+        enabled: { type: boolean, default: true }
+
+    AlertRuleUpdateRequest:
+      type: object
+      additionalProperties: false
+      minProperties: 1
+      description: >
+        At least one field. The same rules as AlertRuleCreateRequest apply;
+        threshold and suppression_window are checked against the rule's
+        stored metric_type (days only for concept-drift rules), and a null
+        suppression_window clears it.
+      properties:
+        threshold: { type: number }
+        comparison: { type: string, enum: [gt, gte, lt, lte] }
+        suppression_window:
+          type: string
+          nullable: true
+          pattern: "^([1-9][0-9]{0,4}m|[1-9][0-9]{0,2}h|[1-9][0-9]?d)$"
+        enabled: { type: boolean }
+
+    # ---- Alerts (EDD §15.2 `alerts`) ----
+    Alert:
+      type: object
+      required: [id, alert_rule_id, triggered_at, resolved_at, severity, status, model_id, model_version_id, feature_name, metric_type, breach_count]
+      properties:
+        id: { type: string, format: uuid }
+        alert_rule_id: { type: string, format: uuid }
+        triggered_at: { type: string, format: date-time }
+        resolved_at: { type: string, format: date-time, nullable: true }
+        severity: { $ref: "#/components/schemas/AlertSeverity" }
+        status: { $ref: "#/components/schemas/AlertStatus" }
+        # Task 33 (ADR-0023): the rule's context and the alert engine's
+        # evidence (0019). Nullable values are absent on alerts that
+        # predate 0019.
+        model_id: { type: string, format: uuid }
+        model_version_id: { type: string, format: uuid }
+        feature_name: { type: string }
+        metric_type: { type: string }
+        threshold_at_trigger: { type: number, nullable: true }
+        comparison_at_trigger: { type: string, nullable: true }
+        last_observed_value: { type: number, nullable: true }
+        breach_count: { type: integer }
+        first_window_start: { type: string, format: date-time, nullable: true }
+        last_window_start: { type: string, format: date-time, nullable: true }
+
+    AlertList:
+      type: object
+      required: [alerts]
+      properties:
+        alerts:
+          type: array
+          items: { $ref: "#/components/schemas/Alert" }
+        next_cursor: { type: string }
+
+    AlertUpdateRequest:
+      type: object
+      properties:
+        status:
+          type: string
+          enum: [acknowledged, resolved]
+
+    # ---- Metrics/Query ----
+    DriftTimeSeries:
+      type: object
+      description: >
+        EDD §15.3 `drift_metrics`, as one time series. A series is
+        identified by (feature_name, metric_type, computed_by); stream
+        and batch measurements are always separate series.
+      required: [model_version_id, feature_name, metric_type, computed_by, points]
+      properties:
+        model_version_id: { type: string, format: uuid }
+        feature_name: { type: string }
+        metric_type: { type: string }
+        computed_by: { type: string, enum: [stream, batch] }
+        points:
+          type: array
+          items:
+            type: object
+            required: [window_start, window_end, value, sample_count]
+            properties:
+              window_start: { type: string, format: date-time }
+              window_end: { type: string, format: date-time }
+              value: { type: number }
+              sample_count: { type: integer }
+
+    FeatureDistribution:
+      type: object
+      description: >
+        Reserved for the future 200 response of getFeatureDistribution,
+        which returns 501 in this phase (Task 17, ADR-0004).
+      properties:
+        feature_name: { type: string }
+        baseline_histogram:
+          type: object
+          additionalProperties: true
+        current_histogram:
+          type: object
+          additionalProperties: true
+
+    # ---- Notification Channels (EDD §15.2 `notification_channels`; Task 20) ----
+    NotificationChannel:
+      type: object
+      description: >
+        Redacted channel view. The stored configuration, URL, full
+        recipient, signing secret and its ciphertext are never returned.
+      required: [id, type, verified, disabled, created_at, config]
+      properties:
+        id: { type: string, format: uuid }
+        type: { type: string, enum: [slack, pagerduty, webhook, email] }
+        verified: { type: boolean }
+        disabled: { type: boolean }
+        created_at: { type: string, format: date-time }
+        config: { $ref: "#/components/schemas/NotificationChannelRedactedConfig" }
+        verification_basis:
+          type: string
+          description: >
+            Response only; present on verified slack and pagerduty
+            channels. pagerduty → administrative_confirmation (nothing is
+            sent to PagerDuty).
+          enum: [slack_test_message, administrative_confirmation]
+
+    NotificationChannelRedactedConfig:
+      type: object
+      description: >
+        email → recipient_masked only; webhook → url_host only; slack →
+        url_host only (always hooks.slack.com); pagerduty → integration
+        only (events_v2).
+      additionalProperties: false
+      properties:
+        recipient_masked: { type: string, example: "a***@example.com" }
+        url_host: { type: string, example: "hooks.example.com" }
+        integration: { type: string, enum: [events_v2] }
+
+    NotificationChannelCreated:
+      description: >
+        The create response: the redacted channel plus, for webhook
+        channels only, the signing secret — disclosed exactly once.
+      allOf:
+        - $ref: "#/components/schemas/NotificationChannel"
+        - type: object
+          properties:
+            signing_secret:
+              type: string
+              description: whsec_ followed by base64url of 32 random bytes (webhook only)
+              pattern: "^whsec_[A-Za-z0-9_-]{43}$"
+
+    NotificationChannelCreateRequest:
+      type: object
+      required: [type, config]
+      additionalProperties: false
+      properties:
+        type: { type: string, enum: [slack, pagerduty, webhook, email] }
+        config:
+          description: >
+            email → exactly {"recipient": one address}; webhook → exactly
+            {"url": https URL on an allowed port, no userinfo or fragment,
+            at most 2,048 characters}; slack → exactly {"webhook_url":
+            https://hooks.slack.com/services/…, no query, fragment, userinfo
+            or port other than 443}; pagerduty → exactly {"routing_key": 32
+            printable ASCII characters}. Validation errors never echo the
+            submitted value.
+          oneOf:
+            - type: object
+              required: [recipient]
+              additionalProperties: false
+              properties:
+                recipient: { type: string, format: email, maxLength: 254 }
+            - type: object
+              required: [url]
+              additionalProperties: false
+              properties:
+                url: { type: string, format: uri, maxLength: 2048 }
+            - type: object
+              required: [webhook_url]
+              additionalProperties: false
+              properties:
+                webhook_url:
+                  type: string
+                  format: uri
+                  maxLength: 2048
+                  pattern: "^https://hooks\\.slack\\.com(:443)?/services/[A-Za-z0-9_-]{1,128}/[A-Za-z0-9_-]{1,128}/[A-Za-z0-9_-]{1,128}$"
+            - type: object
+              required: [routing_key]
+              additionalProperties: false
+              properties:
+                routing_key: { type: string, minLength: 32, maxLength: 32 }
+
+    NotificationChannelVerifyRequest:
+      type: object
+      additionalProperties: false
+      description: >
+        Email step 2 → {"code"}; slack → exactly {"send_test_message":
+        true}; pagerduty → exactly {"administrative_confirmation": true}.
+        Send no body for webhook verification and email step 1.
+      properties:
+        code: { type: string, minLength: 1, maxLength: 32 }
+        send_test_message: { type: boolean, enum: [true] }
+        administrative_confirmation: { type: boolean, enum: [true] }
+
+    VerificationError:
+      type: object
+      required: [error]
+      properties:
+        error:
+          type: string
+          enum: [verification_failed, invalid_code, code_exhausted, code_expired, no_pending_code]
+        reason:
+          type: string
+          description: Present with verification_failed only.
+          enum: [unreachable_or_blocked, rejected, timeout]
+
+    # ---- Tenant & Users (EDD §15.2 `tenants`, `users`) ----
+    Tenant:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string }
+        tier: { type: string }
+        region: { type: string }
+
+    TenantUpdateRequest:
+      type: object
+      properties:
+        name: { type: string }
+        retention_policy: { type: object, additionalProperties: true }
+
+    User:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        tenant_id: { type: string, format: uuid }
+        email: { type: string, format: email }
+        role:
+          type: string
+          description: EDD §23 roles.
+          enum: [owner, admin, ml_engineer, viewer, billing_admin]
+
+    UserInviteRequest:
+      type: object
+      required: [email, role]
+      properties:
+        email: { type: string, format: email }
+        role:
+          type: string
+          enum: [owner, admin, ml_engineer, viewer, billing_admin]
+
+    UserRoleUpdateRequest:
+      type: object
+      required: [role]
+      properties:
+        role:
+          type: string
+          enum: [owner, admin, ml_engineer, viewer, billing_admin]
+
+    # ---- API Keys (EDD §15.2 `api_keys`, §22) ----
+    ApiKeyCreateRequest:
+      type: object
+      properties:
+        scopes:
+          type: array
+          items: { type: string }
+
+    ApiKeyCreated:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        key:
+          type: string
+          description: Plaintext key, returned once only (EDD §22).
+        scopes:
+          type: array
+          items: { type: string }
+
+    # ---- Audit & Compliance (EDD §15.2 `audit_log_pointers`) ----
+    AuditLogEntry:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        event_ref: { type: string }
+        summary: { type: string }
+        actor_id: { type: string, format: uuid }
+        created_at: { type: string, format: date-time }
+
+    ExportJob:
+      type: object
+      properties:
+        job_id: { type: string, format: uuid }
+        status: { type: string, enum: [pending, running, completed, failed] }
+
+    # ---- Billing/Usage (EDD §15.2 `usage_counters`) ----
+    UsageSummary:
+      type: object
+      properties:
+        tenant_id: { type: string, format: uuid }
+        period: { type: string }
+        predictions_ingested: { type: integer }
+        storage_bytes: { type: integer }
+
+    Invoice:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        period: { type: string }
+        amount: { type: number }
+        status: { type: string }
+
+    # ---- Backfill (Task 28, ADR-0018) ----
+    ReprocessRequest:
+      type: object
+      required: [baseline_id, from, to]
+      properties:
+        baseline_id:
+          type: string
+          format: uuid
+          description: A baseline of this model version whose statistics are ready.
+        from:
+          type: string
+          format: date
+          description: First UTC day (inclusive).
+        to:
+          type: string
+          format: date
+          description: >
+            Last UTC day (inclusive), not in the future; the job covers at
+            most 92 days.
+        detector_version:
+          type: string
+          description: Optional; only the current drift-engine version is accepted.
+
+    ReprocessJob:
+      type: object
+      required: [id, model_version_id, baseline_id, from, to, status, days_total, days_done, created_at]
+      properties:
+        id: { type: string, format: uuid }
+        model_version_id: { type: string, format: uuid }
+        baseline_id: { type: string, format: uuid }
+        from: { type: string, format: date }
+        to: { type: string, format: date }
+        detector_version: { type: string }
+        status: { type: string, enum: [pending, running, completed, failed, cancelled] }
+        cancel_requested: { type: boolean }
+        days_total: { type: integer }
+        days_done: { type: integer }
+        created_at: { type: string, format: date-time }
+        started_at: { type: string, format: date-time }
+        finished_at: { type: string, format: date-time }
+        expires_at:
+          type: string
+          format: date-time
+          description: When the job's results are deleted.
+        error:
+          type: object
+          description: Present when failed. A code and the day that failed; no tenant data.
+          required: [code]
+          properties:
+            code: { type: string }
+            day: { type: string, format: date }
+
+    ReprocessJobList:
+      type: object
+      required: [jobs]
+      properties:
+        jobs:
+          type: array
+          items: { $ref: "#/components/schemas/ReprocessJob" }
+        next_cursor: { type: string }
+
+    # ---- Platform (internal) ----
+    TenantHealth:
+      type: object
+      properties:
+        tenant_id: { type: string, format: uuid }
+        status: { type: string }
+        ingestion_lag_seconds: { type: number }

@@ -1,0 +1,87 @@
+import { useEffect, useRef, useState } from "react";
+import { fetchDrift, type DriftTimeSeries } from "../api/client";
+import { buildDriftRequest, type QueryFormState } from "../lib/query";
+import { seriesKey } from "../lib/series";
+import { PointsTable } from "./PointsTable";
+import { QueryForm } from "./QueryForm";
+import { SeriesChart } from "./SeriesChart";
+import { StatusBanner, type ViewStatus } from "./StatusBanner";
+
+/** A reprocess job whose results the drift view shows (Task 32). */
+export interface JobRef {
+  id: string;
+  from: string;
+  to: string;
+  /** Bumped on every "View results" click, so the same job runs again. */
+  seq: number;
+}
+
+interface Props {
+  /** Development only: a pasted bearer token. Production: "" (the session cookie is sent instead). */
+  token: string;
+  form: QueryFormState;
+  onFormChange: (form: QueryFormState) => void;
+  job: JobRef | null;
+  onClearJob: () => void;
+  onLoadingChange?: (loading: boolean) => void;
+  /** Called on a 401 (production: the session has ended). */
+  onUnauthorized?: () => void;
+}
+
+/** The drift query form, its status and one chart per series. */
+export function DriftQuery({ token, form, onFormChange, job, onClearJob, onLoadingChange, onUnauthorized }: Props) {
+  const [status, setStatus] = useState<ViewStatus>({ kind: "idle" });
+  const [series, setSeries] = useState<DriftTimeSeries[]>([]);
+  const latest = useRef({ form, job });
+  latest.current = { form, job };
+
+  const submit = async () => {
+    const { form: f, job: j } = latest.current;
+    setStatus({ kind: "loading" });
+    onLoadingChange?.(true);
+    setSeries([]);
+    const { path, query } = buildDriftRequest(f, j?.id);
+    const res = await fetchDrift(path, query, token);
+    onLoadingChange?.(false);
+    if (res.kind === "ok") {
+      setSeries(res.series);
+      setStatus(res.series.length === 0 ? { kind: "empty" } : { kind: "idle" });
+    } else if (res.kind === "error") {
+      if (res.status === 401 && onUnauthorized) {
+        onUnauthorized();
+        return;
+      }
+      setStatus({ kind: "error", status: res.status, messages: res.messages });
+    } else {
+      setStatus({ kind: "network" });
+    }
+  };
+
+  // "View results" (Task 32) runs the query for the chosen job at once.
+  useEffect(() => {
+    if (job) void submit();
+  }, [job?.id, job?.seq]);
+
+  return (
+    <>
+      {job && (
+        <p className="chip" data-testid="job-chip">
+          <span>
+            Results of job {job.from} – {job.to}
+          </span>
+          <button type="button" className="text-button" onClick={onClearJob}>
+            Clear
+          </button>
+        </p>
+      )}
+      <QueryForm form={form} disabled={status.kind === "loading"} jobResults={job !== null} onChange={onFormChange} onSubmit={submit} />
+      <StatusBanner status={status} />
+      {series.map((s) => (
+        <section key={seriesKey(s)} className="series-block">
+          <SeriesChart series={s} />
+          <PointsTable series={s} />
+        </section>
+      ))}
+    </>
+  );
+}

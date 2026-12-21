@@ -1,0 +1,34 @@
+package main
+
+import (
+	"net/http"
+
+	authmiddleware "github.com/feature-drift-platform/packages/auth-middleware"
+)
+
+// newServer builds the complete http.Handler for this service: the 5
+// Task 11 routes wired to h, wrapped in authmiddleware.Middleware(auth)
+// so every request is authenticated before any handler runs (see
+// packages/auth-middleware/middleware.go — there is no code path from
+// auth failure to a handler being invoked).
+//
+// Routing uses the standard library's net/http.ServeMux method+path
+// patterns (Go 1.22+, this module's declared go directive) — e.g.
+// "POST /v1/models/{id}/versions" — rather than a third-party router,
+// per Task 11's "Use: Go net/http" requirement. Path parameters are
+// read in handlers.go via r.PathValue("id") / r.PathValue("version_id").
+func newServer(h *handlers, auth authmiddleware.Authenticator) http.Handler {
+	mux := http.NewServeMux()
+	mux.HandleFunc("POST /v1/models", h.CreateModel)
+	mux.HandleFunc("GET /v1/models", h.ListModels)
+	mux.HandleFunc("GET /v1/models/{id}", h.GetModel)
+	mux.HandleFunc("POST /v1/models/{id}/versions", h.CreateModelVersion)
+	mux.HandleFunc("PATCH /v1/models/{id}/versions/{version_id}", h.UpdateModelVersion)
+	// Task 28 (ADR-0018): reprocess jobs.
+	mux.HandleFunc("POST /v1/models/{id}/versions/{version_id}/reprocess", h.TriggerReprocess)
+	mux.HandleFunc("GET /v1/models/{id}/versions/{version_id}/reprocess-jobs", h.ListReprocessJobs)
+	mux.HandleFunc("GET /v1/reprocess-jobs/{id}", h.GetReprocessJob)
+	mux.HandleFunc("POST /v1/reprocess-jobs/{id}/cancel", h.CancelReprocessJob)
+
+	return authmiddleware.Middleware(auth)(mux)
+}

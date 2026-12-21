@@ -1,0 +1,51 @@
+// packages/schema-contracts/events/v1/audit_event.proto
+//
+// Published to the `audit.events` Kafka topic (EDD §17.2), consumed by
+// the Audit Service's append-only sink so that "no service's user-facing
+// latency depends on audit-log write success" (§12).
+//
+// EDD references:
+//   - FR-11 (Audit Log): "Every mutating action (threshold change, model
+//     deletion, role change) is recorded immutably for compliance."
+//   - §15.2: `audit_log_pointers` (id, tenant_id, event_ref, summary,
+//     actor_id, created_at) — "full payloads in object storage, pointer
+//     here for query." payload_ref below is that pointer.
+
+syntax = "proto3";
+
+package fddp.events.v1;
+
+option go_package = "packages/schema-contracts/events/v1;eventsv1";
+
+import "events/v1/common.proto";
+
+message AuditEvent {
+  EventMetadata metadata = 1;
+
+  string actor_id = 2;
+
+  // Free-form action identifier (e.g. "alert_rule.updated",
+  // "model.deleted") — FR-11 names example actions but the EDD does not
+  // enumerate a fixed action taxonomy, so this is intentionally a string
+  // rather than an enum.
+  string action = 3;
+
+  string resource_type = 4;
+  string resource_id = 5;
+  string summary = 6;
+
+  // Pointer to the full payload in Object Storage (§15.2: "full payloads
+  // in object storage, pointer here for query").
+  string payload_ref = 7;
+
+  // Added by the Platform Audit Capability (ADR-0006), additive only per
+  // packages/schema-contracts/README.md's evolution rules.
+  //
+  // How actor_id (field 2) was authenticated: "oidc" (actor_id = the
+  // OIDC `sub`), "api_key" (actor_id = the API key id) or "system".
+  string actor_type = 8;
+
+  // Lower-case hex SHA-256 of the exact payload bytes stored at
+  // payload_ref, for tamper evidence.
+  string payload_sha256 = 9;
+}

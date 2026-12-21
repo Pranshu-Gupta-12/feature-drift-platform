@@ -1,0 +1,62 @@
+// Pure helpers of the Alerts view (Task 33, ADR-0023).
+import type { Alert } from "../api/client";
+
+export const ALERT_PAGE = 20;
+export const STATUS_FILTERS = ["", "new", "escalated", "acknowledged", "resolved"] as const;
+export const SEVERITY_FILTERS = ["", "warning", "critical"] as const;
+
+export const STATUS_TEXT: Record<Alert["status"], string> = {
+  new: "New",
+  escalated: "Escalated",
+  acknowledged: "Acknowledged",
+  resolved: "Resolved",
+};
+
+export const canAcknowledge = (a: Alert): boolean => a.status === "new" || a.status === "escalated";
+export const canResolve = (a: Alert): boolean => a.status !== "resolved";
+
+const COMPARISON: Record<string, string> = { gt: ">", gte: "≥", lt: "<", lte: "≤" };
+
+function num(v: number | null | undefined): string {
+  if (v === null || v === undefined || !Number.isFinite(v)) return "–";
+  return Math.abs(v) >= 1000 || (Math.abs(v) > 0 && Math.abs(v) < 0.001) ? v.toExponential(2) : String(Math.round(v * 10000) / 10000);
+}
+
+/** "0.42 (rule ≥ 0.25)", or "–" when the alert predates the evidence columns. */
+export function valueText(a: Alert): string {
+  const rule = a.threshold_at_trigger !== null && a.threshold_at_trigger !== undefined
+    ? ` (rule ${COMPARISON[a.comparison_at_trigger ?? ""] ?? a.comparison_at_trigger ?? ""} ${num(a.threshold_at_trigger)})`
+    : "";
+  return `${num(a.last_observed_value)}${rule}`;
+}
+
+/** "12-19 09:14" (UTC). */
+export function timeText(iso: string | null | undefined): string {
+  if (!iso) return "–";
+  const d = new Date(iso);
+  return Number.isNaN(d.getTime()) ? iso : d.toISOString().slice(5, 16).replace("T", " ");
+}
+
+export function updateErrorText(status: number): string {
+  switch (status) {
+    case 403:
+      return "Your role cannot acknowledge or resolve alerts.";
+    case 404:
+      return "Alert not found.";
+    case 409:
+      return "The alert was already resolved.";
+    default:
+      return "The Alert Rule Service could not be reached. Try again.";
+  }
+}
+
+export function listErrorText(status: number): string {
+  switch (status) {
+    case 403:
+      return "Your role cannot read alerts.";
+    case 400:
+      return "The request was rejected (400).";
+    default:
+      return "The Alert Rule Service could not be reached. Try again.";
+  }
+}

@@ -1,0 +1,66 @@
+// packages/schema-contracts/events/v1/drift_metrics_computed_event.proto
+//
+// Published to the `drift.metrics.computed` Kafka topic by the stream
+// worker after a window's drift_metrics rows are committed to the
+// time-series store; consumed by the Alert Engine (Task 19).
+//
+// This topic is an explicit deviation from EDD §17.2, which lists five
+// topics; it is recorded in docs/architecture/ADR-0008-alert-engine.md.
+// It implements the EDD §11 STREAM -> ALERTENGINE edge and the §21
+// trigger "New Drift Score Computed".
+//
+// Contract rules (ADR-0008):
+//   - metadata.event_id is deterministic (UUIDv5 over tenant, model
+//     version, window_start, computed_by and chunk_index/chunk_count), so
+//     a republished window carries the same ids.
+//   - metadata.tenant_id is the tenant of the persisted window.
+//   - metadata.occurred_at is window_end.
+//   - One window may be split into several events ("chunks"); the
+//     measurements of one window are sorted by (feature_name, metric_type)
+//     before splitting, each (feature_name, metric_type) pair appears in
+//     exactly one chunk, and no chunk holds more than 1000 measurements.
+//   - Record key: lowercase hex SHA-256 of
+//     lower(tenant_id) + ":" + lower(model_version_id).
+//   - Delivery is at-least-once; consumers must be idempotent.
+//
+// The measurements are the stored drift_metrics values (EDD §15.3), never
+// raw feature values.
+
+syntax = "proto3";
+
+package fddp.events.v1;
+
+option go_package = "packages/schema-contracts/events/v1;eventsv1";
+
+import "google/protobuf/timestamp.proto";
+import "events/v1/common.proto";
+
+message DriftMetricsComputedEvent {
+  EventMetadata metadata = 1;
+
+  string model_version_id = 2;
+
+  google.protobuf.Timestamp window_start = 3;
+  google.protobuf.Timestamp window_end = 4;
+
+  // "stream" (Task 19 producer). "batch" is reserved for batch
+  // reconciliation; the Alert Engine does not evaluate it (ADR-0008).
+  string computed_by = 5;
+
+  // 0-based index of this chunk and the number of chunks of the window.
+  int32 chunk_index = 6;
+  int32 chunk_count = 7;
+
+  repeated DriftMeasurement measurements = 8;
+}
+
+// One drift_metrics row: (feature_name, metric_type) is unique within a
+// window. metric_type is one of psi, ks, chi_squared, js_divergence
+// (packages/drift-engine); a string, as in AlertTriggeredEvent, because
+// the detector catalog is extensible (EDD §20).
+message DriftMeasurement {
+  string feature_name = 1;
+  string metric_type = 2;
+  double value = 3;
+  int64 sample_count = 4;
+}

@@ -1,0 +1,73 @@
+name: Web Dashboard Validation
+
+# Task 17 (ADR-0004): the minimal React + TypeScript dashboard in
+# apps/web-dashboard. Verifies the committed OpenAPI-generated client is in
+# sync with packages/schema-contracts/openapi/openapi.yaml, type-checks
+# (strict), runs the Vitest suite and builds the production bundle.
+# Node 22 is required by the pinned toolchain (vitest, @hey-api/openapi-ts).
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "apps/web-dashboard/**"
+      - "packages/schema-contracts/openapi/**"
+      - ".github/workflows/web-dashboard.yml"
+  pull_request:
+    branches: [main]
+    paths:
+      - "apps/web-dashboard/**"
+      - "packages/schema-contracts/openapi/**"
+      - ".github/workflows/web-dashboard.yml"
+  workflow_dispatch: {}
+
+permissions:
+  contents: read
+
+concurrency:
+  group: web-dashboard-validate-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  web-dashboard-validate:
+    name: Dashboard generate / typecheck / test / build
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: apps/web-dashboard
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Install dependencies (lockfile)
+        run: npm ci --no-audit --no-fund
+
+      - name: Generated client is in sync with the OpenAPI contract
+        run: |
+          set -euo pipefail
+          npm run generate:api
+          git diff --exit-code -- src/api/generated
+          test -z "$(git status --porcelain -- src/api/generated)"
+
+      - name: Type-check (strict)
+        run: npm run typecheck
+
+      - name: Test
+        run: npm test
+
+      - name: Build
+        run: npm run build
+
+      - name: Production bundle has no development token input
+        run: |
+          set -euo pipefail
+          if grep -rl -e "dev-token-input" -e "DEVELOPMENT ONLY" dist; then
+            echo "development-only token UI found in the production bundle"
+            exit 1
+          fi

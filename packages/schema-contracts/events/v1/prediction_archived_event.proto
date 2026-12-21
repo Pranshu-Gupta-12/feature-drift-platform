@@ -1,0 +1,48 @@
+// packages/schema-contracts/events/v1/prediction_archived_event.proto
+//
+// Published to the `predictions.archived` Kafka topic (EDD §17.2 diagram,
+// labeled "DLQ / audit fan-out"). Two distinct producers write to this
+// same topic for two distinct reasons, disambiguated by `reason` below:
+//
+//   1. Routine audit fan-out — every predictions.raw event, mirrored here
+//      for the audit sink consumer group (§17.2), so audit consumption
+//      never competes with the stream-worker consumer group for the
+//      same partition/offset budget.
+//   2. Dead-letter — "malformed events that pass initial schema
+//      validation but fail downstream (e.g., baseline missing) are
+//      routed to a DLQ topic with full context for replay after
+//      operator remediation — never silently dropped" (EDD §17.2).
+
+syntax = "proto3";
+
+package fddp.events.v1;
+
+option go_package = "packages/schema-contracts/events/v1;eventsv1";
+
+import "google/protobuf/timestamp.proto";
+import "events/v1/common.proto";
+import "events/v1/prediction_event.proto";
+
+enum ArchiveReason {
+  ARCHIVE_REASON_UNSPECIFIED = 0;
+  ARCHIVE_REASON_AUDIT_FANOUT = 1;
+  ARCHIVE_REASON_DEAD_LETTER = 2;
+}
+
+message PredictionArchivedEvent {
+  EventMetadata metadata = 1;
+
+  // The original predictions.raw event, carried in full so downstream
+  // consumers (including replay after remediation, EDD §17.2) never need
+  // to re-fetch it from elsewhere.
+  PredictionEvent original_event = 2;
+
+  ArchiveReason reason = 3;
+
+  // Populated only when reason == ARCHIVE_REASON_DEAD_LETTER. Free-form,
+  // since downstream failure causes (e.g. "baseline missing", per §17.2's
+  // own example) are not enumerated anywhere in the EDD.
+  string failure_detail = 4;
+
+  google.protobuf.Timestamp archived_at = 5;
+}

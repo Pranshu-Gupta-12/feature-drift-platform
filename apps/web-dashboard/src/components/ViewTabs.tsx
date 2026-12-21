@@ -1,0 +1,48 @@
+import type { KeyboardEvent } from "react";
+
+export type View = "drift" | "reprocess" | "alerts";
+
+const TABS: { value: View; label: string }[] = [
+  { value: "drift", label: "Drift" },
+  { value: "reprocess", label: "Reprocess jobs" },
+  { value: "alerts", label: "Alerts" },
+];
+
+export const tabId = (v: View) => `tab-${v}`;
+export const panelId = (v: View) => `panel-${v}`;
+
+/**
+ * The two views of the page (Task 32): WAI-ARIA tabs. The selected tab lives
+ * in React state only (no router, no history: the source guards forbid
+ * them), so a reload returns to Drift.
+ */
+export function ViewTabs({ value, onChange }: { value: View; onChange: (v: View) => void }) {
+  const move = (e: KeyboardEvent<HTMLButtonElement>) => {
+    if (e.key !== "ArrowRight" && e.key !== "ArrowLeft") return;
+    e.preventDefault();
+    const i = TABS.findIndex((t) => t.value === value);
+    const next = TABS[(i + (e.key === "ArrowRight" ? 1 : TABS.length - 1)) % TABS.length]!;
+    onChange(next.value);
+    document.getElementById(tabId(next.value))?.focus();
+  };
+  return (
+    <div role="tablist" aria-label="Views" className="tabs">
+      {TABS.map((t) => (
+        <button
+          key={t.value}
+          type="button"
+          role="tab"
+          id={tabId(t.value)}
+          aria-selected={t.value === value}
+          aria-controls={panelId(t.value)}
+          tabIndex={t.value === value ? 0 : -1}
+          className={t.value === value ? "tab tab--active" : "tab"}
+          onClick={() => onChange(t.value)}
+          onKeyDown={move}
+        >
+          {t.label}
+        </button>
+      ))}
+    </div>
+  );
+}

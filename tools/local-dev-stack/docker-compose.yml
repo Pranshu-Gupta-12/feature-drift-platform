@@ -1,0 +1,163 @@
+# tools/local-dev-stack/docker-compose.yml
+#
+# Local development infrastructure stack for the Feature Drift Detection
+# Platform (Phase 0, Task 3). Per EDD §15/§17 and ADR-0001, this provides
+# the five infrastructure services the platform depends on:
+#
+#   - PostgreSQL     — OLTP / metadata / RBAC store (§15)
+#   - TimescaleDB     — columnar TSDB for drift metric time series (§15,
+#                       confirmed as the local/early-dev TSDB choice in
+#                       the ADR)
+#   - Kafka           — event backbone (§17), single-node KRaft mode (no
+#                       ZooKeeper) — sufficient for local development
+#   - Redis           — cache / rate-limit / dedup only, NOT a job queue
+#                       (§15, explicitly per ADR-0001)
+#   - MinIO           — S3-compatible object storage stand-in for raw
+#                       prediction archives (§15)
+#
+# This file provisions EMPTY infrastructure only. It does not create any
+# application schema, topics, buckets, tenants, or RBAC data — that is
+# explicitly out of scope for Task 3 (schema/migrations are Task 5,
+# schema-contracts is Task 4, tenant/RBAC is Task 6/7).
+#
+# No application/service code, Go modules, Python/Node dependency
+# manifests are introduced by this file or this directory.
+
+name: fddp-local-dev
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: fddp-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-fddp_dev}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-fddp_dev_local_only}
+      POSTGRES_DB: ${POSTGRES_DB:-fddp}
+    ports:
+      - "${POSTGRES_PORT:-5432}:5432"
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test:
+        [
+          "CMD-SHELL",
+          "pg_isready -U ${POSTGRES_USER:-fddp_dev} -d ${POSTGRES_DB:-fddp}",
+        ]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+      start_period: 10s
+
+  timescaledb:
+    image: timescale/timescaledb:2.15.2-pg16
+    container_name: fddp-timescaledb
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${TIMESCALE_USER:-fddp_dev}
+      POSTGRES_PASSWORD: ${TIMESCALE_PASSWORD:-fddp_dev_local_only}
+      POSTGRES_DB: ${TIMESCALE_DB:-fddp_metrics}
+    ports:
+      - "${TIMESCALE_PORT:-5433}:5432"
+    volumes:
+      - timescaledb-data:/var/lib/postgresql/data
+    healthcheck:
+      test:
+        [
+          "CMD-SHELL",
+          "pg_isready -U ${TIMESCALE_USER:-fddp_dev} -d ${TIMESCALE_DB:-fddp_metrics}",
+        ]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+      start_period: 10s
+
+  kafka:
+    image: apache/kafka:3.7.0
+    container_name: fddp-kafka
+    restart: unless-stopped
+    ports:
+      # The host port goes to the PLAINTEXT_HOST listener (container port
+      # 29092), which advertises localhost:<host port>, so clients on the
+      # host can connect. Containers on the compose network keep using the
+      # PLAINTEXT listener at kafka:9092.
+      - "${KAFKA_PORT:-9092}:29092"
+    environment:
+      # Single-node KRaft (no ZooKeeper) — local dev only, not the
+      # production topology.
+      KAFKA_NODE_ID: 1
+      KAFKA_PROCESS_ROLES: broker,controller
+      KAFKA_CONTROLLER_QUORUM_VOTERS: 1@localhost:9093
+      KAFKA_LISTENERS: PLAINTEXT://0.0.0.0:9092,CONTROLLER://0.0.0.0:9093,PLAINTEXT_HOST://0.0.0.0:29092
+      KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://kafka:9092,PLAINTEXT_HOST://localhost:${KAFKA_PORT:-9092}
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: CONTROLLER:PLAINTEXT,PLAINTEXT:PLAINTEXT,PLAINTEXT_HOST:PLAINTEXT
+      KAFKA_CONTROLLER_LISTENER_NAMES: CONTROLLER
+      KAFKA_INTER_BROKER_LISTENER_NAME: PLAINTEXT
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: 1
+      CLUSTER_ID: fddp-local-dev-cluster
+    volumes:
+      - kafka-data:/var/lib/kafka/data
+    healthcheck:
+      test:
+        [
+          "CMD-SHELL",
+          "/opt/kafka/bin/kafka-broker-api-versions.sh --bootstrap-server localhost:9092 >/dev/null 2>&1",
+        ]
+      interval: 10s
+      timeout: 10s
+      retries: 15
+      start_period: 20s
+
+  redis:
+    image: redis:7-alpine
+    container_name: fddp-redis
+    restart: unless-stopped
+    command: ["redis-server", "--requirepass", "${REDIS_PASSWORD:-fddp_dev_local_only}"]
+    ports:
+      - "${REDIS_PORT:-6379}:6379"
+    volumes:
+      - redis-data:/data
+    healthcheck:
+      test:
+        [
+          "CMD-SHELL",
+          "redis-cli -a ${REDIS_PASSWORD:-fddp_dev_local_only} ping | grep -q PONG",
+        ]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+      start_period: 5s
+
+  minio:
+    # Built locally from MinIO's official source at the same release
+    # (minio/Dockerfile): the published minio/minio images are no longer
+    # distributed. `up` builds it once if the image is missing.
+    image: fddp-local/minio:RELEASE.2024-07-16T23-46-41Z
+    build:
+      context: ./minio
+    container_name: fddp-minio
+    restart: unless-stopped
+    command: ["server", "/data", "--console-address", ":9001"]
+    environment:
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER:-fddp_dev}
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:-fddp_dev_local_only}
+    ports:
+      - "${MINIO_API_PORT:-9000}:9000"
+      - "${MINIO_CONSOLE_PORT:-9001}:9001"
+    volumes:
+      - minio-data:/data
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:9000/minio/health/live"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+      start_period: 10s
+
+volumes:
+  postgres-data:
+  timescaledb-data:
+  kafka-data:
+  redis-data:
+  minio-data:

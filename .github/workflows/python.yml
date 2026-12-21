@@ -1,0 +1,95 @@
+name: Python Validation
+
+# Path-scoped to the two EDD-designated Python directories: the
+# drift-engine library (§20, §26) and the Python SDK (§26, FR-13), plus
+# (r8) workers/baseline-stats-worker, which fills baselines.computed_stats
+# and depends on the drift engine, and (Task 26, ADR-0016)
+# workers/batch-worker, the nightly batch worker (drift engine + temporalio). No
+# Python source exists yet (Task 2 scope excludes application code). The
+# "Detect Python project" step determines whether a pyproject.toml,
+# setup.py, or requirements.txt exists in either directory; if none is
+# found, lint/test steps are skipped visibly rather than faked.
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "packages/drift-engine/**"
+      - "sdks/python-sdk/**"
+      - "workers/baseline-stats-worker/**"
+      - "workers/batch-worker/**"
+      - ".github/workflows/python.yml"
+  pull_request:
+    branches: [main]
+    paths:
+      - "packages/drift-engine/**"
+      - "sdks/python-sdk/**"
+      - "workers/baseline-stats-worker/**"
+      - "workers/batch-worker/**"
+      - ".github/workflows/python.yml"
+  workflow_dispatch: {}
+
+permissions:
+  contents: read
+
+concurrency:
+  group: python-validate-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  python-validate:
+    name: Python lint / test
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      matrix:
+        project: [packages/drift-engine, sdks/python-sdk, workers/baseline-stats-worker, workers/batch-worker]
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Detect Python project in ${{ matrix.project }}
+        id: detect
+        run: |
+          set -euo pipefail
+          dir="${{ matrix.project }}"
+          if [ -f "$dir/pyproject.toml" ] || [ -f "$dir/setup.py" ] || [ -f "$dir/requirements.txt" ]; then
+            echo "found=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "found=false" >> "$GITHUB_OUTPUT"
+            echo "No pyproject.toml/setup.py/requirements.txt found in $dir yet."
+            echo "This is expected at this stage of the project (Task 2 — CI/CD skeleton only)."
+            echo "SKIPPING: lint / test — nothing to validate yet."
+          fi
+
+      - name: Install project + dev dependencies
+        if: steps.detect.outputs.found == 'true'
+        working-directory: ${{ matrix.project }}
+        run: |
+          set -euo pipefail
+          # r8: the stats worker imports the monorepo's drift engine, which is
+          # not on PyPI; install it from its directory first.
+          if [ "${{ matrix.project }}" = "workers/baseline-stats-worker" ] || [ "${{ matrix.project }}" = "workers/batch-worker" ]; then
+            pip install --disable-pip-version-check ../../packages/drift-engine
+          fi
+          if [ -f pyproject.toml ]; then
+            pip install --disable-pip-version-check .
+          elif [ -f requirements.txt ]; then
+            pip install --disable-pip-version-check -r requirements.txt
+          fi
+          pip install --disable-pip-version-check ruff pytest
+
+      - name: Lint with ruff
+        if: steps.detect.outputs.found == 'true'
+        working-directory: ${{ matrix.project }}
+        run: ruff check .
+
+      - name: Test with pytest
+        if: steps.detect.outputs.found == 'true'
+        working-directory: ${{ matrix.project }}
+        run: pytest -v

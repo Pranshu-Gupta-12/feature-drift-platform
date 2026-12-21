@@ -1,0 +1,90 @@
+name: Schema Contracts Validation
+
+# Path-scoped to packages/schema-contracts (EDD §25, §30 — the single
+# source of truth for Kafka event schemas and the public OpenAPI spec).
+# EDD §30 specifically calls out contract tests as a required pre-merge
+# CI stage, since a producer/consumer schema mismatch is a dangerous,
+# hard-to-detect bug class in this platform's decoupled architecture
+# (§11). No schema files exist yet (Task 4 has not started). The "Detect
+# schema files" step checks for Protobuf/Avro/OpenAPI files; if none are
+# found, validation steps are skipped visibly rather than faked.
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "packages/schema-contracts/**"
+      - ".github/workflows/schema-contracts.yml"
+  pull_request:
+    branches: [main]
+    paths:
+      - "packages/schema-contracts/**"
+      - ".github/workflows/schema-contracts.yml"
+  workflow_dispatch: {}
+
+permissions:
+  contents: read
+
+concurrency:
+  group: schema-contracts-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  schema-contracts-validate:
+    name: Validate schema contracts
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Detect schema files
+        id: detect
+        run: |
+          set -euo pipefail
+          proto_files=$(find packages/schema-contracts -name "*.proto" 2>/dev/null || true)
+          avro_files=$(find packages/schema-contracts -name "*.avsc" 2>/dev/null || true)
+          openapi_files=$(find packages/schema-contracts \( -iname "openapi*.yml" -o -iname "openapi*.yaml" -o -iname "openapi*.json" \) 2>/dev/null || true)
+
+          if [ -z "$proto_files" ] && [ -z "$avro_files" ] && [ -z "$openapi_files" ]; then
+            echo "found=false" >> "$GITHUB_OUTPUT"
+            echo "No .proto/.avsc/OpenAPI files found in packages/schema-contracts yet."
+            echo "This is expected at this stage of the project (Task 2 — CI/CD skeleton only)."
+            echo "SKIPPING: contract validation — nothing to validate yet."
+          else
+            echo "found=true" >> "$GITHUB_OUTPUT"
+            echo "has_proto=$([ -n "$proto_files" ] && echo true || echo false)" >> "$GITHUB_OUTPUT"
+            echo "has_openapi=$([ -n "$openapi_files" ] && echo true || echo false)" >> "$GITHUB_OUTPUT"
+            echo "Found schema file(s):"
+            echo "$proto_files$avro_files$openapi_files"
+          fi
+
+      - name: Set up Python (for OpenAPI validation)
+        if: steps.detect.outputs.found == 'true' && steps.detect.outputs.has_openapi == 'true'
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Validate OpenAPI spec syntax
+        if: steps.detect.outputs.found == 'true' && steps.detect.outputs.has_openapi == 'true'
+        run: |
+          set -euo pipefail
+          pip install --disable-pip-version-check openapi-spec-validator
+          # A loop, not `find -exec ... \;`: find exits 0 even when the
+          # command it runs fails, which would let an invalid spec pass.
+          status=0
+          while IFS= read -r -d '' f; do
+            openapi-spec-validator "$f" || status=1
+          done < <(find packages/schema-contracts \( -iname "openapi*.yml" -o -iname "openapi*.yaml" -o -iname "openapi*.json" \) -print0)
+          exit "$status"
+
+      - name: Validate Protobuf syntax
+        if: steps.detect.outputs.found == 'true' && steps.detect.outputs.has_proto == 'true'
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq && sudo apt-get install -y -qq protobuf-compiler
+          status=0
+          while IFS= read -r -d '' f; do
+            protoc --proto_path=packages/schema-contracts -o /dev/null "$f" || status=1
+          done < <(find packages/schema-contracts -name "*.proto" -print0)
+          exit "$status"

@@ -1,0 +1,59 @@
+name: YAML Config Validation
+
+# Configuration sanity check (CI objective #2). Validates that every YAML
+# file in the repository parses correctly. Today this is effectively
+# self-validating the CI workflows in this directory; as infra/kubernetes
+# manifests, infra/terraform variable files, etc. are added in later
+# tasks, this same check extends to them automatically with no changes
+# needed here.
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "**/*.yml"
+      - "**/*.yaml"
+  pull_request:
+    branches: [main]
+    paths:
+      - "**/*.yml"
+      - "**/*.yaml"
+  workflow_dispatch: {}
+
+permissions:
+  contents: read
+
+concurrency:
+  group: yaml-lint-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  yaml-lint:
+    name: Validate YAML syntax
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install PyYAML
+        run: pip install --disable-pip-version-check pyyaml==6.0.2
+
+      - name: Validate every YAML file parses
+        run: |
+          set -euo pipefail
+          status=0
+          while IFS= read -r -d '' file; do
+            if python3 -c "import sys, yaml; yaml.safe_load(open(sys.argv[1]))" "$file"; then
+              echo "[OK]   $file"
+            else
+              echo "[FAIL] $file"
+              status=1
+            fi
+          done < <(find . -type f \( -name "*.yml" -o -name "*.yaml" \) -not -path "./node_modules/*" -print0)
+          exit "$status"

@@ -1,0 +1,228 @@
+# Feature Drift Detection Platform — Monorepo
+
+> **Build log.** This file is the task-by-task development record (Tasks 0–33),
+> kept as written during development. Some "not yet" items further down were
+> built in later tasks; the current overview is the top-level [README](README.md).
+
+This repository implements the **Feature Drift Detection Platform (FDDP)**
+per the approved Engineering Design Document (EDD), which is the
+authoritative architectural source of truth for this project.
+
+- Full EDD: [`docs/architecture/Feature_Drift_Detection_Platform_EDD.md`](docs/architecture/Feature_Drift_Detection_Platform_EDD.md)
+- Architecture decision record for the stack: [`docs/architecture/ADR-0001-stack-authority.md`](docs/architecture/ADR-0001-stack-authority.md)
+
+## Current Status
+
+**Tasks 0–20 are implemented** (Phases 0–3 of EDD §33, plus the
+Notification Service), together with the r8 additions: baseline statistics
+(`workers/baseline-stats-worker`, ADR-0010) and raw-archive retention. CI
+and the real-infrastructure acceptance runs verify them; owner acceptance is
+recorded in the review pack, not here.
+
+**Task 21** (Slack and PagerDuty notification channels, ADR-0011, migration
+`0023`) was ported onto this code in r13 and is **complete** (owner,
+2026-12-12; Tier L and Tier R SP-35–SP-38 PASS, run #14; not
+provider-verified). Migration `0023` is approved for deployment (approval
+only; see the db-schema README).
+
+**Task 22** (database hardening H-1, ADR-0012): every service logs in as its
+own database login with only the privileges its code uses (migration `0024`),
+and the stream worker reaches `drift_metrics` only through tenant-checking
+functions (`timeseries/0004`). **Complete** (owner, 2026-12-12; ADR-0012
+Accepted); both migrations are approved for deployment (approval only). The
+caller-settable tenant identity remains for ADR-0005 candidate A (after the
+API Gateway).
+
+**Task 23** (API Gateway, ADR-0013): the platform's public ingress — Envoy
+plus a Go auth service (`apps/api-gateway`) that authenticates every request,
+applies the owning service's own rule, answers 501 for contract paths no
+service implements yet, and applies per-tenant and per-API-key rate limits;
+the services keep their own checks. Its database login comes from migration
+`0025`. **Complete** (owner, 2026-12-13); `0025` is approved for deployment.
+
+**Task 24** (browser login, ADR-0014): people sign in to the dashboard
+through the identity broker (OIDC with PKCE); the gateway keeps their tokens
+in a server-side session (an `HttpOnly` cookie in the browser), serves the
+dashboard on the same origin with strict security headers, and hands the
+services a bearer token as before. **Complete** (owner, 2026-12-14); no
+migration.
+
+**Task 25** (tenant assertions, ADR-0015; ADR-0005 candidate A): the
+gateway signs a short-lived assertion per request and database login, the
+database verifies it and binds its tenant to the transaction, and the six
+request-path logins and the metrics reader see only that tenant: their
+passwords alone no longer choose a tenant. The workers' logins keep
+`app.tenant_id`. **Complete** (owner, 2026-12-15); `0026` and
+`timeseries/0005` are approved for deployment.
+
+**Task 26** (batch reconciliation, ADR-0016; EDD Phase 4, part 1): a Python
+batch worker under Temporal recomputes each tenant's day from the raw
+archive with the same drift engine as the stream: authoritative 5-minute
+windows (`computed_by = batch`), exact hourly and daily rollups, and a daily
+purge (5-minute rows after 14 days, hourly after 90). The drift endpoint
+gains `resolution`. Migrations `0027` and `timeseries/0006`. **Complete**
+(owner, 2026-12-15); `0027` and `timeseries/0006` are approved for
+deployment.
+
+**Task 27** (ground truth and concept drift, ADR-0017; EDD Phase 4, part 2):
+delayed labels through `POST /v1/ground-truth` (ingestion service, topic
+`ground_truth.raw`, archived by the archival worker's `ground_truth` mode); an
+optional `performance_spec` per model version (registry); a nightly
+`ConceptDay` joins labels to predictions and writes daily accuracy, F1, AUC,
+Brier, ECE, macro F1, label counts and their CUSUM statistics, served by the
+drift endpoint at `resolution=1d`. Migrations `0028` and `timeseries/0007`.
+Alerting on concept drift is its own later task. **Complete** (owner,
+2026-12-19); `0028` and `timeseries/0007` are approved for deployment.
+
+**Task 28** (backfill and reprocessing, ADR-0018; EDD Phase 4, part 3):
+`POST /v1/models/{id}/versions/{version_id}/reprocess` (model registry)
+queues a job that recomputes a range of days from the raw archive against a
+chosen baseline; the batch worker's backfill pool (its own process, queue
+and logins, one running job per tenant) computes it, and the results stay
+apart from the live series (`drift_metrics_reprocess`, read with the drift
+endpoint's `reprocess_job_id`). Jobs can be listed and cancelled.
+Migrations `0029` and `timeseries/0008`. **Complete** (owner, 2026-12-19);
+`0029` and `timeseries/0008` are approved for deployment. With Tasks 26–28,
+EDD Phase 4 is complete.
+
+**Task 29** (alerting on concept drift, ADR-0019): alert rules on the daily
+concept-drift metrics (accuracy, F1, AUC, Brier, ECE, macro F1, label count)
+and their CUSUM statistics, per label of the `performance_spec`; the batch
+worker queues every concept day it writes (`concept_evaluation_queue`,
+migration `0030`) and the alert engine evaluates it through its existing
+alert, audit and outbox path, including days revised by late labels within
+30 days; suppression in days. **Complete** (owner, 2026-12-19); `0030` is
+approved for deployment.
+
+**Task 30** (narrow worker logins, ADR-0020): the notification router,
+dispatch worker, stream worker (OLTP login), audit sink and baseline-stats
+worker lose every table privilege and run only their own `SECURITY DEFINER`
+functions (migration `0031`), which take the tenant from the stored rows; a
+stolen worker password can then only do that worker's job. Not included:
+the alert engine (its own ticket), the relay logins. **Complete** (owner,
+2026-12-20); `0031` is approved for deployment.
+
+**Task 31** (narrow the alert engine login, ADR-0021): the alert engine's
+login, the last worker login on `app.tenant_id`, loses every table
+privilege and calls one `SECURITY DEFINER` function per evaluation step
+(migration `0032`), including its own audit function; each takes the tenant
+from the stored rule or alert. The engine's decision logic, transaction and
+crash points are unchanged. Not included: the relay login, signed tenant
+proofs in events, `fddp_app` (test only). **Complete** (owner,
+2026-12-20); `0032` is approved for deployment.
+
+**Task 32** (Reprocess jobs screen, ADR-0022): the dashboard gets a second
+view, Reprocess jobs, to start a reprocess job against one of the version's
+ready baselines, watch its progress, cancel it and open its results in the
+drift view; a new read-only `listBaselines` operation (contract, baseline
+service, gateway) feeds the baseline dropdown. No migration. Not included:
+live and job results side by side, a real-browser test. **Complete**
+(owner, 2026-12-21).
+
+**Task 33** (Alerts inbox, ADR-0023): the alert-rule service serves
+`listAlerts` (each alert with its rule's context and the engine's evidence,
+newest first, paged) and `updateAlert` (acknowledge, resolve; audited);
+migration `0033` lets its login read alerts and change only `status` and
+`resolved_at`; the gateway routes both; the dashboard gets a third view,
+Alerts. A new end-to-end step proves the loop from a breach to an alert, a
+notification and a person acting on it. Not included: reopening, a
+notification on resolve. **Complete** (owner, 2026-12-21); `0033` is
+approved for deployment.
+
+What exists:
+
+- **Foundations:** CI workflows (`.github/workflows/`), the local dev stack
+  (`tools/local-dev-stack`), schema contracts (`packages/schema-contracts`),
+  the PostgreSQL schema with Row-Level Security and migrations
+  `0001`–`0025` (`packages/db-schema`), the tenant model, the RBAC policy
+  (`packages/rbac-policy`) and authentication — OIDC and API keys
+  (`packages/auth-middleware`).
+- **Services:** model registry, ingestion, baseline, query, alert rules,
+  audit and notification (`apps/*`), and the web dashboard
+  (`apps/web-dashboard`).
+- **Workers:** archival (with retention), stream drift computation,
+  baseline statistics, alert engine and notification dispatch
+  (`workers/*`), on the Python drift engine (`packages/drift-engine`).
+
+Start the local infrastructure (PostgreSQL, TimescaleDB, Kafka, Redis,
+MinIO) with `make dev-up`; `make dev-status` shows its health and
+`make dev-down` stops it (volumes are kept). Each component's `README.md`
+says how to run and test it.
+
+The CI workflows (`.github/workflows/`) are described in
+[`infra/ci-cd/README.md`](infra/ci-cd/README.md).
+
+## Repository Layout
+
+The top level and `apps/` mirror EDD §25 exactly. Below the top level, six
+folders were added beyond §25, each recorded where it was decided:
+
+| Folder | Recorded in |
+|---|---|
+| `workers/archival-worker` | [ADR-0002](docs/architecture/ADR-0002-archival-worker.md) (Task 13) |
+| `workers/alert-engine` | [ADR-0008](docs/architecture/ADR-0008-alert-engine.md) (Task 19) |
+| `workers/baseline-stats-worker` | [ADR-0010](docs/architecture/ADR-0010-baseline-stats-worker.md) (r8) |
+| `packages/audit` | [ADR-0006](docs/architecture/ADR-0006-platform-audit-capability.md) (Platform Audit Capability) |
+| `packages/notification-delivery` | [ADR-0009](docs/architecture/ADR-0009-notification-service.md) (Task 20); Slack and PagerDuty clients: [ADR-0011](docs/architecture/ADR-0011-slack-pagerduty-channels.md) (Task 21) |
+| `packages/db-schema` | no ADR; the implementation decision in its [README](packages/db-schema/README.md#why-this-location-implementation-decision) (Task 5) |
+
+```text
+fddp-platform/
+├── apps/              # Independently deployable services (Go, per EDD §26)
+├── workers/           # Async stream/batch/backfill/notification workers
+├── packages/          # Shared internal libraries (drift-engine is Python; rest are Go)
+├── sdks/               # Public client SDKs (Python, Node, Go)
+├── infra/              # Terraform, Kubernetes manifests, CI/CD config
+├── docs/                # This EDD, ADRs, and future runbooks
+└── tools/               # Schema codegen and the local dev stack (docker-compose, Task 3)
+```
+
+Every subdirectory contains its own `README.md` explaining its specific
+purpose and the EDD section that governs it — start there before adding
+anything to a given directory.
+
+## Technology Stack (per EDD §26 — authoritative, not to be altered without an approved ADR)
+
+- **Go** — core services (`apps/*`, most of `workers/*`)
+- **Python** — the drift-computation library (`packages/drift-engine`),
+  isolated behind a service boundary per §26
+- **Apache Kafka** — event backbone (§17)
+- **PostgreSQL** — OLTP metadata/config store (§15)
+- **A columnar TSDB** (TimescaleDB for local/early dev, per the ADR) — drift metric time series (§15)
+- **S3-compatible object storage** — raw prediction archives (§15)
+- **Redis** — cache, rate limiting, BullMQ-equivalent job coordination is
+  **not** used here; Redis's role per the EDD is cache/rate-limit/dedup
+  only (§15, §17, §22)
+
+See `docs/architecture/ADR-0001-stack-authority.md` for the full record of
+why this stack was confirmed and what was explicitly ruled out.
+
+## What Is Explicitly NOT Here Yet
+
+Per the EDD roadmap (§33), these are deliberately deferred to later tasks
+and phases and must not be inferred from this repository:
+
+- Task 28 onward, and the rest of Phase 4 and later phases: the backfill
+  worker and reprocessing API (`workers/backfill-worker`, Task 28), rolling
+  baselines and baseline recomputation, alerting on batch and concept-drift
+  results, regression metrics, and data export (FR-14 export)
+- Tenant assertions for the workers' logins (ADR-0015) and API-key
+  management (ADR-0013: G-P5); the RBAC and billing services
+  (`apps/rbac-service`, `apps/billing-service`) and the shared
+  `packages/common-types` and `packages/observability-sdk`
+- The public client SDKs (`sdks/*`, Phase 7)
+- The parts of the public API that no task has built yet (for example the
+  tenant settings endpoints, `PATCH /v1/tenant`; retention policies are set
+  by SQL for now)
+
+Directories for these exist with a `README.md` only.
+
+## A Note on the Prior Node.js Prototype
+
+An earlier, separate implementation attempt used Node.js/Express/Prisma/
+BullMQ for `apps/api`, built before this EDD was finalized as the
+authoritative architecture. Per the approved decision in
+`docs/architecture/ADR-0001-stack-authority.md`, that prototype is **not**
+part of this architecture and has no bearing on anything in this
+repository. It is not present here and is referenced only for historical
+context.

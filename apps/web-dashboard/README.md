@@ -1,0 +1,113 @@
+# apps/web-dashboard
+
+**Status:** Minimal Phase 2 dashboard (Task 17, EDD §33 "basic Query
+Service + minimal dashboard"). Read-only, no alerting, no UX polish (that
+is Phase 7). Design: [ADR-0004](../../docs/architecture/ADR-0004-query-service-minimal-dashboard.md)
+(Accepted 2026-12-10). Production sign-in through the API Gateway: complete
+(Task 24, G-P3, owner 2026-12-14;
+[ADR-0014](../../docs/architecture/ADR-0014-browser-login.md), Accepted).
+
+**Purpose (EDD §26, FR-8):** a React + TypeScript SPA that charts the
+drift time series of one model version, as a client of the public API
+(FR-12) — it calls only `GET /v1/models/{id}/versions/{version_id}/drift`.
+
+**Task 32 (Reprocess jobs,
+[ADR-0022](../../docs/architecture/ADR-0022-reprocess-jobs-screen.md);
+complete, owner 2026-12-21).** A second view, **Reprocess jobs**, beside Drift
+(tabs; the model and version IDs are shared; React state only, no router).
+It starts a reprocess job against one of the version's baselines whose
+statistics are ready (dropdown from the new `listBaselines` operation), two
+UTC days at most 92 days apart; lists the version's jobs newest first (20
+per page, Load more) with each state as text, progress, the failure reason;
+cancels with an inline confirmation; refreshes every 10 s while a job is
+active, the tab shown and the page visible; and opens a job's results in the
+drift view (`reprocess_job_id`, resolution 1d by default, Window off, a
+Clear chip). Viewers see jobs only. The API calls are exactly six generated
+operations: `getDriftTimeSeries`, `triggerReprocess`, `listReprocessJobs`,
+`getReprocessJob`, `cancelReprocessJob` and `listBaselines`. Not included:
+live and job results side by side; a real-browser test.
+
+**Task 33 (Alerts,
+[ADR-0023](../../docs/architecture/ADR-0023-alerts-inbox.md); complete,
+owner 2026-12-21).** A third view, **Alerts**: the tenant's alerts newest first
+(Load alerts, Load more), filtered by status, severity and optionally the
+version above; each alert's feature, metric, last value against the rule,
+breach count and times as text; Acknowledge and Resolve update the row from
+the response (a 409 reloads the list). Viewers see alerts only. With
+`listAlerts` and `updateAlert` the API calls are exactly eight generated
+operations.
+
+## Stack
+
+- React 19, TypeScript (`strict`), Vite; Vitest + Testing Library +
+  jsdom for tests. Exact versions are pinned in `package-lock.json`;
+  Node 22 (≥ 22.18) is required.
+- **OpenAPI-generated client** (EDD §26): `@hey-api/openapi-ts` generates
+  `src/api/generated/` — types *and* callable operations — from
+  `packages/schema-contracts/openapi/openapi.yaml`. The dashboard calls the
+  generated `getDriftTimeSeries` (and, since Task 32, the four
+  reprocess-job operations and `listBaselines`); it has no hand-written HTTP calls
+  (`src/api/client.ts` only configures the generated client). The output
+  is committed; `npm run generate:api` regenerates it and CI fails if it
+  differs.
+- Hand-built SVG charts (no chart library), one chart per series. A
+  series is (feature, metric, computed_by): stream and batch measurements
+  are never drawn as one line (batch is dashed).
+- No router, state library or CSS framework.
+
+## Authentication
+
+- **Production (Task 24, G-P3, [ADR-0014](../../docs/architecture/ADR-0014-browser-login.md)):**
+  browser → API Gateway (OIDC sign-in) → Query Service, all on one origin:
+  Envoy serves this build's files and `/v1`. The production build asks the
+  gateway's `/auth/session` who is signed in; signed out it shows **Sign in**
+  (a link to `/auth/login`); signed in it shows the user, tenant and role
+  (as text) with **Sign out** (POST `/auth/logout`, then the identity
+  provider's end-session URL, only if it is an http(s) URL). `/v1` calls carry
+  the gateway's `HttpOnly` session cookie and **no** `Authorization` header;
+  the dashboard never sees a token. A 401 returns to Sign in. The two `/auth`
+  requests (`src/api/session.ts`) are the only hand-written HTTP calls; the
+  source guards allow exactly those.
+- **Styles** live in `src/styles.css`, not an inline `<style>`: the gateway's
+  `Content-Security-Policy` allows only this origin's scripts and styles.
+- **Development only:** a token field labelled *DEVELOPMENT ONLY* where an
+  OIDC bearer token can be pasted. The token lives in React state only —
+  never in localStorage, sessionStorage, cookies, the URL or the console —
+  and is gone after a reload. It is sent only as `Authorization: Bearer`;
+  API keys are never used by the dashboard. This is not a production login,
+  and the production build does not contain it.
+
+All API text (feature names, error messages) is rendered as React text,
+never as HTML. This is development-grade assurance, not a production
+frontend security review.
+
+## Running locally
+
+```bash
+cd apps/web-dashboard
+npm ci
+QUERY_SERVICE_URL=http://localhost:8080 npm run dev   # proxies /v1 to the Query Service
+```
+
+The API base is `/v1` on the page's own origin: the Vite dev server
+proxies it to the Query Service, so the service needs no CORS. Enter a
+model ID, a version ID (there is no listing endpoint in EDD §24), a window
+(1h / 24h / 7d — raw 5-minute data, at most 7 days), optional feature
+names (one per line) and metric types.
+
+The Reprocess jobs view (Task 32) calls the Model Registry and the Baseline
+Service, which the dev proxy does not reach (it sends all of `/v1` to
+`QUERY_SERVICE_URL`). To try it locally, point `QUERY_SERVICE_URL` at an
+API Gateway (Envoy) that routes every `/v1` operation; in production the
+gateway serves it all.
+
+## Checks
+
+```bash
+npm run generate:api   # regenerate the client (must produce no diff)
+npm run typecheck      # tsc --noEmit (strict)
+npm test               # vitest run
+npm run build          # production bundle in dist/ (gitignored)
+```
+
+CI: `.github/workflows/web-dashboard.yml`.

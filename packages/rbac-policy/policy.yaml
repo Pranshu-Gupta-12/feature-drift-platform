@@ -1,0 +1,102 @@
+# packages/rbac-policy/policy.yaml
+#
+# Canonical, machine-readable RBAC policy definition (Phase 0, Task 7).
+# Transcribed exactly from EDD §23 "Authorization (RBAC)" — the
+# role -> resource-type -> action diagram in that section. Nothing
+# added, nothing inferred beyond what that diagram states, with ONE
+# recorded deviation: the notification_channel resource (Task 20,
+# ADR-0009, owner decision OD-4 = C), which EDD §23 does not draw.
+#
+# THIS FILE IS THE SINGLE SOURCE OF TRUTH for the policy matrix.
+# validate_policy.py validates this file; it does not define a second,
+# independent policy that any service could consume instead of this one.
+#
+# Semantics:
+#   - Each entry under a role's `grants` maps a resource type to the
+#     list of actions granted: either full CRUD ([create, read, update,
+#     delete] — EDD's "CRUD" label) or read-only ([read] — EDD's
+#     "read-only" label).
+#   - A (role, resource) pair that does NOT appear under that role's
+#     `grants` is an implicit DENY for every action. There is no
+#     wildcard, no inheritance, and no way to grant anything except by
+#     listing it explicitly here — absence is the only deny mechanism,
+#     by design (EDD §23: "declarative policy model").
+#   - Roles do NOT inherit from one another. Owner's grants are listed
+#     in full, independently — it is not expressed as "Admin plus more."
+#     This mirrors exactly how EDD §23's diagram draws five independent
+#     sets of edges, not a hierarchy.
+#   - tenant_scope: every grant below is implicitly scoped to the
+#     principal's own tenant — this file has no per-tenant variation
+#     because the EDD does not describe one; the *mechanism* that makes
+#     "own tenant" concrete is deliberately out of scope for this file
+#     (see README.md — that is a future authenticated-request-context
+#     concern, Task 8+). Tenant isolation itself is already enforced
+#     independently at the database layer (PostgreSQL RLS,
+#     packages/db-schema) as a second, separate enforcement layer
+#     (EDD §23, "defense in depth").
+#
+# Resource identifiers below intentionally keep the exact combined names
+# EDD §23's diagram uses for its resource nodes (e.g. "Model / Model
+# Version" as ONE resource type, not two) rather than splitting them.
+
+version: 1
+
+roles:
+  - owner
+  - admin
+  - ml_engineer
+  - viewer
+  - billing_admin
+
+resources:
+  - "model/model_version"
+  - baseline
+  - alert_rule
+  - api_key
+  - "billing/invoice"
+  - "user/role_management"
+  # Task 20 (ADR-0009, OD-4 = C): a seventh resource NOT drawn in EDD §23 —
+  # a recorded deviation. A notification channel is an outbound destination
+  # for tenant alert data, so only Owners and Admins may create, verify
+  # (update) or disable (delete) one. Every other role is denied.
+  - notification_channel
+
+grants:
+  owner:
+    "model/model_version": [create, read, update, delete]
+    baseline: [create, read, update, delete]
+    alert_rule: [create, read, update, delete]
+    api_key: [create, read, update, delete]
+    "billing/invoice": [create, read, update, delete]
+    "user/role_management": [create, read, update, delete]
+    notification_channel: [create, read, update, delete]
+
+  admin:
+    "model/model_version": [create, read, update, delete]
+    baseline: [create, read, update, delete]
+    alert_rule: [create, read, update, delete]
+    api_key: [create, read, update, delete]
+    "billing/invoice": [read]
+    notification_channel: [create, read, update, delete]
+    # "user/role_management": not granted -> deny (EDD §23's diagram has
+    # no Admin -> R6 edge)
+
+  ml_engineer:
+    "model/model_version": [create, read, update, delete]
+    baseline: [create, read, update, delete]
+    alert_rule: [create, read, update, delete]
+    api_key: [read]
+    # "billing/invoice", "user/role_management", notification_channel:
+    # not granted -> deny
+
+  viewer:
+    "model/model_version": [read]
+    baseline: [read]
+    alert_rule: [read]
+    # api_key, "billing/invoice", "user/role_management",
+    # notification_channel: not granted -> deny
+
+  billing_admin:
+    "billing/invoice": [create, read, update, delete]
+    # "model/model_version", baseline, alert_rule, api_key,
+    # "user/role_management", notification_channel: not granted -> deny

@@ -1,0 +1,67 @@
+// packages/schema-contracts/events/v1/common.proto
+//
+// Shared types reused across every event schema in this package. Kept in
+// its own file so a change here is visible as a single, reviewable diff
+// rather than duplicated inline across topics.
+//
+// EDD references:
+//   - §20 (Drift Detection Engine Architecture) — the numeric/categorical/
+//     embedding detector split is mirrored here as FeatureValue's oneof,
+//     so a single wire type can carry any feature the engine supports.
+//   - §29 (Observability Strategy) — trace_id is propagated end-to-end;
+//     embedding it in EventMetadata (in addition to transport-level
+//     propagation, e.g. Kafka message headers) lets it survive the
+//     archive/replay path (§17.1) where headers do not exist.
+//   - §9 / §15.2 — tenant_id is present on every tenant-scoped record;
+//     every event in this package carries it for the same reason.
+
+syntax = "proto3";
+
+package fddp.events.v1;
+
+option go_package = "packages/schema-contracts/events/v1;eventsv1";
+
+import "google/protobuf/timestamp.proto";
+
+// EventMetadata is embedded (not inherited — proto3 has no inheritance)
+// as the first field of every top-level event message in this package.
+message EventMetadata {
+  // Globally unique per event (UUIDv4 recommended). Used for idempotent
+  // downstream processing (EDD §18, "every worker operation is designed
+  // to be safely re-run").
+  string event_id = 1;
+
+  // Tenant that owns this event. Never client-supplied for API requests
+  // (EDD §24), but present here since events are internal, already-
+  // authenticated artifacts by the time they reach this schema.
+  string tenant_id = 2;
+
+  // Correlation ID propagated HTTP header -> Kafka message header ->
+  // worker log line (EDD §29). Duplicated into the payload body here so
+  // it survives paths where headers are not preserved, e.g. the raw
+  // Parquet archive / backfill replay path (EDD §17.1, §14 P11).
+  string trace_id = 3;
+
+  // When the event occurred (producer-assigned), distinct from any
+  // broker- or consumer-side processing timestamp.
+  google.protobuf.Timestamp occurred_at = 4;
+}
+
+// FeatureValue is a single feature or prediction-output value. The oneof
+// mirrors the three detector input types named in EDD §20 (numeric,
+// categorical, high-dimensional/embedding), since model_versions.feature_schema
+// (EDD §15.2) is dynamic per model rather than a fixed set of columns.
+message FeatureValue {
+  oneof kind {
+    double numeric_value = 1;
+    string categorical_value = 2;
+    bool boolean_value = 3;
+    EmbeddingValue embedding_value = 4;
+  }
+}
+
+// A dense vector value, for high-cardinality/embedding features (EDD §20,
+// "text/image embeddings feeding a model").
+message EmbeddingValue {
+  repeated double values = 1;
+}

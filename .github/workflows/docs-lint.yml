@@ -1,0 +1,52 @@
+name: Documentation Lint
+
+# Configuration/documentation sanity check (CI objective #2). Lints every
+# Markdown file in the repository — currently the root README, ADR-0001,
+# and all 31 per-directory READMEs from Task 1. This is a real,
+# currently-executable check (not a placeholder): the repository already
+# has substantial documentation to validate.
+#
+# Rules are configured in .markdownlint-cli2.jsonc at the repo root:
+#   - MD013 (line-length) is disabled: this repo's documentation is
+#     prose/table-heavy technical writing, not line-wrapped code, and a
+#     strict 80-column limit produced no genuine readability issues.
+#   - docs/architecture/Feature_Drift_Detection_Platform_EDD.md is
+#     excluded entirely: it's a verbatim copy of the approved,
+#     externally-authored EDD, not content this repo edits — CI should
+#     not gate on, or imply we should reformat, an upstream document we
+#     don't own the editorial process for.
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "**/*.md"
+  pull_request:
+    branches: [main]
+    paths:
+      - "**/*.md"
+  workflow_dispatch: {}
+
+permissions:
+  contents: read
+
+concurrency:
+  group: docs-lint-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  markdown-lint:
+    name: Lint Markdown files
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+
+      - name: Run markdownlint-cli2
+        run: npx --yes markdownlint-cli2@0.13.0 "**/*.md" "#node_modules"

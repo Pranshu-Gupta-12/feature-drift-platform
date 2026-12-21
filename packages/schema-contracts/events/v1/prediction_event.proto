@@ -1,0 +1,53 @@
+// packages/schema-contracts/events/v1/prediction_event.proto
+//
+// Published to the `predictions.raw` Kafka topic (EDD §17.2), partitioned
+// by hash(tenant_id, model_id) for per-model-version ordering (§17.2).
+// Produced by the Ingestion Service after schema validation (§13.1);
+// consumed independently by the stream-worker consumer group, the
+// archival consumer group, and the audit consumer group (§17.2) — three
+// independent readers of the same durable log, which is why this schema
+// (not a service-specific struct) is the shared contract.
+//
+// EDD references:
+//   - FR-2 (Prediction Ingestion): "features + prediction + optional
+//     ground truth"
+//   - FR-5 (Concept Drift Detection): ground truth may arrive delayed
+//   - §13.1 (Request Lifecycle): Ingestion Service validates + produces
+//   - §15.2: model_versions.feature_schema / prediction_schema (JSONB,
+//     dynamic per model) — mirrored here via the FeatureValue map rather
+//     than fixed fields per feature
+
+syntax = "proto3";
+
+package fddp.events.v1;
+
+option go_package = "packages/schema-contracts/events/v1;eventsv1";
+
+import "google/protobuf/timestamp.proto";
+import "events/v1/common.proto";
+
+message PredictionEvent {
+  EventMetadata metadata = 1;
+
+  string model_id = 2;
+  string model_version_id = 3;
+
+  // Keyed by feature name, per the registered model_version's
+  // feature_schema (EDD §15.2). Validated against that schema by the
+  // Ingestion Service before this event is produced (§13.1).
+  map<string, FeatureValue> features = 4;
+
+  // Keyed by output name, so multi-output models (e.g. multi-class
+  // probabilities) are representable without a separate message shape.
+  map<string, FeatureValue> prediction = 5;
+
+  // Optional — set only when ground truth is supplied alongside the
+  // prediction, or merged in later via a delayed label join (FR-5,
+  // §14 "late-arriving ground truth join"). Absent otherwise.
+  GroundTruth ground_truth = 6;
+}
+
+message GroundTruth {
+  map<string, FeatureValue> labels = 1;
+  google.protobuf.Timestamp observed_at = 2;
+}

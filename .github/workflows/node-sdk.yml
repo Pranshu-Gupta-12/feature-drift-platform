@@ -1,0 +1,72 @@
+name: Node SDK Validation
+
+# Path-scoped to the EDD-designated Node/TypeScript SDK directory (§26,
+# FR-13). No SDK source exists yet (Task 2 scope excludes application
+# code). The "Detect package.json" step determines whether the SDK
+# project has been initialized; if not, lint/test steps are skipped
+# visibly rather than faked.
+#
+# Note: apps/web-dashboard is NOT covered by this workflow; it has its own
+# workflow (web-dashboard.yml, Task 17).
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "sdks/node-sdk/**"
+      - ".github/workflows/node-sdk.yml"
+  pull_request:
+    branches: [main]
+    paths:
+      - "sdks/node-sdk/**"
+      - ".github/workflows/node-sdk.yml"
+  workflow_dispatch: {}
+
+permissions:
+  contents: read
+
+concurrency:
+  group: node-sdk-validate-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  node-sdk-validate:
+    name: Node SDK lint / test
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+
+      - name: Detect package.json
+        id: detect
+        run: |
+          set -euo pipefail
+          if [ -f "sdks/node-sdk/package.json" ]; then
+            echo "found=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "found=false" >> "$GITHUB_OUTPUT"
+            echo "No sdks/node-sdk/package.json found yet."
+            echo "This is expected at this stage of the project (Task 2 — CI/CD skeleton only)."
+            echo "SKIPPING: npm ci / lint / test — nothing to validate yet."
+          fi
+
+      - name: Install dependencies
+        if: steps.detect.outputs.found == 'true'
+        working-directory: sdks/node-sdk
+        run: npm ci
+
+      - name: Lint
+        if: steps.detect.outputs.found == 'true'
+        working-directory: sdks/node-sdk
+        run: npm run lint --if-present
+
+      - name: Test
+        if: steps.detect.outputs.found == 'true'
+        working-directory: sdks/node-sdk
+        run: npm test --if-present

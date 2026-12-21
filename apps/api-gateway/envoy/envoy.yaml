@@ -1,0 +1,338 @@
+# Envoy configuration of the API Gateway (Task 23, ADR-0013).
+#
+# Envoy is the only public ingress (EDD §11, §28). For every request it calls
+# the gateway's auth service (this app, HTTP ext_authz, path prefix /check)
+# and forwards the request to the owning service only on a 200 answer; any
+# other answer (400, 401, 403, 404, 405, 429) goes back to the client
+# unchanged. The services keep their own checks (owner decision G3).
+#
+# 501 for the contract's operations that no service implements yet is
+# answered here, by a direct-response route, after the auth service has
+# authenticated the request: Envoy treats any 5xx from the auth service as
+# a failure of the auth service (status_on_error, 503), so the auth service
+# never answers 5xx (r20).
+#
+# Request bodies above 1 MiB are refused (413) by the buffer filter before
+# the auth service is called (r22).
+#
+# Browser login (Task 24, ADR-0014): /auth/* goes to the auth service itself
+# (sign-in, callback, session, sign-out); every other path outside /v1 is
+# the dashboard's static files, with security headers added here. For a
+# request carrying the session cookie, the auth service answers 200 with
+# the session's access token in Authorization (copied upstream, see
+# allowed_upstream_headers) and asks Envoy to drop the cookie
+# (x-envoy-auth-headers-to-remove), so a service sees a bearer token only.
+#
+# Tenant assertions (Task 25, ADR-0015): for every allowed /v1 request the
+# auth service returns x-fddp-tenant-assertion (one signed assertion per
+# database login of the routed service), copied upstream the same way.
+# Clients cannot send it: every x-fddp-* request header is refused (400).
+#
+# Image: envoyproxy/envoy:v1.39.6, pinned by digest in the harness and the
+# README. Addresses below are the deployment's service names; the CI harness
+# rewrites only the cluster endpoints and the listener port, nothing else.
+#
+# No admin interface is configured (none is exposed). Access logs carry no
+# credential header.
+
+static_resources:
+  listeners:
+    - name: public
+      address:
+        socket_address: {address: 0.0.0.0, port_value: 8000}
+      filter_chains:
+        - filters:
+            - name: envoy.filters.network.http_connection_manager
+              typed_config:
+                "@type": type.googleapis.com/envoy.extensions.filters.network.http_connection_manager.v3.HttpConnectionManager
+                stat_prefix: public
+                codec_type: AUTO
+                # Edge proxy: the client address is the connection's, and no
+                # client-supplied forwarding header is trusted.
+                use_remote_address: true
+                xff_num_trusted_hops: 0
+                # Path safety before any filter or route sees the path.
+                normalize_path: true
+                merge_slashes: true
+                path_with_escaped_slashes_action: REJECT_REQUEST
+                max_request_headers_kb: 64
+                request_timeout: 60s
+                stream_idle_timeout: 30s
+                common_http_protocol_options:
+                  idle_timeout: 60s
+                  headers_with_underscores_action: REJECT_REQUEST
+                access_log:
+                  - name: envoy.access_loggers.stdout
+                    typed_config:
+                      "@type": type.googleapis.com/envoy.extensions.access_loggers.stream.v3.StdoutAccessLog
+                      log_format:
+                        json_format:
+                          time: "%START_TIME%"
+                          method: "%REQ(:METHOD)%"
+                          # Without the query string: no sign-in code or
+                          # state (/auth/callback?...) ever reaches the log.
+                          path: "%PATH(NQ)%"
+                          status: "%RESPONSE_CODE%"
+                          flags: "%RESPONSE_FLAGS%"
+                          upstream: "%UPSTREAM_CLUSTER%"
+                          duration_ms: "%DURATION%"
+                          request_id: "%REQ(X-REQUEST-ID)%"
+                http_filters:
+                  # 1. Request bodies above the ingestion limit (1 MiB, the
+                  # ingestion service's default) are refused with 413, before
+                  # authentication (r22). With the auth call first, run #21's
+                  # 1.5 MiB upload got no answer within 20 s (run #19: 413);
+                  # this order is Envoy's usual buffer-limit path.
+                  - name: envoy.filters.http.buffer
+                    typed_config:
+                      "@type": type.googleapis.com/envoy.extensions.filters.http.buffer.v3.Buffer
+                      max_request_bytes: 1048576
+                  # 2. Authentication, routing decision, authorization and
+                  # rate limit in the auth service. Fails closed (503) when
+                  # the auth service cannot be reached.
+                  - name: envoy.filters.http.ext_authz
+                    typed_config:
+                      "@type": type.googleapis.com/envoy.extensions.filters.http.ext_authz.v3.ExtAuthz
+                      failure_mode_allow: false
+                      status_on_error: {code: ServiceUnavailable}
+                      # Authorization, Host, Method, Path are always sent.
+                      # x-fddp-* is sent so the auth service can refuse it;
+                      # cookie, origin and sec-fetch-site for the session
+                      # and its CSRF rule (Task 24).
+                      allowed_headers:
+                        patterns:
+                          - exact: x-api-key
+                          - prefix: x-fddp-
+                          - exact: cookie
+                          - exact: origin
+                          - exact: sec-fetch-site
+                      http_service:
+                        server_uri:
+                          uri: http://127.0.0.1:8080
+                          cluster: auth_service
+                          timeout: 2s
+                        path_prefix: /check
+                        authorization_response:
+                          allowed_client_headers:
+                            patterns:
+                              - exact: content-type
+                              - exact: cache-control
+                              - exact: retry-after
+                          # A session's access token, and the tenant assertions
+                          # (Task 25, ADR-0015), for the service.
+                          allowed_upstream_headers:
+                            patterns:
+                              - exact: authorization
+                              - exact: x-fddp-tenant-assertion
+                  - name: envoy.filters.http.router
+                    typed_config:
+                      "@type": type.googleapis.com/envoy.extensions.filters.http.router.v3.Router
+                route_config:
+                  name: public
+                  virtual_hosts:
+                    - name: public
+                      domains: ["*"]
+                      routes:
+                        # Most specific first; every pattern is one of the 25
+                        # built operations' paths (apps/api-gateway/routes.go).
+                        - match:
+                            safe_regex: {regex: "^/v1/models/[^/]+/versions/[^/]+/baselines(/[^/]+)?$"}
+                          route: {cluster: baseline-service, timeout: 30s}
+                        - match:
+                            safe_regex: {regex: "^/v1/models/[^/]+/versions/[^/]+/alert-rules(/[^/]+)?$"}
+                          route: {cluster: alert-rule-service, timeout: 30s}
+                        - match:
+                            safe_regex: {regex: "^/v1/models/[^/]+/versions/[^/]+/(drift|features/[^/]+/distribution)$"}
+                          route: {cluster: query-service, timeout: 30s}
+                        - match:
+                            safe_regex: {regex: "^/v1/models(/[^/]+(/versions(/[^/]+)?)?)?$"}
+                          route: {cluster: model-registry-service, timeout: 30s}
+                        # Task 28 (ADR-0018): reprocess jobs (model registry).
+                        - match:
+                            safe_regex: {regex: "^/v1/(models/[^/]+/versions/[^/]+/(reprocess|reprocess-jobs)|reprocess-jobs/[^/]+(/cancel)?)$"}
+                          route: {cluster: model-registry-service, timeout: 30s}
+                        - match:
+                            path: /v1/predictions
+                          route: {cluster: ingestion-service, timeout: 30s}
+                        - match:
+                            path: /v1/ground-truth
+                          route: {cluster: ingestion-service, timeout: 30s}
+                        - match:
+                            safe_regex: {regex: "^/v1/notification-channels(/[^/]+(/verify)?)?$"}
+                          route: {cluster: notification-service, timeout: 30s}
+                        # Task 33 (ADR-0023): the alerts inbox (alert-rule service).
+                        - match:
+                            safe_regex: {regex: "^/v1/alerts(/[^/]+)?$"}
+                          route: {cluster: alert-rule-service, timeout: 30s}
+                        # The 15 contract-only operations (14 paths): the auth
+                        # service authenticated the request and allowed it
+                        # (a wrong method was already answered 405 there).
+                        # Four routes, not one: Envoy refuses a regex whose RE2
+                        # program is larger than 100 (r21; TestEnvoyConfig_RegexSize).
+                        - match:
+                            safe_regex: {regex: "^/v1/(predictions/batch-upload|tenant)$"}
+                          direct_response:
+                            status: 501
+                            body: {inline_string: "{\"error\":\"not implemented in this phase\"}\n"}
+                          response_headers_to_add:
+                            - header: {key: content-type, value: application/json}
+                              append_action: OVERWRITE_IF_EXISTS_OR_ADD
+                            - header: {key: cache-control, value: no-store}
+                              append_action: OVERWRITE_IF_EXISTS_OR_ADD
+                        - match:
+                            safe_regex: {regex: "^/v1/(usage|invoices|(export/)?audit-log)$"}
+                          direct_response:
+                            status: 501
+                            body: {inline_string: "{\"error\":\"not implemented in this phase\"}\n"}
+                          response_headers_to_add:
+                            - header: {key: content-type, value: application/json}
+                              append_action: OVERWRITE_IF_EXISTS_OR_ADD
+                            - header: {key: cache-control, value: no-store}
+                              append_action: OVERWRITE_IF_EXISTS_OR_ADD
+                        - match:
+                            safe_regex: {regex: "^/v1/(users/[^/]+(/role)?|api-keys(/[^/]+(/rotate)?)?)$"}
+                          direct_response:
+                            status: 501
+                            body: {inline_string: "{\"error\":\"not implemented in this phase\"}\n"}
+                          response_headers_to_add:
+                            - header: {key: content-type, value: application/json}
+                              append_action: OVERWRITE_IF_EXISTS_OR_ADD
+                            - header: {key: cache-control, value: no-store}
+                              append_action: OVERWRITE_IF_EXISTS_OR_ADD
+                        - match:
+                            safe_regex: {regex: "^/v1/internal/tenants/[^/]+/(health|suspend)$"}
+                          direct_response:
+                            status: 501
+                            body: {inline_string: "{\"error\":\"not implemented in this phase\"}\n"}
+                          response_headers_to_add:
+                            - header: {key: content-type, value: application/json}
+                              append_action: OVERWRITE_IF_EXISTS_OR_ADD
+                            - header: {key: cache-control, value: no-store}
+                              append_action: OVERWRITE_IF_EXISTS_OR_ADD
+                        # Browser login (Task 24): the auth service's own
+                        # endpoints.
+                        - match: {prefix: /auth/}
+                          route: {cluster: auth_service, timeout: 15s}
+                        # Unknown /v1 paths: unreachable after the auth
+                        # service (it answers 404 or 405 first); kept so no
+                        # API path falls through to the dashboard.
+                        - match: {prefix: /v1/}
+                          direct_response:
+                            status: 404
+                            body: {inline_string: "{\"error\":\"not found\"}\n"}
+                          response_headers_to_add:
+                            - header: {key: content-type, value: application/json}
+                              append_action: OVERWRITE_IF_EXISTS_OR_ADD
+                        - match: {path: /v1}
+                          direct_response:
+                            status: 404
+                            body: {inline_string: "{\"error\":\"not found\"}\n"}
+                          response_headers_to_add:
+                            - header: {key: content-type, value: application/json}
+                              append_action: OVERWRITE_IF_EXISTS_OR_ADD
+                        # Everything else: the dashboard's static files (same
+                        # origin as the API and the session cookie, owner
+                        # decision L5), with security headers: only this
+                        # origin's scripts, styles and connections; no
+                        # framing; no type sniffing; no referrer.
+                        - match: {prefix: /}
+                          route: {cluster: web-dashboard, timeout: 15s}
+                          response_headers_to_add:
+                            - header: {key: content-security-policy, value: "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src 'self'; font-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'"}
+                              append_action: OVERWRITE_IF_EXISTS_OR_ADD
+                            - header: {key: x-content-type-options, value: nosniff}
+                              append_action: OVERWRITE_IF_EXISTS_OR_ADD
+                            - header: {key: x-frame-options, value: DENY}
+                              append_action: OVERWRITE_IF_EXISTS_OR_ADD
+                            - header: {key: referrer-policy, value: no-referrer}
+                              append_action: OVERWRITE_IF_EXISTS_OR_ADD
+
+  clusters:
+    - name: auth_service
+      type: STATIC
+      connect_timeout: 1s
+      load_assignment:
+        cluster_name: auth_service
+        endpoints:
+          - lb_endpoints:
+              - endpoint:
+                  address:
+                    socket_address: {address: 127.0.0.1, port_value: 8080}
+    - name: model-registry-service
+      type: STRICT_DNS
+      dns_lookup_family: V4_ONLY
+      connect_timeout: 2s
+      load_assignment:
+        cluster_name: model-registry-service
+        endpoints:
+          - lb_endpoints:
+              - endpoint:
+                  address:
+                    socket_address: {address: model-registry-service, port_value: 8080}
+    - name: ingestion-service
+      type: STRICT_DNS
+      dns_lookup_family: V4_ONLY
+      connect_timeout: 2s
+      load_assignment:
+        cluster_name: ingestion-service
+        endpoints:
+          - lb_endpoints:
+              - endpoint:
+                  address:
+                    socket_address: {address: ingestion-service, port_value: 8080}
+    - name: baseline-service
+      type: STRICT_DNS
+      dns_lookup_family: V4_ONLY
+      connect_timeout: 2s
+      load_assignment:
+        cluster_name: baseline-service
+        endpoints:
+          - lb_endpoints:
+              - endpoint:
+                  address:
+                    socket_address: {address: baseline-service, port_value: 8080}
+    - name: query-service
+      type: STRICT_DNS
+      dns_lookup_family: V4_ONLY
+      connect_timeout: 2s
+      load_assignment:
+        cluster_name: query-service
+        endpoints:
+          - lb_endpoints:
+              - endpoint:
+                  address:
+                    socket_address: {address: query-service, port_value: 8080}
+    - name: alert-rule-service
+      type: STRICT_DNS
+      dns_lookup_family: V4_ONLY
+      connect_timeout: 2s
+      load_assignment:
+        cluster_name: alert-rule-service
+        endpoints:
+          - lb_endpoints:
+              - endpoint:
+                  address:
+                    socket_address: {address: alert-rule-service, port_value: 8080}
+    - name: notification-service
+      type: STRICT_DNS
+      dns_lookup_family: V4_ONLY
+      connect_timeout: 2s
+      load_assignment:
+        cluster_name: notification-service
+        endpoints:
+          - lb_endpoints:
+              - endpoint:
+                  address:
+                    socket_address: {address: notification-service, port_value: 8080}
+    # The dashboard's built static files (any static file server; Task 24).
+    - name: web-dashboard
+      type: STRICT_DNS
+      dns_lookup_family: V4_ONLY
+      connect_timeout: 2s
+      load_assignment:
+        cluster_name: web-dashboard
+        endpoints:
+          - lb_endpoints:
+              - endpoint:
+                  address:
+                    socket_address: {address: web-dashboard, port_value: 8080}

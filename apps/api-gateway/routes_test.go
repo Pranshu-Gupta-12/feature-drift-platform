@@ -1,0 +1,121 @@
+package main
+
+import (
+	"os"
+	"path/filepath"
+	"sort"
+	"strings"
+	"testing"
+
+	"gopkg.in/yaml.v3"
+)
+
+// T23: the gateway's table is exactly the contract: every operation of
+// openapi.yaml (server base /v1) is either built (routed) or contract-only
+// (501), none is both, none is missing and none is invented.
+func TestRouteTable_MatchesContract(t *testing.T) {
+	raw, err := os.ReadFile(filepath.Join("..", "..", "packages", "schema-contracts", "openapi", "openapi.yaml"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var doc struct {
+		Servers []struct {
+			URL string `yaml:"url"`
+		} `yaml:"servers"`
+		Paths map[string]map[string]yaml.Node `yaml:"paths"`
+	}
+	if err := yaml.Unmarshal(raw, &doc); err != nil {
+		t.Fatal(err)
+	}
+	if len(doc.Servers) != 1 || !strings.HasSuffix(doc.Servers[0].URL, "/v1") {
+		t.Fatalf("contract server base is not /v1: %+v", doc.Servers)
+	}
+	contract := map[string]bool{}
+	for p, ops := range doc.Paths {
+		for m := range ops {
+			switch m {
+			case "get", "post", "put", "patch", "delete":
+				contract[strings.ToUpper(m)+" /v1"+p] = true
+			}
+		}
+	}
+	table := map[string]string{}
+	add := func(k, kind string) {
+		if prev, dup := table[k]; dup {
+			t.Fatalf("%s listed twice (%s, %s)", k, prev, kind)
+		}
+		table[k] = kind
+	}
+	for _, op := range builtOperations {
+		add(op.Method+" "+op.Pattern, "built")
+	}
+	for _, c := range contractOnlyOperations {
+		add(c.Method+" "+c.Pattern, "contract-only")
+	}
+	var missing, extra []string
+	for k := range contract {
+		if _, ok := table[k]; !ok {
+			missing = append(missing, k)
+		}
+	}
+	for k := range table {
+		if !contract[k] {
+			extra = append(extra, k)
+		}
+	}
+	sort.Strings(missing)
+	sort.Strings(extra)
+	if len(missing) > 0 || len(extra) > 0 {
+		t.Fatalf("route table differs from openapi.yaml: missing %v, not in contract %v", missing, extra)
+	}
+	// Task 27: POST /v1/ground-truth moved from contract-only to built.
+	// Task 28: the two reprocess operations moved to built, two were added.
+	// Task 32: listBaselines added to the contract and built.
+	// Task 33: listAlerts and updateAlert moved from contract-only to built.
+	if len(builtOperations) != 25 || len(contractOnlyOperations) != 15 {
+		t.Fatalf("built %d, contract-only %d; want 25 and 15", len(builtOperations), len(contractOnlyOperations))
+	}
+}
+
+func TestMatchRoute(t *testing.T) {
+	cases := []struct {
+		method, path string
+		want         routeKind
+		service      string
+	}{
+		{"GET", "/v1/models", routeBuilt, "model-registry-service"},
+		{"POST", "/v1/models/m1/versions", routeBuilt, "model-registry-service"},
+		{"GET", "/v1/models/m1/versions/v1/baselines/b1", routeBuilt, "baseline-service"},
+		{"GET", "/v1/models/m1/versions/v1/baselines", routeBuilt, "baseline-service"}, // Task 32
+		{"GET", "/v1/models/m1/versions/v1/alert-rules", routeBuilt, "alert-rule-service"},
+		{"GET", "/v1/models/m1/versions/v1/drift", routeBuilt, "query-service"},
+		{"GET", "/v1/models/m1/versions/v1/features/age/distribution", routeBuilt, "query-service"},
+		{"POST", "/v1/predictions", routeBuilt, "ingestion-service"},
+		{"DELETE", "/v1/notification-channels/c1", routeBuilt, "notification-service"},
+		{"POST", "/v1/predictions/batch-upload", routeNotImplemented, ""},
+		{"GET", "/v1/alerts", routeBuilt, "alert-rule-service"}, // Task 33
+		{"PATCH", "/v1/alerts/a1", routeBuilt, "alert-rule-service"},
+		{"GET", "/v1/usage", routeNotImplemented, ""},
+		{"GET", "/v1/internal/tenants/t1/health", routeNotImplemented, ""},
+		{"POST", "/v1/models/m1/versions/v1/reprocess", routeBuilt, "model-registry-service"}, // Task 28
+		{"POST", "/v1/reprocess-jobs/j1/cancel", routeBuilt, "model-registry-service"},
+		{"GET", "/v1/tenant", routeNotImplemented, ""},
+		{"PUT", "/v1/models", routeMethodNotAllowed, ""},
+		{"GET", "/v1/predictions", routeMethodNotAllowed, ""},
+		{"GET", "/v1/models/", routeNotFound, ""}, // empty {id}
+		{"GET", "/v1/models/m1/", routeNotFound, ""},
+		{"GET", "/v2/models", routeNotFound, ""},
+		{"GET", "/internal/tenants/t1/health", routeNotFound, ""}, // contract places it under /v1
+		{"GET", "/", routeNotFound, ""},
+	}
+	for _, c := range cases {
+		kind, op := matchRoute(c.method, c.path)
+		if kind != c.want {
+			t.Errorf("%s %s: kind %d, want %d", c.method, c.path, kind, c.want)
+			continue
+		}
+		if c.service != "" && (op == nil || op.Service != c.service) {
+			t.Errorf("%s %s: routed to %+v, want %s", c.method, c.path, op, c.service)
+		}
+	}
+}

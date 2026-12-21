@@ -1,0 +1,11 @@
+{
+  "config": {
+    "default": true,
+    "MD013": false
+  },
+  "ignores": [
+    "docs/architecture/Feature_Drift_Detection_Platform_EDD.md",
+    "Feature_Drift_Detection_Platform_EDD.md",
+    "docs/architecture/Task_21_Scope_Proposal.md"
+  ]
+}

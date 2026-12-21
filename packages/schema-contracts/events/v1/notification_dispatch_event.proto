@@ -1,0 +1,41 @@
+// packages/schema-contracts/events/v1/notification_dispatch_event.proto
+//
+// Published to the `notifications.dispatch` Kafka topic (EDD §17.2),
+// produced by Notification Workers and consumed by channel adapters
+// (Slack/PagerDuty/Email/webhook — §17.2 diagram, §24 API list).
+//
+// EDD references:
+//   - §21 (Alert Engine Architecture): dispatch -> success/failure ->
+//     retry w/ exponential backoff -> dead-letter + ops alert if
+//     exhausted
+//   - §24 "Notification Channels": `POST /v1/notification-channels`
+//     (Slack/PagerDuty/webhook/email) — the enum values below are taken
+//     directly from this explicit channel list, nothing added.
+
+syntax = "proto3";
+
+package fddp.events.v1;
+
+option go_package = "packages/schema-contracts/events/v1;eventsv1";
+
+import "events/v1/common.proto";
+
+enum NotificationChannelType {
+  NOTIFICATION_CHANNEL_TYPE_UNSPECIFIED = 0;
+  NOTIFICATION_CHANNEL_TYPE_EMAIL = 1;
+  NOTIFICATION_CHANNEL_TYPE_SLACK = 2;
+  NOTIFICATION_CHANNEL_TYPE_PAGERDUTY = 3;
+  NOTIFICATION_CHANNEL_TYPE_WEBHOOK = 4;
+}
+
+message NotificationDispatchEvent {
+  EventMetadata metadata = 1;
+
+  string notification_id = 2;
+  string alert_id = 3;
+  string notification_channel_id = 4;
+  NotificationChannelType channel_type = 5;
+
+  // Incremented on each retry (§21, "Retry w/ Exponential Backoff").
+  int32 attempt_number = 6;
+}

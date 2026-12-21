@@ -1,0 +1,193 @@
+# Feature Drift Detection Platform
+
+A multi-tenant platform that watches machine-learning models in production
+and tells you when their inputs or their accuracy start to drift: it ingests
+predictions and delayed ground-truth labels, measures data drift and concept
+drift continuously and nightly, raises alerts, notifies people, and lets them
+acknowledge and resolve those alerts in a web dashboard.
+
+**Status:** the planned build (Tasks 0–33) is complete and verified. Every run
+of the verification pipeline starts the real stack (PostgreSQL, TimescaleDB,
+Kafka, Redis, MinIO, Temporal, Keycloak, Envoy) and checks **470 requirements;
+the latest run passed with 0 failures** — see [How it is tested](#how-it-is-tested).
+It has not been deployed to a production environment.
+
+## What it does
+
+- **Ingest** prediction events and delayed ground-truth labels through an API
+  (machine API keys), with per-tenant rate limits.
+- **Detect data drift** per feature against a baseline — PSI and KS for
+  numeric features, chi-squared and Jensen–Shannon divergence for categorical
+  ones — in 5-minute streaming windows, and again exactly from the raw archive
+  in a nightly batch (hourly and daily rollups).
+- **Detect concept drift** once labels arrive: accuracy, F1, AUC, Brier, ECE
+  and their CUSUM change statistics, per day.
+- **Reprocess history** against a new baseline as a durable background job,
+  with results kept apart from the live series.
+- **Alert** on rules over drift and concept metrics, with suppression and
+  reminders, and **notify** by email, signed webhook, Slack or PagerDuty.
+- **Act** in the dashboard: drift charts, reprocessing jobs, and an alerts
+  inbox to acknowledge and resolve alerts.
+- **Audit** every change, from users and from the alert engine.
+
+## Architecture
+
+```mermaid
+flowchart LR
+  subgraph Clients
+    SDK[Model services<br/>API key]
+    UI[Web dashboard<br/>browser sign-in]
+  end
+  subgraph Gateway[API Gateway]
+    ENVOY[Envoy]
+    AUTH[Auth service<br/>OIDC · API keys · RBAC<br/>rate limits · tenant assertions]
+  end
+  KC[(Keycloak<br/>OIDC)]
+  subgraph Services
+    ING[Ingestion]
+    REG[Model registry<br/>+ reprocess jobs]
+    BAS[Baseline]
+    QRY[Query]
+    ARS[Alert rules<br/>+ alerts inbox]
+    NOTIF[Notification]
+  end
+  K{{Kafka}}
+  subgraph Workers
+    ARC[Archival]
+    STR[Stream<br/>drift engine]
+    BAT[Batch · backfill<br/>Temporal]
+    STA[Baseline stats]
+    ENG[Alert engine]
+    DSP[Dispatch]
+    AUD[Audit sink]
+  end
+  PG[(PostgreSQL<br/>row-level security)]
+  TS[(TimescaleDB<br/>drift metrics)]
+  S3[(MinIO / S3<br/>raw archive)]
+  EXT[Email · Webhook<br/>Slack · PagerDuty]
+
+  SDK --> ENVOY
+  UI --> ENVOY
+  ENVOY <--> AUTH
+  AUTH -.-> KC
+  ENVOY --> ING & REG & BAS & QRY & ARS & NOTIF
+  ING -->|predictions.raw<br/>ground_truth.raw| K
+  K --> ARC --> S3
+  K --> STR --> TS
+  STR -->|drift.metrics.computed| K
+  S3 --> BAT --> TS
+  S3 --> STA --> PG
+  BAT -->|concept queue| PG
+  K --> ENG
+  PG --> ENG
+  ENG -->|alerts.triggered| K
+  K --> NOTIF -->|notifications.dispatch| K
+  K --> DSP --> EXT
+  K -->|audit.events| AUD --> PG
+  REG & BAS & ARS & NOTIF & QRY --> PG
+  QRY --> TS
+```
+
+The full design is in
+[`docs/architecture/Feature_Drift_Detection_Platform_EDD.md`](docs/architecture/Feature_Drift_Detection_Platform_EDD.md),
+and every significant decision is recorded as an ADR in
+[`docs/architecture/`](docs/architecture/README.md) (ADR-0001 to ADR-0023).
+
+## Engineering highlights
+
+- **Tenant isolation in depth.** Every tenant table uses PostgreSQL row-level
+  security. The gateway signs a short-lived tenant assertion per request that
+  the database verifies, so a service cannot act for another tenant just by
+  setting a session variable (ADR-0015).
+- **Least privilege per component.** Each service and worker has its own
+  database login with only the grants it needs; multi-tenant workers have no
+  table access at all and call `SECURITY DEFINER` functions that take the
+  tenant from stored rows (ADR-0012, ADR-0020, ADR-0021). Migrations refuse to
+  run when a login is unsafe and check their own result.
+- **Exactly-once effects on at-least-once messaging.** Transactional outboxes
+  and relays, idempotent consumers, row locks shared between the alert engine
+  and the API, and crash tests at every step of an alert evaluation.
+- **Stream and batch agree.** The nightly batch recomputes the same metrics
+  exactly from the raw archive; reprocessing jobs run as durable Temporal
+  workflows.
+- **Security of the edge.** Envoy plus an auth service: OIDC sessions with
+  refresh-token rotation and CSRF rules for the browser, scoped API keys for
+  machines, RBAC, per-tenant rate limits, a strict CSP for the dashboard.
+- **Auditability.** An audit outbox written in the same transaction as each
+  change, relayed to an append-only audit store, with field allowlists so no
+  secret can be logged.
+
+## Tech stack
+
+| Area | Technology |
+|---|---|
+| Services and most workers | Go |
+| Drift and batch computation | Python (NumPy, SciPy, PyArrow), Temporal |
+| Dashboard | React 19, TypeScript, Vite, generated OpenAPI client |
+| Messaging | Kafka (Protobuf events) |
+| Storage | PostgreSQL, TimescaleDB, MinIO / S3 (Parquet), Redis |
+| Edge and identity | Envoy, OIDC (Keycloak) |
+| Contracts | OpenAPI 3.0, Protobuf |
+| Verification | GitHub Actions, Docker Compose, Go/pytest/Vitest suites, end-to-end shell harness |
+
+## Repository layout
+
+| Path | Contents |
+|---|---|
+| `apps/` | API gateway (auth service and Envoy config), ingestion, model registry, baseline, query, alert-rule, notification and audit services; the web dashboard |
+| `workers/` | archival, stream, batch (also the backfill pool), baseline-stats, alert engine, notification dispatch |
+| `packages/` | database migrations (`db-schema`), API and event contracts (`schema-contracts`), the drift engine, audit, auth middleware, RBAC policy, notification delivery |
+| `docs/architecture/` | the design document (EDD) and ADRs |
+| `tools/local-dev-stack/` | Docker Compose for the local infrastructure |
+| `DEVELOPMENT_STATUS.md` | the task-by-task build log |
+
+`apps/billing-service`, `apps/rbac-service`, `packages/common-types`,
+`packages/observability-sdk`, `sdks/*` and `tools/schema-codegen` are
+placeholders for later phases (a README only).
+
+## How it is tested
+
+Each component has its own unit and integration tests (Go, pytest, Vitest);
+integration tests run against real databases. On top of that, a separate
+verification pipeline,
+[`fddp-task20-verify`](https://github.com/Pranshu-Gupta-12/fddp-task20-verify)
+([runs](https://github.com/Pranshu-Gupta-12/fddp-task20-verify/actions)),
+builds this code, starts the real infrastructure and evaluates a checklist of
+**470 requirements** across Tasks 0–33, including end-to-end scenarios such as:
+
+- a breach raises an alert, the webhook is notified, a user acknowledges and
+  resolves it through the gateway, and the next breach opens a new alert;
+- two tenants' data, alerts and notifications never cross;
+- the narrowed database logins are refused everything outside their job;
+- reprocessing jobs, the nightly batch and concept-drift alerting on real
+  Kafka, MinIO, TimescaleDB and Temporal;
+- browser sign-in through a real Keycloak, including CSRF and session refusals.
+
+## Running locally
+
+Prerequisites: Docker, Go 1.22 or later, Python 3.12, Node 22, `make` and `bash`
+(on Windows, use WSL2).
+
+```bash
+make dev-up                                   # PostgreSQL, TimescaleDB, Kafka, Redis, MinIO
+bash packages/db-schema/migrate.sh            # relational schema
+cd apps/web-dashboard && npm ci && npm test   # for example: the dashboard's tests
+```
+
+Each service and worker has a README with its configuration and how to run
+and test it (for example [`apps/alert-rule-service`](apps/alert-rule-service/README.md)).
+The full end-to-end environment is what the verification pipeline builds.
+
+## Status and limits
+
+- Verified in CI on real infrastructure; not deployed to production and not
+  load-tested.
+- Placeholders for later phases are listed above (billing, public SDKs,
+  observability).
+- Migrations carry a "NOT APPROVED FOR DEPLOYMENT" header from development;
+  their approval state is recorded in
+  [`packages/db-schema/README.md`](packages/db-schema/README.md).
+
+## License
+
+[MIT](LICENSE)

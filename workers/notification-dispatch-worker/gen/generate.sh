@@ -1,0 +1,31 @@
+#!/usr/bin/env bash
+#
+# workers/notification-dispatch-worker/gen/generate.sh
+#
+# Regenerates this module's own Go bindings for the contracts it consumes
+# and produces (common.proto notification_dispatch_event.proto) from
+# packages/schema-contracts, the single source of truth (EDD §25). Same
+# approach as workers/alert-engine: the .proto files are NOT modified;
+# their repo-relative go_package placeholder is mapped to this module's
+# import path with M-flags at generation time. The module keeps its own
+# copy so it never imports code from another app or worker module.
+#
+# Requirements: protoc (>= 3.12) and protoc-gen-go v1.34.2 (matching the
+# google.golang.org/protobuf runtime version in ../go.mod).
+set -euo pipefail
+
+HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+REPO_ROOT="$(cd "$HERE/../../.." && pwd)"
+CONTRACTS="$REPO_ROOT/packages/schema-contracts"
+GO_PKG="github.com/feature-drift-platform/workers/notification-dispatch-worker/gen/eventsv1"
+
+protoc \
+  --proto_path="$CONTRACTS" \
+  --go_out="$HERE/eventsv1" \
+  --go_opt=paths=source_relative \
+  --go_opt=Mevents/v1/common.proto="$GO_PKG" \
+  --go_opt=Mevents/v1/notification_dispatch_event.proto="$GO_PKG" \
+  events/v1/common.proto events/v1/notification_dispatch_event.proto
+
+mv "$HERE"/eventsv1/events/v1/*.pb.go "$HERE/eventsv1/"
+rm -rf "$HERE/eventsv1/events"

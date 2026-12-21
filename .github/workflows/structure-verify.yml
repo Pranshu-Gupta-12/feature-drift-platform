@@ -1,0 +1,33 @@
+name: Structure Verification
+
+# Repo-wide check: validates the monorepo directory structure against
+# EDD §25 using the existing Task 1 script (tools/verify-structure.sh).
+# Not path-scoped — this check is cheap, fast, and relevant to any change
+# anywhere in the repo, since a change in any directory could accidentally
+# remove a required README or introduce out-of-scope artifacts.
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch: {}
+
+permissions:
+  contents: read
+
+concurrency:
+  group: structure-verify-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  verify-structure:
+    name: Verify monorepo structure (EDD §25)
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Run tools/verify-structure.sh
+        run: bash tools/verify-structure.sh

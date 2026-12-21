@@ -1,0 +1,324 @@
+/* Dashboard styles. A stylesheet file, not an inline <style>: the API
+   Gateway serves the page with a Content-Security-Policy that allows only
+   this origin's styles (style-src 'self', Task 24). */
+:root {
+  --bg: #fbfbfa;
+  --fg: #1d1d1b;
+  --muted: #6b6b66;
+  --line: #d9d9d4;
+  --accent: #2f5d8a;
+  --error: #a3302a;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #161615;
+    --fg: #ececea;
+    --muted: #a2a29c;
+    --line: #3a3a37;
+    --accent: #8fb4dc;
+    --error: #f08a80;
+  }
+}
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--fg);
+  font: 14px/1.5 system-ui, sans-serif;
+}
+main {
+  max-width: 720px;
+  margin: 0 auto;
+  padding: 16px;
+}
+h1 {
+  font-size: 20px;
+  margin: 8px 0 16px;
+}
+label {
+  display: block;
+  margin: 8px 0;
+}
+label.inline {
+  display: inline-flex;
+  gap: 4px;
+  margin-right: 12px;
+}
+input,
+select,
+textarea {
+  display: block;
+  width: 100%;
+  box-sizing: border-box;
+  margin-top: 2px;
+  padding: 6px;
+  border: 1px solid var(--line);
+  background: transparent;
+  color: inherit;
+  font: inherit;
+}
+label.inline input {
+  width: auto;
+  display: inline;
+}
+fieldset {
+  border: 1px solid var(--line);
+  margin: 8px 0;
+}
+button {
+  padding: 6px 16px;
+  border: 1px solid var(--accent);
+  background: var(--accent);
+  color: var(--bg);
+  font: inherit;
+  cursor: pointer;
+}
+.dev-token {
+  border: 1px dashed var(--error);
+  padding: 8px;
+  margin-bottom: 12px;
+}
+.note,
+.range {
+  color: var(--muted);
+  font-size: 12px;
+}
+.status.error {
+  color: var(--error);
+}
+.series {
+  margin: 16px 0 4px;
+  color: var(--accent);
+}
+.series figcaption {
+  color: var(--fg);
+  font-weight: 600;
+}
+.series svg {
+  max-width: 100%;
+  height: auto;
+  border-bottom: 1px solid var(--line);
+}
+table {
+  border-collapse: collapse;
+  font-size: 12px;
+}
+td,
+th {
+  padding: 2px 8px;
+  border-bottom: 1px solid var(--line);
+  text-align: left;
+}
+.session {
+  display: flex;
+  gap: 12px;
+  align-items: baseline;
+  flex-wrap: wrap;
+  margin-bottom: 12px;
+  color: var(--muted);
+}
+.session a,
+.session button {
+  margin-left: auto;
+}
+
+/* Task 32 (ADR-0022): the Reprocess jobs view. Proposed tokens; the rules
+   above use the same values as literals, so adding them changes nothing. */
+:root {
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --text-sm: 12px;
+  --text-md: 14px;
+  --text-lg: 20px;
+  --radius-0: 0;
+}
+:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+.tabs {
+  display: flex;
+  gap: var(--space-3);
+  border-bottom: 1px solid var(--line);
+  margin-bottom: var(--space-3);
+}
+.tab {
+  background: transparent;
+  color: var(--fg);
+  border: 0;
+  border-bottom: 2px solid transparent;
+  padding: var(--space-2) 0;
+}
+.tab:hover {
+  color: var(--accent);
+}
+.tab--active {
+  color: var(--accent);
+  border-bottom-color: var(--accent);
+}
+[hidden] {
+  display: none !important;
+}
+h2 {
+  font-size: var(--text-md);
+  margin: var(--space-4) 0 var(--space-2);
+  display: flex;
+  gap: var(--space-3);
+  align-items: baseline;
+}
+.text-button {
+  background: transparent;
+  border: 0;
+  color: var(--accent);
+  padding: 0;
+  text-decoration: underline;
+}
+button.secondary {
+  background: transparent;
+  color: var(--accent);
+  margin-right: var(--space-1);
+}
+button.danger {
+  background: var(--error);
+  border-color: var(--error);
+  margin-right: var(--space-1);
+}
+button:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+.note--error {
+  color: var(--error);
+}
+.days {
+  display: flex;
+  gap: var(--space-3);
+}
+.days label {
+  flex: 1;
+}
+.chip {
+  display: flex;
+  gap: var(--space-2);
+  align-items: baseline;
+  border: 1px solid var(--line);
+  padding: var(--space-1) var(--space-2);
+}
+.jobs {
+  width: 100%;
+  font-variant-numeric: tabular-nums;
+}
+.jobs caption {
+  text-align: left;
+  color: var(--muted);
+  font-size: var(--text-sm);
+}
+.jobs td {
+  padding: var(--space-2);
+  vertical-align: top;
+}
+.jobs progress {
+  width: 80px;
+  accent-color: var(--accent);
+}
+.job-status {
+  font-weight: 600;
+}
+.job-reason {
+  display: block;
+  font-size: var(--text-sm);
+}
+.job--pending .job-status,
+.job--cancelling .job-status,
+.job--cancelled .job-status {
+  color: var(--muted);
+}
+.job--running .job-status {
+  color: var(--accent);
+}
+.job--failed .job-status,
+.job--failed .job-reason {
+  color: var(--error);
+}
+/* Task 33: alerts (text first; colour second). */
+.alert--new .job-status,
+.alert--escalated .job-status {
+  color: var(--error);
+}
+.alert--acknowledged .job-status {
+  color: var(--accent);
+}
+.alert--resolved .job-status {
+  color: var(--muted);
+}
+.alert--critical .job-reason:first-of-type {
+  font-weight: 600;
+}
+.confirm {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+  font-size: var(--text-sm);
+}
+.job--new {
+  animation: job-new 600ms ease-out;
+}
+@keyframes job-new {
+  from {
+    background: var(--line);
+  }
+  to {
+    background: transparent;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .job--new {
+    animation: none;
+  }
+}
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+.num {
+  font-variant-numeric: tabular-nums;
+}
+/* Narrow screens: each job becomes a stacked card. */
+@media (max-width: 559px) {
+  .jobs thead {
+    display: none;
+  }
+  .jobs,
+  .jobs tbody,
+  .jobs tr,
+  .jobs td {
+    display: block;
+    width: 100%;
+    box-sizing: border-box;
+  }
+  .jobs tr {
+    border: 1px solid var(--line);
+    padding: var(--space-2);
+    margin-bottom: var(--space-2);
+  }
+  .jobs td {
+    border: 0;
+    padding: var(--space-1) 0;
+  }
+  .jobs progress {
+    width: 100%;
+  }
+  .jobs td[data-label="Actions"] button {
+    width: 100%;
+    margin: var(--space-1) 0 0;
+  }
+  .days {
+    flex-direction: column;
+    gap: 0;
+  }
+}

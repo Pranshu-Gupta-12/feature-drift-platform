@@ -1,0 +1,111 @@
+// @vitest-environment node
+import { readdirSync, readFileSync, statSync } from "node:fs";
+import { join, relative } from "node:path";
+import { describe, expect, it } from "vitest";
+
+const SRC = join(__dirname, "..");
+const GENERATED = join(SRC, "api", "generated");
+
+function sourceFiles(dir: string): string[] {
+  const out: string[] = [];
+  for (const name of readdirSync(dir)) {
+    const p = join(dir, name);
+    if (statSync(p).isDirectory()) out.push(...sourceFiles(p));
+    else if (/\.(ts|tsx)$/.test(name) && !/\.test\.tsx?$/.test(name)) out.push(p);
+  }
+  return out;
+}
+
+// Hand-written application code: everything except the generator output
+// and the test-support directory (src/test).
+const handWritten = sourceFiles(SRC).filter((f) => !f.startsWith(GENERATED) && !f.startsWith(join(SRC, "test")));
+
+/** Source without comments, so documentation never trips a guard. */
+function code(f: string): string {
+  return readFileSync(f, "utf8")
+    .replace(/\/\*[\s\S]*?\*\//g, "")
+    .replace(/(^|[^:])\/\/.*$/gm, "$1");
+}
+
+describe("source guards", () => {
+  it("W-14: no HTML-injection APIs anywhere in src (hand-written or generated)", () => {
+    const forbidden = /dangerouslySetInnerHTML|\.innerHTML|\.outerHTML|insertAdjacentHTML|document\.write/;
+    for (const f of sourceFiles(SRC)) {
+      expect(forbidden.test(code(f)), relative(SRC, f)).toBe(false);
+    }
+  });
+
+  it("W-15: no hand-written HTTP calls; the API is reached only via exactly eight generated operations (drift; Task 32: four reprocess-job operations and listBaselines; Task 33: listAlerts and updateAlert)", () => {
+    for (const f of handWritten) {
+      const src = code(f);
+      const rel = relative(SRC, f);
+      expect(/XMLHttpRequest|axios|new\s+Request\(/.test(src), rel).toBe(false);
+      expect(/["'`][^"'`]*\/drift/.test(src), `${rel} contains a /drift URL literal`).toBe(false);
+      expect(/["'`][^"'`]*(\/models\/|\/reprocess-jobs|\/baselines)|["'`]\/(v1\/|alerts\b)/.test(src), `${rel} contains an API URL literal`).toBe(false);
+      const fetchCalls = src.match(/\bfetch\s*\(/g) ?? [];
+      if (rel === join("api", "client.ts")) {
+        // Exactly one: the transport handed to the generated client.
+        expect(fetchCalls).toHaveLength(1);
+        expect(src).toContain("globalThis.fetch(input, init)");
+      } else if (rel === join("api", "session.ts")) {
+        // Task 24: the API Gateway's browser-login endpoints, which are not
+        // in the /v1 contract: exactly these two same-origin requests.
+        expect(fetchCalls).toHaveLength(2);
+        expect(src.match(/sameOrigin\("[^"]*"\)/g)).toEqual(['sameOrigin("/auth/session")', 'sameOrigin("/auth/logout")']);
+        expect(src).not.toMatch(/Authorization|X-Api-Key/);
+      } else {
+        expect(fetchCalls, rel).toHaveLength(0);
+      }
+    }
+    const client = readFileSync(join(SRC, "api", "client.ts"), "utf8");
+    // Exactly these generated operations, imported once, in client.ts only.
+    const imported = client.match(/import \{([^}]*)\} from "\.\/generated\/sdk\.gen"/);
+    expect(imported, "client.ts imports the generated SDK").not.toBeNull();
+    expect(
+      imported![1]
+        .split(",")
+        .map((s) => s.trim())
+        .filter((s) => s !== ""),
+    ).toEqual(["cancelReprocessJob", "getDriftTimeSeries", "getReprocessJob", "listAlerts", "listBaselines", "listReprocessJobs", "triggerReprocess", "updateAlert"]);
+    expect(client.match(/from "\.\/generated\/sdk\.gen"/g)).toHaveLength(1);
+    expect(client).toMatch(/getDriftTimeSeries\(\{ client: apiClient\(token\), path, query \}\)/);
+    for (const f of handWritten) {
+      if (relative(SRC, f) === join("api", "client.ts")) continue;
+      expect(/generated\/sdk\.gen|generated\/client/.test(code(f)), `${relative(SRC, f)} imports the generated SDK`).toBe(false);
+    }
+  });
+
+  it("no storage, cookie or history APIs in hand-written code", () => {
+    for (const f of handWritten) {
+      expect(/localStorage|sessionStorage|document\.cookie|pushState|replaceState|console\./.test(code(f)), relative(SRC, f)).toBe(false);
+    }
+  });
+
+  it("the generated SDK exposes getDriftTimeSeries with both security schemes", () => {
+    const sdk = readFileSync(join(GENERATED, "sdk.gen.ts"), "utf8");
+    expect(sdk).toContain("export const getDriftTimeSeries");
+    expect(sdk).toContain("url: '/models/{id}/versions/{version_id}/drift'");
+  });
+
+  it("Task 32/33: the generated SDK exposes the operations of the Reprocess jobs and Alerts views", () => {
+    const sdk = readFileSync(join(GENERATED, "sdk.gen.ts"), "utf8");
+    for (const [op, url] of [
+      ["triggerReprocess", "/models/{id}/versions/{version_id}/reprocess"],
+      ["listReprocessJobs", "/models/{id}/versions/{version_id}/reprocess-jobs"],
+      ["getReprocessJob", "/reprocess-jobs/{id}"],
+      ["cancelReprocessJob", "/reprocess-jobs/{id}/cancel"],
+      ["listBaselines", "/models/{id}/versions/{version_id}/baselines"],
+      ["listAlerts", "/alerts"],
+      ["updateAlert", "/alerts/{id}"],
+    ]) {
+      expect(sdk).toContain(`export const ${op}`);
+      expect(sdk).toContain(`url: '${url}'`);
+    }
+  });
+
+  it("Task 32: no inline style attributes (the page's CSP allows only the stylesheet)", () => {
+    for (const f of handWritten) {
+      expect(/\bstyle=\{|\.style\./.test(code(f)), relative(SRC, f)).toBe(false);
+    }
+  });
+});

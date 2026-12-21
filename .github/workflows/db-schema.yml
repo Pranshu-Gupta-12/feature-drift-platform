@@ -1,0 +1,97 @@
+name: DB Schema and RBAC Policy Validation
+
+# Task 5 (packages/db-schema) and Task 7 (packages/rbac-policy) checks that
+# previously never ran in CI:
+#   - every OLTP migration applies to an empty PostgreSQL 16, and a second
+#     run applies nothing (migrate.sh is safe to re-run);
+#   - the same for the TimescaleDB migrations;
+#   - validate_policy.py checks policy.yaml against EDD section 23 and the
+#     users.role constraint in migration 0003.
+# The database credentials below are the local-dev defaults from
+# tools/local-dev-stack/.env.example; the databases are throwaway CI
+# service containers.
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "packages/db-schema/**"
+      - "packages/rbac-policy/**"
+      - ".github/workflows/db-schema.yml"
+  pull_request:
+    branches: [main]
+    paths:
+      - "packages/db-schema/**"
+      - "packages/rbac-policy/**"
+      - ".github/workflows/db-schema.yml"
+  workflow_dispatch: {}
+
+permissions:
+  contents: read
+
+concurrency:
+  group: db-schema-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  db-schema-validate:
+    name: Migrations apply and re-run; RBAC policy validates
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: fddp_dev
+          POSTGRES_PASSWORD: fddp_dev_local_only
+          POSTGRES_DB: fddp
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U fddp_dev -d fddp"
+          --health-interval 5s --health-timeout 5s --health-retries 20
+      timescaledb:
+        image: timescale/timescaledb:2.15.2-pg16
+        env:
+          POSTGRES_USER: fddp_dev
+          POSTGRES_PASSWORD: fddp_dev_local_only
+          POSTGRES_DB: fddp_metrics
+        ports:
+          - 5433:5432
+        options: >-
+          --health-cmd "pg_isready -U fddp_dev -d fddp_metrics"
+          --health-interval 5s --health-timeout 5s --health-retries 20
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: OLTP migrations apply, then a re-run applies nothing
+        run: |
+          set -euo pipefail
+          bash packages/db-schema/migrate.sh | tee first.log
+          want=$(ls packages/db-schema/migrations/*.sql | wc -l)
+          got=$(grep -c '\[APPLY\]' first.log || true)
+          [ "$got" = "$want" ] || { echo "applied $got of $want migrations"; exit 1; }
+          bash packages/db-schema/migrate.sh | tee second.log
+          if grep -q '\[APPLY\]' second.log; then echo "re-run applied a migration again"; exit 1; fi
+
+      - name: TimescaleDB migrations apply, then a re-run applies nothing
+        run: |
+          set -euo pipefail
+          bash packages/db-schema/timeseries/migrate.sh | tee ts-first.log
+          want=$(ls packages/db-schema/timeseries/*.sql | wc -l)
+          got=$(grep -c '\[APPLY\]' ts-first.log || true)
+          [ "$got" = "$want" ] || { echo "applied $got of $want migrations"; exit 1; }
+          bash packages/db-schema/timeseries/migrate.sh | tee ts-second.log
+          if grep -q '\[APPLY\]' ts-second.log; then echo "re-run applied a migration again"; exit 1; fi
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: RBAC policy matches EDD section 23 and users.role
+        run: |
+          set -euo pipefail
+          pip install --disable-pip-version-check pyyaml==6.0.2
+          python3 packages/rbac-policy/validate_policy.py

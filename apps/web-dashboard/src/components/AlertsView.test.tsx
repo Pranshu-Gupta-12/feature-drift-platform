@@ -43,6 +43,9 @@ function stub(routes: Record<string, Handler>) {
     "fetch",
     vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
       const req = input instanceof Request ? input : new Request(String(input), init);
+      if (new URL(req.url).pathname === "/auth/session" && !routes["GET /auth/session"]) {
+        return json({ subject: "alice", tenant_id: "11111111-1111-4111-8111-111111111111", role: "ml_engineer", expires_at: "2026-12-30T00:00:00Z" });
+      }
       seen.push(req);
       const path = new URL(req.url).pathname;
       const key = `${req.method} ${path.startsWith("/v1/alerts/") ? "/v1/alerts/:id" : path}`;
@@ -53,8 +56,8 @@ function stub(routes: Record<string, Handler>) {
   return seen;
 }
 
-function openAlerts() {
-  fireEvent.click(screen.getByRole("tab", { name: "Alerts" }));
+async function openAlerts() {
+  fireEvent.click(await screen.findByRole("tab", { name: "Alerts" }));
 }
 
 async function loadAlerts() {
@@ -62,15 +65,16 @@ async function loadAlerts() {
   await waitFor(() => expect(screen.queryByRole("button", { name: "Loading…" })).toBeNull());
 }
 
-describe("Alerts view (development mode)", () => {
+describe("Alerts view (signed in)", () => {
   beforeEach(() => {
     n = 0;
   });
 
-  it("a third tab; nothing is fetched before Load alerts", () => {
+  it("a third tab; nothing is fetched before Load alerts", async () => {
     const seen = stub({});
     render(<App />);
-    openAlerts();
+    await screen.findByTestId("session-bar");
+    await openAlerts();
     expect(screen.getByRole("tab", { name: "Alerts" }).getAttribute("aria-selected")).toBe("true");
     expect(screen.getByText("Choose filters, then Load alerts.")).toBeTruthy();
     expect(seen).toHaveLength(0);
@@ -83,7 +87,8 @@ describe("Alerts view (development mode)", () => {
         json({ alerts: [alert({ status: "new", severity: "critical" }), alert({ status: "acknowledged", feature_name: hostile }), alert({ status: "resolved", resolved_at: "2026-12-20T11:00:00Z" })] }),
     });
     const { container } = render(<App />);
-    openAlerts();
+    await screen.findByTestId("session-bar");
+    await openAlerts();
     await loadAlerts();
     const rows = screen.getAllByTestId("alert-row");
     expect(rows).toHaveLength(3);
@@ -108,8 +113,9 @@ describe("Alerts view (development mode)", () => {
   it("filters: status, severity and the version above", async () => {
     const seen = stub({ "GET /v1/alerts": () => json({ alerts: [] }) });
     render(<App />);
+    await screen.findByTestId("session-bar");
     const only = () => screen.getByLabelText("Only the model version above") as HTMLInputElement;
-    openAlerts();
+    await openAlerts();
     expect(only().disabled).toBe(true);
     fireEvent.change(screen.getByLabelText("Model version ID"), { target: { value: VERSION } });
     expect(only().disabled).toBe(false);
@@ -134,7 +140,8 @@ describe("Alerts view (development mode)", () => {
       },
     });
     render(<App />);
-    openAlerts();
+    await screen.findByTestId("session-bar");
+    await openAlerts();
     await loadAlerts();
     fireEvent.click(screen.getByRole("button", { name: "Acknowledge alert on age psi" }));
     await waitFor(() => expect(screen.getByTestId("alert-row").textContent).toContain("Acknowledged"));
@@ -154,7 +161,8 @@ describe("Alerts view (development mode)", () => {
   ])("a %i on a change shows its message", async (status, text) => {
     stub({ "GET /v1/alerts": () => json({ alerts: [alert()] }), "PATCH /v1/alerts/:id": () => json({ error: "x" }, status) });
     render(<App />);
-    openAlerts();
+    await screen.findByTestId("session-bar");
+    await openAlerts();
     await loadAlerts();
     fireEvent.click(screen.getByRole("button", { name: "Resolve alert on age psi" }));
     expect((await screen.findByRole("alert")).textContent).toBe(text);
@@ -166,7 +174,8 @@ describe("Alerts view (development mode)", () => {
       "GET /v1/alerts": (req) => json(new URL(req.url).searchParams.get("cursor") === "c2" ? { alerts: [alert()] } : { alerts: first, next_cursor: "c2" }),
     });
     render(<App />);
-    openAlerts();
+    await screen.findByTestId("session-bar");
+    await openAlerts();
     await loadAlerts();
     expect(screen.getAllByTestId("alert-row")).toHaveLength(20);
     fireEvent.click(screen.getByRole("button", { name: "Load more" }));
@@ -175,7 +184,7 @@ describe("Alerts view (development mode)", () => {
     expect(seen.filter((r) => new URL(r.url).searchParams.get("cursor") === "c2")).toHaveLength(1);
   });
 
-  it("an alert from before the evidence columns shows dashes, not errors", () => {
+  it("an alert from before the evidence columns shows dashes, not errors", async () => {
     expect(valueText(alert({ last_observed_value: null, threshold_at_trigger: null, comparison_at_trigger: null }))).toBe("–");
   });
 });
@@ -191,7 +200,7 @@ describe("Alerts view (production mode)", () => {
     const seen = stub({ "GET /auth/session": SESSION("viewer"), "GET /v1/alerts": () => json({ alerts: [alert()] }) });
     render(<App navigate={vi.fn()} />);
     await screen.findByTestId("session-bar");
-    openAlerts();
+    await openAlerts();
     expect(screen.getByText("Your role can view alerts but not acknowledge or resolve them.")).toBeTruthy();
     await loadAlerts();
     expect(screen.getAllByTestId("alert-row")).toHaveLength(1);
@@ -205,7 +214,7 @@ describe("Alerts view (production mode)", () => {
     stub({ "GET /auth/session": SESSION("owner"), "GET /v1/alerts": () => new Response("unauthorized\n", { status: 401 }) });
     render(<App navigate={vi.fn()} />);
     await screen.findByTestId("session-bar");
-    openAlerts();
+    await openAlerts();
     fireEvent.click(screen.getByRole("button", { name: "Load alerts" }));
     expect(await screen.findByRole("link", { name: "Sign in" })).toBeTruthy();
   });

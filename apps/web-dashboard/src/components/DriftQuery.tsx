@@ -76,12 +76,16 @@ export function DriftQuery({ token, form, onFormChange, job, onClearJob, onLoadi
       )}
       <QueryForm form={form} disabled={status.kind === "loading"} jobResults={job !== null} onChange={onFormChange} onSubmit={submit} />
       <StatusBanner status={status} />
-      {series.map((s) => (
-        <section key={seriesKey(s)} className="series-block">
-          <SeriesChart series={s} />
-          <PointsTable series={s} />
-        </section>
-      ))}
+      {series.length > 0 && (
+        <div className="series-grid">
+          {series.map((s, i) => (
+            <section key={seriesKey(s)} className="series-block">
+              <SeriesChart series={s} colour={i} />
+              <PointsTable series={s} />
+            </section>
+          ))}
+        </div>
+      )}
     </>
   );
 }

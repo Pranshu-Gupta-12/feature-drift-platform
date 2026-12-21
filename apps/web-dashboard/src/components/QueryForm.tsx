@@ -49,11 +49,11 @@ export function QueryForm({ form, disabled, jobResults, onChange, onSubmit }: Pr
           </select>
         </label>
       )}
-      <label>
+      <label className="wide">
         Features (one per line; empty = all)
         <textarea value={form.features} rows={3} onChange={(e) => onChange({ ...form, features: e.target.value })} disabled={disabled} />
       </label>
-      <fieldset disabled={disabled}>
+      <fieldset disabled={disabled} className="wide">
         <legend>Metric types (none = all)</legend>
         {METRIC_TYPES.map((m) => (
           <label key={m} className="inline">

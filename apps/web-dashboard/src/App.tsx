@@ -1,11 +1,12 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import type { ReprocessJob } from "./api/client";
 import { fetchSession, signOut, type SessionInfo } from "./api/session";
 import { AlertsView } from "./components/AlertsView";
-import { DevTokenInput } from "./components/DevTokenInput";
 import { DriftQuery, type JobRef } from "./components/DriftQuery";
+import { Icon } from "./components/Icons";
 import { ReprocessView } from "./components/ReprocessView";
 import { SessionBar } from "./components/SessionBar";
+import { SignInScreen } from "./components/SignInScreen";
 import { VersionPicker } from "./components/VersionPicker";
 import { panelId, tabId, ViewTabs, type View } from "./components/ViewTabs";
 import { DEFAULT_JOB_RESOLUTION, initialFormState, type QueryFormState } from "./lib/query";
@@ -17,23 +18,15 @@ import { DEFAULT_JOB_RESOLUTION, initialFormState, type QueryFormState } from ".
  * the model and version IDs are shared by the views. Task 33 (ADR-0023)
  * adds a third, Alerts.
  *
- * Authentication:
- * - Production: the API Gateway's browser login (Task 24, ADR-0014). The
- *   page and the API share one origin; the session is an HttpOnly cookie the
- *   dashboard never sees, sent with every /v1 call. Sign in is a link to
- *   /auth/login; sign out posts to /auth/logout and then goes to the
- *   provider's end-session URL.
- * - Development only: a bearer token can be pasted (memory only). Vite
- *   replaces import.meta.env.DEV with false in a production build, so that
- *   branch and the token input are removed from it.
+ * Authentication: the API Gateway's browser login (Task 24, ADR-0014), in
+ * development too (the dev server forwards /auth and /v1 to a gateway or
+ * the local mock). The page and the API share one origin; the session is
+ * an HttpOnly cookie the dashboard never sees, sent with every /v1 call.
+ * Sign in is a link to /auth/login; sign out posts to /auth/logout and then
+ * goes to the provider's end-session URL.
  */
 export function App({ navigate = (url: string) => window.location.assign(url) }: { navigate?: (url: string) => void }) {
-  // Read at render time (not module load) so tests can stub it.
-  const dev = import.meta.env.DEV;
-  if (!dev) {
-    return <SignedInApp navigate={navigate} />;
-  }
-  return <DevApp />;
+  return <SignedInApp navigate={navigate} />;
 }
 
 type SessionView = { kind: "checking" } | { kind: "signed-out" } | { kind: "unavailable" } | { kind: "signed-in"; info: SessionInfo };
@@ -57,48 +50,41 @@ function SignedInApp({ navigate }: { navigate: (url: string) => void }) {
     navigate(await signOut());
   };
 
+  if (session.kind !== "signed-in") {
+    return <SignInScreen state={session.kind} />;
+  }
   return (
-    <main>
-      <h1>Feature drift</h1>
-      {session.kind === "checking" && (
-        <p role="status" className="status">
-          Checking your session…
-        </p>
-      )}
-      {session.kind === "unavailable" && (
-        <p role="alert" className="status error">
-          Sign-in is unavailable. Try again later.
-        </p>
-      )}
-      {session.kind === "signed-out" && <SessionBar info={null} busy={false} onSignOut={() => undefined} />}
-      {session.kind === "signed-in" && (
-        <>
-          <SessionBar info={session.info} busy={busy} onSignOut={() => void doSignOut()} />
-          <Workspace token="" role={session.info.role} onUnauthorized={() => setSession({ kind: "signed-out" })} />
-        </>
-      )}
-    </main>
+    <Workspace
+      token=""
+      role={session.info.role}
+      topbar={<SessionBar info={session.info} busy={busy} onSignOut={() => void doSignOut()} />}
+      onUnauthorized={() => setSession({ kind: "signed-out" })}
+    />
   );
 }
 
-function DevApp() {
-  const [token, setToken] = useState("");
-  return (
-    <main>
-      <h1>Feature drift</h1>
-      <DevTokenInput token={token} onChange={setToken} />
-      <Workspace token={token} role={undefined} />
-    </main>
-  );
+const VIEW_TEXT: Record<View, { title: string; lead: string }> = {
+  drift: { title: "Drift", lead: "How far each feature has moved from its baseline, per 5-minute window or per day." },
+  reprocess: { title: "Reprocess jobs", lead: "Recompute past days against another baseline. Results stay apart from the live series." },
+  alerts: { title: "Alerts", lead: "Breaches of your alert rules. Acknowledge what you are handling; resolve what is fixed." },
+};
+
+interface WorkspaceProps {
+  token: string;
+  role: string | undefined;
+  topbar: ReactNode;
+  onUnauthorized?: () => void;
 }
 
 /**
- * The views (Task 32, Task 33): Drift, Reprocess jobs and Alerts. All stay mounted so
- * switching tabs keeps their state; only the shown one is visible, and the
- * Reprocess view polls only while it is shown.
+ * The app shell and its views (Task 32, Task 33): Drift, Reprocess jobs and
+ * Alerts, switched in the sidebar. All views stay mounted so switching keeps
+ * their state; only the shown one is visible, and the Reprocess view polls
+ * only while it is shown.
  */
-function Workspace({ token, role, onUnauthorized }: { token: string; role: string | undefined; onUnauthorized?: () => void }) {
+function Workspace({ token, role, topbar, onUnauthorized }: WorkspaceProps) {
   const [view, setView] = useState<View>("drift");
+  const [collapsed, setCollapsed] = useState(false);
   const [form, setForm] = useState<QueryFormState>(initialFormState);
   const [job, setJob] = useState<JobRef | null>(null);
   const [driftLoading, setDriftLoading] = useState(false);
@@ -109,43 +95,76 @@ function Workspace({ token, role, onUnauthorized }: { token: string; role: strin
     setView("drift");
   };
 
+  const panel = (v: View, children: ReactNode) => (
+    <div role="tabpanel" id={panelId(v)} aria-labelledby={tabId(v)} hidden={view !== v}>
+      {children}
+    </div>
+  );
+
   return (
-    <>
-      <ViewTabs value={view} onChange={setView} />
-      <VersionPicker
-        modelId={form.modelId}
-        versionId={form.versionId}
-        disabled={driftLoading}
-        onChange={(ids) => {
-          setForm((f) => ({ ...f, ...ids }));
-          if (job && (ids.modelId !== form.modelId || ids.versionId !== form.versionId)) setJob(null);
-        }}
-      />
-      <div role="tabpanel" id={panelId("drift")} aria-labelledby={tabId("drift")} hidden={view !== "drift"}>
-        <DriftQuery
-          token={token}
-          form={form}
-          onFormChange={setForm}
-          job={job}
-          onClearJob={() => setJob(null)}
-          onLoadingChange={setDriftLoading}
-          onUnauthorized={onUnauthorized}
-        />
+    <div className={collapsed ? "app app--collapsed" : "app"}>
+      <aside className="sidebar" id="sidebar">
+        <h1 className="brand">
+          <span className="brand-mark" aria-hidden="true" />
+          <span className="brand-name">Feature drift</span>
+        </h1>
+        <ViewTabs value={view} onChange={setView} />
+      </aside>
+      <div className="main">
+        <header className="topbar">
+          <button
+            type="button"
+            className="icon-button"
+            aria-controls="sidebar"
+            aria-expanded={!collapsed}
+            aria-label={collapsed ? "Show the sidebar" : "Hide the sidebar"}
+            onClick={() => setCollapsed((c) => !c)}
+          >
+            <Icon name="sidebar" />
+          </button>
+          {topbar}
+        </header>
+        <main className="content">
+          <header className="view-head">
+            <h2>{VIEW_TEXT[view].title}</h2>
+            <p>{VIEW_TEXT[view].lead}</p>
+          </header>
+          <VersionPicker
+            modelId={form.modelId}
+            versionId={form.versionId}
+            disabled={driftLoading}
+            onChange={(ids) => {
+              setForm((f) => ({ ...f, ...ids }));
+              if (job && (ids.modelId !== form.modelId || ids.versionId !== form.versionId)) setJob(null);
+            }}
+          />
+          {panel(
+            "drift",
+            <DriftQuery
+              token={token}
+              form={form}
+              onFormChange={setForm}
+              job={job}
+              onClearJob={() => setJob(null)}
+              onLoadingChange={setDriftLoading}
+              onUnauthorized={onUnauthorized}
+            />,
+          )}
+          {panel(
+            "reprocess",
+            <ReprocessView
+              token={token}
+              role={role}
+              modelId={form.modelId}
+              versionId={form.versionId}
+              active={view === "reprocess"}
+              onViewResults={viewResults}
+              onUnauthorized={onUnauthorized}
+            />,
+          )}
+          {panel("alerts", <AlertsView token={token} role={role} versionId={form.versionId} onUnauthorized={onUnauthorized} />)}
+        </main>
       </div>
-      <div role="tabpanel" id={panelId("reprocess")} aria-labelledby={tabId("reprocess")} hidden={view !== "reprocess"}>
-        <ReprocessView
-          token={token}
-          role={role}
-          modelId={form.modelId}
-          versionId={form.versionId}
-          active={view === "reprocess"}
-          onViewResults={viewResults}
-          onUnauthorized={onUnauthorized}
-        />
-      </div>
-      <div role="tabpanel" id={panelId("alerts")} aria-labelledby={tabId("alerts")} hidden={view !== "alerts"}>
-        <AlertsView token={token} role={role} versionId={form.versionId} onUnauthorized={onUnauthorized} />
-      </div>
-    </>
+    </div>
   );
 }

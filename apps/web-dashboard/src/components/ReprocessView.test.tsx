@@ -48,6 +48,9 @@ function stub(routes: Record<string, Handler>) {
     "fetch",
     vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
       const req = input instanceof Request ? input : new Request(String(input), init);
+      if (new URL(req.url).pathname === "/auth/session" && !routes["GET /auth/session"]) {
+        return json({ subject: "alice", tenant_id: "11111111-1111-4111-8111-111111111111", role: "ml_engineer", expires_at: "2026-12-30T00:00:00Z" });
+      }
       seen.push(req);
       const key = `${req.method} ${new URL(req.url).pathname}`;
       const h = routes[key];
@@ -57,8 +60,8 @@ function stub(routes: Record<string, Handler>) {
   return seen;
 }
 
-function openReprocess() {
-  fireEvent.change(screen.getByLabelText("Model ID"), { target: { value: MODEL } });
+async function openReprocess() {
+  fireEvent.change(await screen.findByLabelText("Model ID"), { target: { value: MODEL } });
   fireEvent.change(screen.getByLabelText("Model version ID"), { target: { value: VERSION } });
   fireEvent.click(screen.getByRole("tab", { name: "Reprocess jobs" }));
 }
@@ -69,14 +72,15 @@ async function loadJobs() {
   await waitFor(() => expect(screen.queryByRole("button", { name: "Loading…" })).toBeNull());
 }
 
-describe("Reprocess jobs view (development mode)", () => {
+describe("Reprocess jobs view (signed in)", () => {
   beforeEach(() => {
     n = 0;
   });
 
-  it("tabs: Drift first, arrow keys switch, the IDs are shared", () => {
+  it("tabs: Drift first, arrow keys switch, the IDs are shared", async () => {
     stub({});
     render(<App />);
+    await screen.findByTestId("session-bar");
     const drift = screen.getByRole("tab", { name: "Drift" });
     expect(drift.getAttribute("aria-selected")).toBe("true");
     fireEvent.change(screen.getByLabelText("Model ID"), { target: { value: MODEL } });
@@ -87,9 +91,10 @@ describe("Reprocess jobs view (development mode)", () => {
     expect(screen.getByText("Enter a model and version, then Load jobs.")).toBeTruthy();
   });
 
-  it("Load jobs is disabled until both IDs are UUIDs; nothing is fetched before it", () => {
+  it("Load jobs is disabled until both IDs are UUIDs; nothing is fetched before it", async () => {
     const seen = stub({});
     render(<App />);
+    await screen.findByTestId("session-bar");
     fireEvent.click(screen.getByRole("tab", { name: "Reprocess jobs" }));
     const load = screen.getByRole("button", { name: "Load jobs" }) as HTMLButtonElement;
     expect(load.disabled).toBe(true);
@@ -114,7 +119,8 @@ describe("Reprocess jobs view (development mode)", () => {
     ];
     const seen = stub({ [`GET ${VPATH}/reprocess-jobs`]: () => json({ jobs }), [`GET ${VPATH}/baselines`]: () => json({ baselines }) });
     const { container } = render(<App />);
-    openReprocess();
+    await screen.findByTestId("session-bar");
+    await openReprocess();
     await loadJobs();
     const rows = screen.getAllByTestId("job-row");
     expect(rows).toHaveLength(8);
@@ -146,7 +152,8 @@ describe("Reprocess jobs view (development mode)", () => {
   it("the baseline dropdown offers only ready baselines; Start's enable rules and the 92-day limit", async () => {
     stub({ [`GET ${VPATH}/reprocess-jobs`]: () => json({ jobs: [] }), [`GET ${VPATH}/baselines`]: () => json({ baselines }) });
     render(<App />);
-    openReprocess();
+    await screen.findByTestId("session-bar");
+    await openReprocess();
     await loadJobs();
     expect(screen.getByText("No reprocess jobs for this version yet.")).toBeTruthy();
     const select = screen.getByLabelText("Baseline") as HTMLSelectElement;
@@ -179,7 +186,8 @@ describe("Reprocess jobs view (development mode)", () => {
       [`POST ${VPATH}/reprocess`]: () => json(created, 202),
     });
     render(<App />);
-    openReprocess();
+    await screen.findByTestId("session-bar");
+    await openReprocess();
     await loadJobs();
     fireEvent.change(screen.getByLabelText("First day (UTC)"), { target: { value: "2026-01-01" } });
     fireEvent.change(screen.getByLabelText("Last day (UTC)"), { target: { value: "2026-01-30" } });
@@ -206,7 +214,8 @@ describe("Reprocess jobs view (development mode)", () => {
       [`POST ${VPATH}/reprocess`]: () => json(body, status),
     });
     render(<App />);
-    openReprocess();
+    await screen.findByTestId("session-bar");
+    await openReprocess();
     await loadJobs();
     fireEvent.change(screen.getByLabelText("First day (UTC)"), { target: { value: "2026-01-01" } });
     fireEvent.change(screen.getByLabelText("Last day (UTC)"), { target: { value: "2026-01-02" } });
@@ -225,7 +234,8 @@ describe("Reprocess jobs view (development mode)", () => {
       [`GET /v1/reprocess-jobs/${pending.id}`]: () => json({ ...pending, status: "completed", days_done: 30 }),
     });
     render(<App />);
-    openReprocess();
+    await screen.findByTestId("session-bar");
+    await openReprocess();
     await loadJobs();
     const [r0] = screen.getAllByTestId("job-row");
     fireEvent.click(within(r0!).getByRole("button", { name: /Cancel job/ }));
@@ -254,7 +264,8 @@ describe("Reprocess jobs view (development mode)", () => {
       [`GET ${VPATH}/drift`]: () => json([]),
     });
     render(<App />);
-    openReprocess();
+    await screen.findByTestId("session-bar");
+    await openReprocess();
     await loadJobs();
     fireEvent.click(screen.getByRole("button", { name: /View results of job/ }));
     await waitFor(() => expect(seen.some((r) => new URL(r.url).pathname.endsWith("/drift"))).toBe(true));
@@ -280,7 +291,8 @@ describe("Reprocess jobs view (development mode)", () => {
       [`GET ${VPATH}/baselines`]: () => json({ baselines }),
     });
     render(<App />);
-    openReprocess();
+    await screen.findByTestId("session-bar");
+    await openReprocess();
     await loadJobs();
     expect(screen.getAllByTestId("job-row")).toHaveLength(20);
     fireEvent.click(screen.getByRole("button", { name: "Load more" }));
@@ -289,7 +301,7 @@ describe("Reprocess jobs view (development mode)", () => {
     expect(seen.filter((r) => new URL(r.url).searchParams.get("cursor") === "c2")).toHaveLength(1);
   });
 
-  it("stacked cards under 560 px (stylesheet), no inline styles", () => {
+  it("stacked cards under 560 px (stylesheet), no inline styles", async () => {
     const css = readFileSync(join(__dirname, "..", "styles.css"), "utf8");
     expect(css).toMatch(/@media \(max-width: 559px\)\s*\{[^@]*\.jobs tr\s*\{[^}]*border: 1px solid var\(--line\)/);
     expect(css).toMatch(/prefers-reduced-motion: reduce\)\s*\{\s*\.job--new\s*\{\s*animation: none/);
@@ -358,7 +370,7 @@ describe("Reprocess jobs view (production mode)", () => {
     const seen = stub({ "GET /auth/session": SESSION("viewer"), [`GET ${VPATH}/reprocess-jobs`]: () => json({ jobs: [job({ status: "running" })] }) });
     render(<App navigate={vi.fn()} />);
     await screen.findByTestId("session-bar");
-    openReprocess();
+    await openReprocess();
     expect(screen.getByText("Your role can view jobs but not start or cancel them.")).toBeTruthy();
     await loadJobs();
     expect(screen.getAllByTestId("job-row")).toHaveLength(1);
@@ -374,7 +386,7 @@ describe("Reprocess jobs view (production mode)", () => {
     stub({ "GET /auth/session": SESSION("ml_engineer"), [`GET ${VPATH}/reprocess-jobs`]: () => new Response("unauthorized\n", { status: 401 }) });
     render(<App navigate={vi.fn()} />);
     await screen.findByTestId("session-bar");
-    openReprocess();
+    await openReprocess();
     fireEvent.click(screen.getByRole("button", { name: "Load jobs" }));
     expect(await screen.findByRole("link", { name: "Sign in" })).toBeTruthy();
   });

@@ -1,4 +1,5 @@
 import type { KeyboardEvent } from "react";
+import { Icon } from "./Icons";
 
 export type View = "drift" | "reprocess" | "alerts";
 
@@ -18,15 +19,16 @@ export const panelId = (v: View) => `panel-${v}`;
  */
 export function ViewTabs({ value, onChange }: { value: View; onChange: (v: View) => void }) {
   const move = (e: KeyboardEvent<HTMLButtonElement>) => {
-    if (e.key !== "ArrowRight" && e.key !== "ArrowLeft") return;
+    const forward = e.key === "ArrowRight" || e.key === "ArrowDown";
+    if (!forward && e.key !== "ArrowLeft" && e.key !== "ArrowUp") return;
     e.preventDefault();
     const i = TABS.findIndex((t) => t.value === value);
-    const next = TABS[(i + (e.key === "ArrowRight" ? 1 : TABS.length - 1)) % TABS.length]!;
+    const next = TABS[(i + (forward ? 1 : TABS.length - 1)) % TABS.length]!;
     onChange(next.value);
     document.getElementById(tabId(next.value))?.focus();
   };
   return (
-    <div role="tablist" aria-label="Views" className="tabs">
+    <div role="tablist" aria-label="Views" aria-orientation="vertical" className="tabs">
       {TABS.map((t) => (
         <button
           key={t.value}
@@ -40,7 +42,8 @@ export function ViewTabs({ value, onChange }: { value: View; onChange: (v: View)
           onClick={() => onChange(t.value)}
           onKeyDown={move}
         >
-          {t.label}
+          <Icon name={t.value === "drift" ? "drift" : t.value === "reprocess" ? "jobs" : "alerts"} />
+          <span className="tab-label">{t.label}</span>
         </button>
       ))}
     </div>

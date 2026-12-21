@@ -4,16 +4,31 @@ import { App } from "./App";
 
 const MODEL = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
 const VERSION = "a1a1a1a1-a1a1-4a1a-8a1a-a1a1a1a1a1a1";
-const TOKEN = "dev-secret-token-XYZ";
+const ALICE = { subject: "alice", tenant_id: "11111111-1111-4111-8111-111111111111", role: "ml_engineer", expires_at: "2026-12-30T00:00:00Z" };
 
 type Body = unknown;
 
-function stubFetch(status: number, body: Body, contentType = "application/json") {
-  const fn = vi.fn(async (_req: Request) =>
-    new Response(typeof body === "string" ? body : JSON.stringify(body), { status, headers: { "Content-Type": contentType } }),
+/**
+ * Signed in as ALICE: GET /auth/session answers the session; every other
+ * request goes to `api`, whose calls the tests inspect.
+ */
+function signedIn(api: (req: Request) => Response | Promise<Response>) {
+  const fn = vi.fn(async (req: Request) => api(req));
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const req = input instanceof Request ? input : new Request(String(input), init);
+      if (new URL(req.url).pathname === "/auth/session") {
+        return new Response(JSON.stringify(ALICE), { status: 200, headers: { "Content-Type": "application/json" } });
+      }
+      return fn(req);
+    }),
   );
-  vi.stubGlobal("fetch", fn);
   return fn;
+}
+
+function stubFetch(status: number, body: Body, contentType = "application/json") {
+  return signedIn(async () => new Response(typeof body === "string" ? body : JSON.stringify(body), { status, headers: { "Content-Type": contentType } }));
 }
 
 function point(i: number, value: number) {
@@ -25,9 +40,8 @@ function series(feature: string, by: "stream" | "batch", values: number[], metri
   return { model_version_id: VERSION, feature_name: feature, metric_type: metric, computed_by: by, points: values.map((v, i) => point(i, v)) };
 }
 
-function fillAndSubmit(opts: { token?: string; features?: string; window?: string; metrics?: string[] } = {}) {
-  fireEvent.change(screen.getByLabelText(/OIDC bearer token/), { target: { value: opts.token ?? TOKEN } });
-  fireEvent.change(screen.getByLabelText("Model ID"), { target: { value: MODEL } });
+async function fillAndSubmit(opts: { features?: string; window?: string; metrics?: string[] } = {}) {
+  fireEvent.change(await screen.findByLabelText("Model ID"), { target: { value: MODEL } });
   fireEvent.change(screen.getByLabelText("Model version ID"), { target: { value: VERSION } });
   if (opts.window) fireEvent.change(screen.getByLabelText("Window"), { target: { value: opts.window } });
   if (opts.features !== undefined) fireEvent.change(screen.getByLabelText(/Features/), { target: { value: opts.features } });
@@ -35,16 +49,19 @@ function fillAndSubmit(opts: { token?: string; features?: string; window?: strin
   fireEvent.click(screen.getByRole("button", { name: "Query" }));
 }
 
-describe("App (development mode)", () => {
-  it("shows the DEVELOPMENT ONLY token input", () => {
+describe("App (signed in)", () => {
+  it("there is no development token box: every mode signs in through the gateway", async () => {
+    stubFetch(200, []);
     render(<App />);
-    expect(screen.getByTestId("dev-token-input").textContent).toContain("DEVELOPMENT ONLY");
+    expect(await screen.findByTestId("session-bar")).toBeTruthy();
+    expect(screen.queryByText(/DEVELOPMENT ONLY/)).toBeNull();
+    expect(screen.queryByLabelText(/bearer token/i)).toBeNull();
   });
 
   it("W-1/W-2/W-9-filters: builds the request from the form through the generated client", async () => {
     const fn = stubFetch(200, []);
     render(<App />);
-    fillAndSubmit({ window: "7d", features: "age\ncountry", metrics: ["psi", "ks"] });
+    await fillAndSubmit({ window: "7d", features: "age\ncountry", metrics: ["psi", "ks"] });
     await waitFor(() => expect(fn).toHaveBeenCalledTimes(1));
     const url = new URL(fn.mock.calls[0]![0].url);
     expect(url.pathname).toBe(`/v1/models/${MODEL}/versions/${VERSION}/drift`);
@@ -56,16 +73,16 @@ describe("App (development mode)", () => {
   it("default window is 24h", async () => {
     const fn = stubFetch(200, []);
     render(<App />);
-    fillAndSubmit();
+    await fillAndSubmit();
     await waitFor(() => expect(fn).toHaveBeenCalled());
     expect(new URL(fn.mock.calls[0]![0].url).search).toBe("?window=24h");
   });
 
   it("W-4: loading state disables the form", async () => {
     let resolve!: (r: Response) => void;
-    vi.stubGlobal("fetch", vi.fn(() => new Promise<Response>((r) => (resolve = r))));
+    signedIn(() => new Promise<Response>((r) => (resolve = r)));
     render(<App />);
-    fillAndSubmit();
+    await fillAndSubmit();
     expect(await screen.findByText("Loading…")).toBeTruthy();
     expect((screen.getByRole("button", { name: "Query" }) as HTMLButtonElement).disabled).toBe(true);
     resolve(new Response("[]", { status: 200, headers: { "Content-Type": "application/json" } }));
@@ -75,23 +92,21 @@ describe("App (development mode)", () => {
   it("W-5: empty state", async () => {
     stubFetch(200, []);
     render(<App />);
-    fillAndSubmit();
+    await fillAndSubmit();
     expect(await screen.findByText("No metrics in this window.")).toBeTruthy();
   });
 
   it.each([
     [400, { errors: [{ field: "window", message: "bad" }] }, "The query was rejected (400)."],
-    [401, "unauthorized\n", "Not authenticated (401): the token is missing, invalid or expired."],
     [403, { error: "forbidden" }, "Not authorized (403): your role cannot read drift metrics."],
     [404, { error: "model version not found" }, "Model version not found (404)."],
     [500, { error: "internal error" }, "The Query Service failed (500). Try again later."],
   ])("W-6: %i error state", async (status, body, text) => {
     stubFetch(status, body, typeof body === "string" ? "text/plain" : "application/json");
     render(<App />);
-    fillAndSubmit();
+    await fillAndSubmit();
     const alert = await screen.findByRole("alert");
     expect(alert.textContent).toContain(text);
-    expect(alert.textContent).not.toContain(TOKEN);
   });
 
   it("W-7: stream-only, batch-only and overlapping stream+batch render as separate series with separate paths", async () => {
@@ -102,7 +117,7 @@ describe("App (development mode)", () => {
       series("so", "stream", [0.5, 0.6]),
     ]);
     const { container } = render(<App />);
-    fillAndSubmit();
+    await fillAndSubmit();
     await waitFor(() => expect(screen.getAllByTestId("series")).toHaveLength(4));
     const captions = screen.getAllByTestId("series").map((f) => f.querySelector("figcaption")!.textContent);
     expect(captions).toEqual(["bo · psi · batch", "ov · psi · batch", "ov · psi · stream", "so · psi · stream"]);
@@ -124,7 +139,7 @@ describe("App (development mode)", () => {
     ];
     stubFetch(200, hostile.map((h, i) => series(h, "stream", [0.1 * (i + 1), 0.2])));
     const { container } = render(<App />);
-    fillAndSubmit();
+    await fillAndSubmit();
     await waitFor(() => expect(screen.getAllByTestId("series")).toHaveLength(4));
     const text = container.textContent ?? "";
     for (const h of hostile) {
@@ -132,7 +147,11 @@ describe("App (development mode)", () => {
     }
     expect(container.querySelector("script")).toBeNull();
     expect(container.querySelector("img")).toBeNull();
-    expect(container.querySelectorAll("svg").length).toBe(4); // only the four chart SVGs
+    // only the four chart SVGs and the interface's own icons
+    expect(container.querySelectorAll("[data-testid=series] svg").length).toBe(4);
+    for (const svg of Array.from(container.querySelectorAll("svg"))) {
+      expect(svg.closest("[data-testid=series]") !== null || svg.getAttribute("class") === "icon").toBe(true);
+    }
     for (const el of Array.from(container.querySelectorAll("*"))) {
       for (const attr of Array.from(el.attributes)) {
         expect(attr.name.startsWith("on")).toBe(false);
@@ -143,13 +162,13 @@ describe("App (development mode)", () => {
   it("W-9: a hostile error payload is rendered as text", async () => {
     stubFetch(500, { error: "<img src=x onerror=alert(1)>" });
     const { container } = render(<App />);
-    fillAndSubmit();
+    await fillAndSubmit();
     const alert = await screen.findByRole("alert");
     expect(alert.textContent).toContain("<img src=x onerror=alert(1)>");
     expect(container.querySelector("img")).toBeNull();
   });
 
-  it("W-10: the token is never stored, put in the URL/history or logged", async () => {
+  it("W-10: nothing is stored, put in the URL/history or logged; the session cookie is the only credential", async () => {
     const fn = stubFetch(200, [series("age", "stream", [0.1, 0.2])]);
     const setItem = vi.spyOn(Storage.prototype, "setItem");
     const cookieSet = vi.spyOn(Document.prototype, "cookie", "set");
@@ -157,7 +176,7 @@ describe("App (development mode)", () => {
     const replace = vi.spyOn(window.history, "replaceState");
     const logs = (["log", "info", "warn", "error", "debug"] as const).map((m) => vi.spyOn(console, m));
     render(<App />);
-    fillAndSubmit();
+    await fillAndSubmit();
     await waitFor(() => expect(screen.getAllByTestId("series")).toHaveLength(1));
     expect(setItem).not.toHaveBeenCalled();
     expect(cookieSet).not.toHaveBeenCalled();
@@ -166,24 +185,16 @@ describe("App (development mode)", () => {
     expect(window.localStorage.length).toBe(0);
     expect(window.sessionStorage.length).toBe(0);
     expect(document.cookie).toBe("");
-    expect(window.location.href).not.toContain(TOKEN);
     const req = fn.mock.calls[0]![0];
-    expect(req.url).not.toContain(TOKEN);
-    expect(req.headers.get("Authorization")).toBe(`Bearer ${TOKEN}`);
+    expect(req.headers.has("Authorization")).toBe(false);
+    expect(req.credentials).toBe("same-origin");
     for (const spy of logs) {
       for (const call of spy.mock.calls) {
-        expect(JSON.stringify(call)).not.toContain(TOKEN);
+        expect(JSON.stringify(call)).not.toContain(ALICE.tenant_id);
       }
     }
   });
 
-  it("W-11: the token lives in memory only — a remount starts empty", () => {
-    const first = render(<App />);
-    fireEvent.change(screen.getByLabelText(/OIDC bearer token/), { target: { value: TOKEN } });
-    first.unmount();
-    render(<App />);
-    expect((screen.getByLabelText(/OIDC bearer token/) as HTMLInputElement).value).toBe("");
-  });
 });
 
 // Production: the API Gateway's browser login (Task 24, ADR-0014).

@@ -5,15 +5,15 @@ export function PointsTable({ series }: { series: DriftTimeSeries }) {
   return (
     <details>
       <summary>
-        {series.points.length} points — {seriesLabel(series)}
+        Show the {series.points.length} values of {seriesLabel(series)}
       </summary>
       <table>
         <thead>
           <tr>
-            <th>window_start</th>
-            <th>window_end</th>
-            <th>value</th>
-            <th>sample_count</th>
+            <th scope="col">Window start (UTC)</th>
+            <th scope="col">Window end (UTC)</th>
+            <th scope="col">Value</th>
+            <th scope="col">Samples</th>
           </tr>
         </thead>
         <tbody>

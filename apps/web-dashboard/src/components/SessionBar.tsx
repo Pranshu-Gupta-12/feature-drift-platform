@@ -25,7 +25,7 @@ export function SessionBar({ info, busy, onSignOut }: Props) {
       <span>
         Signed in as <strong>{info.subject}</strong>
       </span>
-      <span>tenant {info.tenant_id}</span>
+      <span className="num">tenant {info.tenant_id}</span>
       <span>role {info.role}</span>
       <button type="button" onClick={onSignOut} disabled={busy}>
         Sign out

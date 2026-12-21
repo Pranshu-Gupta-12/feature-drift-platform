@@ -70,12 +70,16 @@ operations.
   source guards allow exactly those.
 - **Styles** live in `src/styles.css`, not an inline `<style>`: the gateway's
   `Content-Security-Policy` allows only this origin's scripts and styles.
-- **Development only:** a token field labelled *DEVELOPMENT ONLY* where an
-  OIDC bearer token can be pasted. The token lives in React state only —
-  never in localStorage, sessionStorage, cookies, the URL or the console —
-  and is gone after a reload. It is sent only as `Authorization: Bearer`;
-  API keys are never used by the dashboard. This is not a production login,
-  and the production build does not contain it.
+- **Development uses the same sign-in.** There is no token field: `npm run
+  dev` forwards `/auth` and `/v1` to `QUERY_SERVICE_URL` (an API Gateway, or
+  a local mock), so development shows the same sign-in page and session as
+  production. API keys are never used by the dashboard.
+- **Design:** an app shell with a collapsible sidebar (icons only when
+  collapsed), a top bar with the signed-in user and Sign out, a page title
+  per view, and drift charts drawn like recorder traces, one colour per
+  chart. Light and dark themes follow the system setting. Fonts come from
+  the device (Bahnschrift, DIN Alternate), since the page's policy allows no
+  external origin.
 
 All API text (feature names, error messages) is rendered as React text,
 never as HTML. This is development-grade assurance, not a production

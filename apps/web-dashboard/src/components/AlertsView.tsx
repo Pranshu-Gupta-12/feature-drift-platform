@@ -151,6 +151,7 @@ export function AlertsView({ token, role, versionId, onUnauthorized }: Props) {
       )}
       {alerts === null && !msg && <p className="note">Choose filters, then Load alerts.</p>}
       {alerts !== null && alerts.length === 0 && <p className="note">No alerts match these filters.</p>}
+      {alerts !== null && alerts.length > 0 && <AlertsSummary alerts={alerts} />}
       {alerts !== null && alerts.length > 0 && (
         <table className="jobs alerts-table">
           <caption>Alerts, newest first</caption>
@@ -207,5 +208,22 @@ export function AlertsView({ token, role, versionId, onUnauthorized }: Props) {
         </button>
       )}
     </div>
+  );
+}
+
+/** "2 new, 1 acknowledged, 1 resolved" over the alerts on screen. */
+function AlertsSummary({ alerts }: { alerts: Alert[] }) {
+  const order: Alert["status"][] = ["new", "escalated", "acknowledged", "resolved"];
+  const counts = order.map((s) => [s, alerts.filter((a) => a.status === s).length] as const).filter(([, n]) => n > 0);
+  return (
+    <p className="alerts-summary">
+      {counts.map(([s, n], i) => (
+        <span key={s}>
+          {i > 0 && ", "}
+          <b>{n}</b> {STATUS_TEXT[s].toLowerCase()}
+        </span>
+      ))}{" "}
+      on screen
+    </p>
   );
 }

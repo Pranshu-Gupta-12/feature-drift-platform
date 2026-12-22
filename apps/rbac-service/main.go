@@ -8,6 +8,9 @@
 //	POST   /v1/users/invite        invite an e-mail with a role (owner only)
 //	PATCH  /v1/users/{id}/role     change a user's role (owner only)
 //	DELETE /v1/users/{id}          remove a user (owner only)
+//	GET/PATCH /v1/tenant           workspace settings (owner only, Task 35)
+//	POST /v1/api-keys, POST /v1/api-keys/{id}/rotate, DELETE /v1/api-keys/{id}
+//	                               API keys (owner and admin, Task 35)
 //	POST   /internal/v1/sign-in    the gateway's sign-in lookup (shared
 //	                               secret; Envoy never routes /internal)
 package main
@@ -83,7 +86,12 @@ func run() error {
 		return fmt.Errorf("load RBAC policy: %w", err)
 	}
 
+	window, err := rotationWindowFromEnv()
+	if err != nil {
+		return err
+	}
 	h := newHandlers(newPgxRepository(pool, audit.NewRecorder()), policy, kc)
+	h.rotationWindow = window
 	srv := &http.Server{
 		Addr:              ":" + getEnvDefault("PORT", "8080"),
 		Handler:           newServer(h, authmiddleware.RequireActiveTenant(authenticator, pool), internalToken),
@@ -95,7 +103,7 @@ func run() error {
 
 	errCh := make(chan error, 1)
 	go func() {
-		log.Printf("rbac-service: listening on %s (Keycloak realm %s)", srv.Addr, kc.realm)
+		log.Printf("rbac-service: listening on %s (Keycloak realm %s, API-key rotation window %s)", srv.Addr, kc.realm, window)
 		errCh <- srv.ListenAndServe()
 	}()
 

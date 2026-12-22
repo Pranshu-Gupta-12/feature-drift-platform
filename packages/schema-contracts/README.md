@@ -95,6 +95,15 @@ evidence; `updateAlert` documents the transitions and its 400/404/409
 responses; both human credentials only. The operations were contract-only,
 so no client broke; the dashboard client was regenerated.
 
+**Workspace settings and API keys (Task 35,
+[ADR-0025](../../docs/architecture/ADR-0025-tenant-settings-and-api-keys.md)).**
+`getTenant` and `updateTenant` (owner only; `Tenant` gains
+`retention_policy`), `createApiKey` (scopes `ingest` and/or `query:read`,
+required), `rotateApiKey` (`ApiKeyCreated` gains `revokes_previous_at`) and
+`deleteApiKey` describe the implemented API: OIDC bearer only, their
+400/404/409 responses. They were contract-only, so no client broke; the
+dashboard client was regenerated (it calls none of them).
+
 **Accounts (Task 34,
 [ADR-0024](../../docs/architecture/ADR-0024-accounts-and-sign-up.md)).**
 `inviteUser`, `updateUserRole` and `deleteUser` describe the implemented

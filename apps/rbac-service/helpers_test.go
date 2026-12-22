@@ -62,6 +62,7 @@ type fakeUser struct {
 }
 
 type fakeRepo struct {
+	*fakeTenants
 	mu      sync.Mutex
 	users   map[string]*fakeUser
 	audits  []string
@@ -69,7 +70,9 @@ type fakeRepo struct {
 	nextErr error
 }
 
-func newFakeRepo() *fakeRepo { return &fakeRepo{users: map[string]*fakeUser{}} }
+func newFakeRepo() *fakeRepo {
+	return &fakeRepo{fakeTenants: newFakeTenants(), users: map[string]*fakeUser{}}
+}
 
 func (f *fakeRepo) add(tenant, email, role, subject string) string {
 	id := fmt.Sprintf("00000000-0000-4000-8000-%012d", len(f.users)+1)

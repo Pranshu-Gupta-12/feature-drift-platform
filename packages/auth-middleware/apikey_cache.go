@@ -35,6 +35,9 @@ type cachedAPIKeyResult struct {
 	TenantID string   `json:"tenant_id"`
 	Scopes   []string `json:"scopes"`
 	Revoked  bool     `json:"revoked"`
+	// RevokeAt (Task 35): the key's revoked_at when it is still in the
+	// future (a rotation window); the cached result is refused from then on.
+	RevokeAt *time.Time `json:"revoke_at,omitempty"`
 	// Unknown marks a negative entry: the hash matched no API key.
 	Unknown bool `json:"unknown,omitempty"`
 }

@@ -55,7 +55,10 @@ operations, OIDC only, making 22 built; Task 32 added the baseline service's
 `listAlerts` and `updateAlert` on the alert-rule service, OIDC only, read
 and update on `alert_rule`, making 25 built; Task 34 built the RBAC service's
 `inviteUser`, `updateUserRole` and `deleteUser`, OIDC only, owner only on
-`user/role_management`, making 28 built), and the 12 contract-only operations; tests keep it equal to
+`user/role_management`, making 28 built; Task 35 built the RBAC service's
+`getTenant` and `updateTenant` (owner only, resource `tenant`) and
+`createApiKey`, `rotateApiKey` and `deleteApiKey` (resource `api_key`),
+OIDC only, making 33 built), and the 7 contract-only operations; tests keep it equal to
 `packages/schema-contracts/openapi/openapi.yaml` and to Envoy's routes.
 
 ## Configuration (auth service)

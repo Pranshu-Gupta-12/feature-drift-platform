@@ -1080,6 +1080,12 @@ paths:
       tags: [Tenant & Users]
       summary: Get tenant settings
       operationId: getTenant
+      description: >
+        The caller's workspace: name, tier, region and retention policy.
+        Owner only (RBAC read on `tenant`); human credentials only (Task 35,
+        ADR-0025).
+      security:
+        - BearerAuth: []
       responses:
         "200":
           description: Tenant
@@ -1090,6 +1096,14 @@ paths:
       tags: [Tenant & Users]
       summary: Update tenant settings (retention policy, etc.)
       operationId: updateTenant
+      description: >
+        Changes the name (1-200 characters) and/or the retention policy
+        (`{}` keeps raw archives forever; `{"version": 1,
+        "raw_archive_days": N}`, N 1-36500). Tier, region and status are
+        not changeable here. Owner only (RBAC update on `tenant`); human
+        credentials only; audited as `tenant.updated` (Task 35, ADR-0025).
+      security:
+        - BearerAuth: []
       requestBody:
         required: true
         content:
@@ -1101,6 +1115,11 @@ paths:
           content:
             application/json:
               schema: { $ref: "#/components/schemas/Tenant" }
+        "400":
+          description: Invalid body
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ValidationError" }
 
   # ---- API Keys (EDD §24) ----
   /api-keys:
@@ -1108,6 +1127,13 @@ paths:
       tags: [API Keys]
       summary: Create an API key
       operationId: createApiKey
+      description: >
+        A key for model services, with scopes `ingest` and/or `query:read`.
+        Stored only as its SHA-256; the plaintext is in this response only.
+        Owner and admin (RBAC create on `api_key`); human credentials only;
+        audited as `api_key.created` (Task 35, ADR-0025).
+      security:
+        - BearerAuth: []
       requestBody:
         required: true
         content:
@@ -1121,12 +1147,26 @@ paths:
           content:
             application/json:
               schema: { $ref: "#/components/schemas/ApiKeyCreated" }
+        "400":
+          description: Invalid body
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ValidationError" }
 
   /api-keys/{id}/rotate:
     post:
       tags: [API Keys]
       summary: Rotate an API key (two active keys during rotation window, EDD §22)
       operationId: rotateApiKey
+      description: >
+        Creates a new key with the same scopes; the old key keeps working
+        until `revokes_previous_at` (the rotation window, 24 hours by
+        default), then stops. A revoked key, or one already being rotated,
+        cannot be rotated (409). Owner and admin (RBAC update on `api_key`);
+        human credentials only; audited as `api_key.created` and
+        `api_key.rotated` (Task 35, ADR-0025).
+      security:
+        - BearerAuth: []
       parameters:
         - name: id
           in: path
@@ -1138,12 +1178,35 @@ paths:
           content:
             application/json:
               schema: { $ref: "#/components/schemas/ApiKeyCreated" }
+        "400":
+          description: Invalid id
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ValidationError" }
+        "404":
+          description: API key not found
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "409":
+          description: The key is revoked or already being rotated
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
 
   /api-keys/{id}:
     delete:
       tags: [API Keys]
       summary: Revoke an API key
       operationId: deleteApiKey
+      description: >
+        The key stops working now (a key in its rotation window too);
+        revoking a revoked key changes nothing (204). Cached validations may
+        accept it for up to the cache lifetime (EDD §22, 5 minutes by
+        default). Owner and admin (RBAC delete on `api_key`); human
+        credentials only; audited as `api_key.revoked` (Task 35, ADR-0025).
+      security:
+        - BearerAuth: []
       parameters:
         - name: id
           in: path
@@ -1152,6 +1215,16 @@ paths:
       responses:
         "204":
           description: Revoked
+        "400":
+          description: Invalid id
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ValidationError" }
+        "404":
+          description: API key not found
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
 
   # ---- Audit & Compliance (EDD §24) ----
   /audit-log:
@@ -1955,6 +2028,12 @@ components:
         name: { type: string }
         tier: { type: string }
         region: { type: string }
+        retention_policy:
+          type: object
+          additionalProperties: true
+          description: >
+            `{}` (keep raw archives forever) or `{"version": 1,
+            "raw_archive_days": N}` (Task 35).
 
     TenantUpdateRequest:
       type: object
@@ -1999,10 +2078,14 @@ components:
     # ---- API Keys (EDD §15.2 `api_keys`, §22) ----
     ApiKeyCreateRequest:
       type: object
+      required: [scopes]
       properties:
         scopes:
           type: array
-          items: { type: string }
+          minItems: 1
+          items:
+            type: string
+            enum: [ingest, "query:read"]
 
     ApiKeyCreated:
       type: object
@@ -2014,6 +2097,12 @@ components:
         scopes:
           type: array
           items: { type: string }
+        revokes_previous_at:
+          type: string
+          format: date-time
+          description: >
+            Rotation only: when the rotated (previous) key stops working
+            (Task 35).
 
     # ---- Audit & Compliance (EDD §15.2 `audit_log_pointers`) ----
     AuditLogEntry:

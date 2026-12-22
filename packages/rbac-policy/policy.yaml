@@ -60,6 +60,11 @@ resources:
   # for tenant alert data, so only Owners and Admins may create, verify
   # (update) or disable (delete) one. Every other role is denied.
   - notification_channel
+  # Task 35 (ADR-0025): workspace settings (GET/PATCH /v1/tenant, EDD §24
+  # "settings, retention policy"). EDD §23 draws no tenant-settings node;
+  # only the Owner has "CRUD all", so only the Owner may read and update
+  # them. A second recorded deviation; every other role is denied.
+  - tenant
 
 grants:
   owner:
@@ -70,6 +75,7 @@ grants:
     "billing/invoice": [create, read, update, delete]
     "user/role_management": [create, read, update, delete]
     notification_channel: [create, read, update, delete]
+    tenant: [read, update]
 
   admin:
     "model/model_version": [create, read, update, delete]

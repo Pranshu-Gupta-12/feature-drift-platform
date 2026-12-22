@@ -2,7 +2,7 @@
 
 import type { Client, ClientMeta, Options as Options2, RequestResult, TDataShape } from './client';
 import { client } from './client.gen';
-import type { CancelReprocessJobData, CancelReprocessJobErrors, CancelReprocessJobResponses, CreateAlertRuleData, CreateAlertRuleErrors, CreateAlertRuleResponses, CreateApiKeyData, CreateApiKeyResponses, CreateBaselineData, CreateBaselineResponses, CreateModelData, CreateModelResponses, CreateModelVersionData, CreateModelVersionResponses, CreateNotificationChannelData, CreateNotificationChannelErrors, CreateNotificationChannelResponses, DeleteAlertRuleData, DeleteAlertRuleErrors, DeleteAlertRuleResponses, DeleteApiKeyData, DeleteApiKeyResponses, DeleteUserData, DeleteUserErrors, DeleteUserResponses, DisableNotificationChannelData, DisableNotificationChannelErrors, DisableNotificationChannelResponses, ExportAuditLogData, ExportAuditLogResponses, GetBaselineData, GetBaselineResponses, GetDriftTimeSeriesData, GetDriftTimeSeriesErrors, GetDriftTimeSeriesResponses, GetFeatureDistributionData, GetFeatureDistributionErrors, GetModelData, GetModelResponses, GetReprocessJobData, GetReprocessJobErrors, GetReprocessJobResponses, GetTenantData, GetTenantHealthData, GetTenantHealthResponses, GetTenantResponses, GetUsageData, GetUsageResponses, IngestPredictionsData, IngestPredictionsErrors, IngestPredictionsResponses, InviteUserData, InviteUserErrors, InviteUserResponses, ListAlertRulesData, ListAlertRulesErrors, ListAlertRulesResponses, ListAlertsData, ListAlertsErrors, ListAlertsResponses, ListAuditLogData, ListAuditLogResponses, ListBaselinesData, ListBaselinesErrors, ListBaselinesResponses, ListInvoicesData, ListInvoicesResponses, ListModelsData, ListModelsResponses, ListReprocessJobsData, ListReprocessJobsErrors, ListReprocessJobsResponses, RegisterBatchUploadData, RegisterBatchUploadResponses, RotateApiKeyData, RotateApiKeyResponses, SubmitGroundTruthData, SubmitGroundTruthErrors, SubmitGroundTruthResponses, SuspendTenantData, SuspendTenantResponses, TriggerReprocessData, TriggerReprocessErrors, TriggerReprocessResponses, UpdateAlertData, UpdateAlertErrors, UpdateAlertResponses, UpdateAlertRuleData, UpdateAlertRuleErrors, UpdateAlertRuleResponses, UpdateModelVersionData, UpdateModelVersionResponses, UpdateTenantData, UpdateTenantResponses, UpdateUserRoleData, UpdateUserRoleErrors, UpdateUserRoleResponses, VerifyNotificationChannelData, VerifyNotificationChannelErrors, VerifyNotificationChannelResponses } from './types.gen';
+import type { CancelReprocessJobData, CancelReprocessJobErrors, CancelReprocessJobResponses, CreateAlertRuleData, CreateAlertRuleErrors, CreateAlertRuleResponses, CreateApiKeyData, CreateApiKeyErrors, CreateApiKeyResponses, CreateBaselineData, CreateBaselineResponses, CreateModelData, CreateModelResponses, CreateModelVersionData, CreateModelVersionResponses, CreateNotificationChannelData, CreateNotificationChannelErrors, CreateNotificationChannelResponses, DeleteAlertRuleData, DeleteAlertRuleErrors, DeleteAlertRuleResponses, DeleteApiKeyData, DeleteApiKeyErrors, DeleteApiKeyResponses, DeleteUserData, DeleteUserErrors, DeleteUserResponses, DisableNotificationChannelData, DisableNotificationChannelErrors, DisableNotificationChannelResponses, ExportAuditLogData, ExportAuditLogResponses, GetBaselineData, GetBaselineResponses, GetDriftTimeSeriesData, GetDriftTimeSeriesErrors, GetDriftTimeSeriesResponses, GetFeatureDistributionData, GetFeatureDistributionErrors, GetModelData, GetModelResponses, GetReprocessJobData, GetReprocessJobErrors, GetReprocessJobResponses, GetTenantData, GetTenantHealthData, GetTenantHealthResponses, GetTenantResponses, GetUsageData, GetUsageResponses, IngestPredictionsData, IngestPredictionsErrors, IngestPredictionsResponses, InviteUserData, InviteUserErrors, InviteUserResponses, ListAlertRulesData, ListAlertRulesErrors, ListAlertRulesResponses, ListAlertsData, ListAlertsErrors, ListAlertsResponses, ListAuditLogData, ListAuditLogResponses, ListBaselinesData, ListBaselinesErrors, ListBaselinesResponses, ListInvoicesData, ListInvoicesResponses, ListModelsData, ListModelsResponses, ListReprocessJobsData, ListReprocessJobsErrors, ListReprocessJobsResponses, RegisterBatchUploadData, RegisterBatchUploadResponses, RotateApiKeyData, RotateApiKeyErrors, RotateApiKeyResponses, SubmitGroundTruthData, SubmitGroundTruthErrors, SubmitGroundTruthResponses, SuspendTenantData, SuspendTenantResponses, TriggerReprocessData, TriggerReprocessErrors, TriggerReprocessResponses, UpdateAlertData, UpdateAlertErrors, UpdateAlertResponses, UpdateAlertRuleData, UpdateAlertRuleErrors, UpdateAlertRuleResponses, UpdateModelVersionData, UpdateModelVersionResponses, UpdateTenantData, UpdateTenantErrors, UpdateTenantResponses, UpdateUserRoleData, UpdateUserRoleErrors, UpdateUserRoleResponses, VerifyNotificationChannelData, VerifyNotificationChannelErrors, VerifyNotificationChannelResponses } from './types.gen';
 
 export type Options<TData extends TDataShape = TDataShape, ThrowOnError extends boolean = boolean, TResponse = unknown> = Options2<TData, ThrowOnError, TResponse> & {
     /**
@@ -352,18 +352,24 @@ export const deleteUser = <ThrowOnError extends boolean = false>(options: Option
 
 /**
  * Get tenant settings
+ *
+ * The caller's workspace: name, tier, region and retention policy. Owner only (RBAC read on `tenant`); human credentials only (Task 35, ADR-0025).
+ *
  */
 export const getTenant = <ThrowOnError extends boolean = false>(options?: Options<GetTenantData, ThrowOnError>): RequestResult<GetTenantResponses, unknown, ThrowOnError> => (options?.client ?? client).get<GetTenantResponses, unknown, ThrowOnError>({
-    security: [{ name: 'X-Api-Key', type: 'apiKey' }],
+    security: [{ scheme: 'bearer', type: 'http' }],
     url: '/tenant',
     ...options
 });
 
 /**
  * Update tenant settings (retention policy, etc.)
+ *
+ * Changes the name (1-200 characters) and/or the retention policy (`{}` keeps raw archives forever; `{"version": 1, "raw_archive_days": N}`, N 1-36500). Tier, region and status are not changeable here. Owner only (RBAC update on `tenant`); human credentials only; audited as `tenant.updated` (Task 35, ADR-0025).
+ *
  */
-export const updateTenant = <ThrowOnError extends boolean = false>(options: Options<UpdateTenantData, ThrowOnError>): RequestResult<UpdateTenantResponses, unknown, ThrowOnError> => (options.client ?? client).patch<UpdateTenantResponses, unknown, ThrowOnError>({
-    security: [{ name: 'X-Api-Key', type: 'apiKey' }],
+export const updateTenant = <ThrowOnError extends boolean = false>(options: Options<UpdateTenantData, ThrowOnError>): RequestResult<UpdateTenantResponses, UpdateTenantErrors, ThrowOnError> => (options.client ?? client).patch<UpdateTenantResponses, UpdateTenantErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
     url: '/tenant',
     ...options,
     headers: {
@@ -374,9 +380,12 @@ export const updateTenant = <ThrowOnError extends boolean = false>(options: Opti
 
 /**
  * Create an API key
+ *
+ * A key for model services, with scopes `ingest` and/or `query:read`. Stored only as its SHA-256; the plaintext is in this response only. Owner and admin (RBAC create on `api_key`); human credentials only; audited as `api_key.created` (Task 35, ADR-0025).
+ *
  */
-export const createApiKey = <ThrowOnError extends boolean = false>(options: Options<CreateApiKeyData, ThrowOnError>): RequestResult<CreateApiKeyResponses, unknown, ThrowOnError> => (options.client ?? client).post<CreateApiKeyResponses, unknown, ThrowOnError>({
-    security: [{ name: 'X-Api-Key', type: 'apiKey' }],
+export const createApiKey = <ThrowOnError extends boolean = false>(options: Options<CreateApiKeyData, ThrowOnError>): RequestResult<CreateApiKeyResponses, CreateApiKeyErrors, ThrowOnError> => (options.client ?? client).post<CreateApiKeyResponses, CreateApiKeyErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
     url: '/api-keys',
     ...options,
     headers: {
@@ -387,18 +396,24 @@ export const createApiKey = <ThrowOnError extends boolean = false>(options: Opti
 
 /**
  * Rotate an API key (two active keys during rotation window, EDD §22)
+ *
+ * Creates a new key with the same scopes; the old key keeps working until `revokes_previous_at` (the rotation window, 24 hours by default), then stops. A revoked key, or one already being rotated, cannot be rotated (409). Owner and admin (RBAC update on `api_key`); human credentials only; audited as `api_key.created` and `api_key.rotated` (Task 35, ADR-0025).
+ *
  */
-export const rotateApiKey = <ThrowOnError extends boolean = false>(options: Options<RotateApiKeyData, ThrowOnError>): RequestResult<RotateApiKeyResponses, unknown, ThrowOnError> => (options.client ?? client).post<RotateApiKeyResponses, unknown, ThrowOnError>({
-    security: [{ name: 'X-Api-Key', type: 'apiKey' }],
+export const rotateApiKey = <ThrowOnError extends boolean = false>(options: Options<RotateApiKeyData, ThrowOnError>): RequestResult<RotateApiKeyResponses, RotateApiKeyErrors, ThrowOnError> => (options.client ?? client).post<RotateApiKeyResponses, RotateApiKeyErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
     url: '/api-keys/{id}/rotate',
     ...options
 });
 
 /**
  * Revoke an API key
+ *
+ * The key stops working now (a key in its rotation window too); revoking a revoked key changes nothing (204). Cached validations may accept it for up to the cache lifetime (EDD §22, 5 minutes by default). Owner and admin (RBAC delete on `api_key`); human credentials only; audited as `api_key.revoked` (Task 35, ADR-0025).
+ *
  */
-export const deleteApiKey = <ThrowOnError extends boolean = false>(options: Options<DeleteApiKeyData, ThrowOnError>): RequestResult<DeleteApiKeyResponses, unknown, ThrowOnError> => (options.client ?? client).delete<DeleteApiKeyResponses, unknown, ThrowOnError>({
-    security: [{ name: 'X-Api-Key', type: 'apiKey' }],
+export const deleteApiKey = <ThrowOnError extends boolean = false>(options: Options<DeleteApiKeyData, ThrowOnError>): RequestResult<DeleteApiKeyResponses, DeleteApiKeyErrors, ThrowOnError> => (options.client ?? client).delete<DeleteApiKeyResponses, DeleteApiKeyErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
     url: '/api-keys/{id}',
     ...options
 });

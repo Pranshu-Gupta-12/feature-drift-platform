@@ -23,9 +23,10 @@ work — see "What's deferred" below.
 
 ## What's here
 
-- **`policy.yaml`** — the 5 roles × 7 resource types × granted actions
+- **`policy.yaml`** — the 5 roles × 8 resource types × granted actions
   matrix: the six resource types exactly as EDD §23 draws them, plus
-  `notification_channel` (Task 20 — see "Recorded deviation" below). Any `(role, resource)` pair not
+  `notification_channel` (Task 20) and `tenant` (Task 35) — see "Recorded
+  deviation" below. Any `(role, resource)` pair not
   listed is an implicit **deny** — there is no wildcard, and roles do
   **not** inherit from one another (Owner's grants are listed in full,
   independently, not as "Admin plus more").
@@ -129,3 +130,19 @@ resources are unchanged (`TestAuthorize_ExistingGrantsUnchangedByTask20`).
 The deviation is recorded in
 [ADR-0009](../../docs/architecture/ADR-0009-notification-service.md)
 (Accepted 2026-12-10).
+
+## Recorded deviation: `tenant` (Task 35, ADR-0025)
+
+Workspace settings (`GET` / `PATCH /v1/tenant`: the name and the retention
+policy, EDD §24) have no node in EDD §23. Only the Owner has "CRUD all"
+there, so only the Owner gets them; the Tenant & RBAC service maps
+`GET /v1/tenant` → `read` and `PATCH /v1/tenant` → `update`:
+
+| Role | `tenant` |
+|---|---|
+| owner | read, update |
+| admin, ml_engineer, viewer, billing_admin | none (implicit deny) |
+
+No create or delete (tenants are made at sign-up, Task 34). Grants on the
+other seven resources are unchanged; see
+[ADR-0025](../../docs/architecture/ADR-0025-tenant-settings-and-api-keys.md).

@@ -53,6 +53,7 @@ type identitySync func(ctx context.Context, subject string) error
 
 // repository is the users table as the service uses it.
 type repository interface {
+	tenantRepository
 	Invite(ctx context.Context, p *authmiddleware.Principal, email, role string) (*User, error)
 	UpdateRole(ctx context.Context, p *authmiddleware.Principal, userID, role string, sync identitySync) (*User, error)
 	Delete(ctx context.Context, p *authmiddleware.Principal, userID string, sync identitySync) error

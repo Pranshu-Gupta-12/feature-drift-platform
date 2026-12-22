@@ -196,3 +196,20 @@ func TestAuthorize_ExistingGrantsUnchangedByTask20(t *testing.T) {
 		}
 	}
 }
+
+// Task 35 (ADR-0025): workspace settings: only the Owner may read and
+// update them; nobody may create or delete; every other role is denied.
+func TestAuthorize_Tenant_OwnerReadUpdateOnly(t *testing.T) {
+	p, err := Load()
+	if err != nil {
+		t.Fatalf("Load() returned an error: %v", err)
+	}
+	for _, role := range []string{"owner", "admin", "ml_engineer", "viewer", "billing_admin", ""} {
+		for _, a := range []string{"create", "read", "update", "delete"} {
+			want := role == "owner" && (a == "read" || a == "update")
+			if p.Authorize(role, "tenant", a) != want {
+				t.Errorf("%q %s tenant: got %v, want %v", role, a, !want, want)
+			}
+		}
+	}
+}

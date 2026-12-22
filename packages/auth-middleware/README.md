@@ -93,6 +93,14 @@ narrowly-scoped `SECURITY DEFINER` function → constant-time verification
   cached as valid remains authenticatable until its cache entry's TTL
   naturally expires (EDD §22: "TTL-based invalidation on revoke" — a
   deliberate, bounded staleness window, not a bug).
+- **Rotation window (Task 35,
+  [ADR-0025](../../docs/architecture/ADR-0025-tenant-settings-and-api-keys.md)):**
+  a key is revoked only once its `revoked_at` has passed. A rotated key has
+  `revoked_at` = the end of its rotation window (24 hours by default) and
+  keeps working until then; a cached valid result carries that time
+  (`revoke_at`) and is refused from that instant, so the cache never
+  extends a window. A key revoked "now" is refused at once (from the cache
+  after its TTL, as above).
 - **Negative cache (r7):** a key hash that matches no row is remembered as
   unknown for 30 s (`DefaultAPIKeyNegativeCacheTTL`, never longer than the
   main TTL), so a client retrying a bad key does not cost a PostgreSQL

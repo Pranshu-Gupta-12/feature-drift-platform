@@ -332,7 +332,7 @@ func TestAccountsE2E_SignUpInviteRoleRemove(t *testing.T) {
 	}
 	var n int
 	var leaked bool
-	if err := e.db.QueryRow(ctx, `SELECT count(*), coalesce(bool_or(payload::text LIKE '%example.test%'), false) FROM audit_outbox
+	if err := e.db.QueryRow(ctx, `SELECT count(*), coalesce(bool_or(convert_from(payload, 'UTF8') LIKE '%example.test%'), false) FROM audit_outbox
 		WHERE tenant_id = $1::uuid AND resource_type = 'user' AND resource_id = $2`, os1.TenantID, invited.ID).Scan(&n, &leaked); err != nil || n != 3 || leaked {
 		t.Fatalf("audit: %d events, e-mail in payload %v (%v)", n, leaked, err)
 	}

@@ -1,6 +1,6 @@
 # Feature Drift Detection Platform — Monorepo
 
-> **Build log.** This file is the task-by-task development record (Tasks 0–34),
+> **Build log.** This file is the task-by-task development record (Tasks 0–35),
 > kept as written during development. Some "not yet" items further down were
 > built in later tasks; the current overview is the top-level [README](README.md).
 
@@ -139,6 +139,16 @@ every sign-in. Migration `0034` adds its login and the sign-in function.
 Not included: a list of users or Team screen, invite e-mails, switching
 between workspaces. **Complete** (owner, 2026-12-22); `0034` is approved
 for deployment.
+
+**Task 35** (Workspace settings and API keys, ADR-0025): the Tenant & RBAC
+service serves the workspace's settings (name, retention policy; owner
+only) and API keys for model services (owners and admins create, rotate
+and revoke them; a key is shown once and stored as a hash). A rotation
+keeps the old key working for 24 hours (owner decision K1), which the auth
+middleware now honours. Migration `0035` gives the service exactly these
+rights. Not included: listing keys, key names or expiry reminders, a
+dashboard screen. **Complete** (owner, 2026-12-22); `0035` is approved for
+deployment.
 
 What exists:
 

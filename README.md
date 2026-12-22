@@ -6,9 +6,9 @@ predictions and delayed ground-truth labels, measures data drift and concept
 drift continuously and nightly, raises alerts, notifies people, and lets them
 acknowledge and resolve those alerts in a web dashboard.
 
-**Status:** Tasks 0–34 are complete and verified. Every run of the
+**Status:** Tasks 0–35 are complete and verified. Every run of the
 verification pipeline starts the real stack (PostgreSQL, TimescaleDB, Kafka,
-Redis, MinIO, Temporal, Keycloak, Envoy) and checks **485 requirements; the
+Redis, MinIO, Temporal, Keycloak, Envoy) and checks **500 requirements; the
 latest run passed with 0 failures** — see [How it is tested](#how-it-is-tested).
 It has not been deployed to a production environment.
 
@@ -32,6 +32,10 @@ It has not been deployed to a production environment.
   own workspace; owners invite teammates by e-mail, change their roles and
   remove them. Passwords stay in Keycloak; the platform keeps who belongs to
   which workspace with which role.
+- **Manage API keys and settings:** owners and admins create, rotate and
+  revoke the keys model services use (shown once, stored as a hash; a
+  rotated key keeps working for 24 hours so nothing breaks mid-deploy);
+  owners set the workspace name and how long raw data is kept.
 - **Audit** every change, from users and from the alert engine.
 
 ## Architecture
@@ -54,7 +58,7 @@ flowchart LR
     QRY[Query]
     ARS[Alert rules<br/>+ alerts inbox]
     NOTIF[Notification]
-    RBAC[Accounts<br/>users · roles · sign-up]
+    RBAC[Accounts<br/>users · roles · sign-up<br/>API keys · settings]
   end
   K{{Kafka}}
   subgraph Workers
@@ -160,7 +164,7 @@ verification pipeline,
 [`fddp-task20-verify`](https://github.com/Pranshu-Gupta-12/fddp-task20-verify)
 ([runs](https://github.com/Pranshu-Gupta-12/fddp-task20-verify/actions)),
 builds this code, starts the real infrastructure and evaluates a checklist of
-**485 requirements** across Tasks 0–34, including end-to-end scenarios such as:
+**500 requirements** across Tasks 0–35, including end-to-end scenarios such as:
 
 - a breach raises an alert, the webhook is notified, a user acknowledges and
   resolves it through the gateway, and the next breach opens a new alert;
@@ -170,7 +174,9 @@ builds this code, starts the real infrastructure and evaluates a checklist of
   Kafka, MinIO, TimescaleDB and Temporal;
 - browser sign-in through a real Keycloak, including CSRF and session refusals;
 - sign-up through Keycloak's own forms, a new workspace, an invite, a role
-  change reaching the session, and removal ending it.
+  change reaching the session, and removal ending it;
+- an API key created through the gateway, used to send predictions, rotated
+  (both keys work until the window ends, then only the new one) and revoked.
 
 ## Running locally
 

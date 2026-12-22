@@ -9,7 +9,8 @@ import (
 	authmiddleware "github.com/feature-drift-platform/packages/auth-middleware"
 )
 
-// newServer registers exactly the contract's three user operations behind
+// newServer registers exactly the contract's three user operations and
+// (Task 35) its two tenant and three API-key operations behind
 // the shared, unchanged auth-middleware (OIDC in production), and the
 // gateway's internal sign-in behind the shared secret. Envoy routes only
 // /v1/users to this service; /internal is never public.
@@ -18,6 +19,12 @@ func newServer(h *handlers, auth authmiddleware.Authenticator, internalToken str
 	api.HandleFunc("POST /v1/users/invite", h.InviteUser)
 	api.HandleFunc("PATCH /v1/users/{id}/role", h.UpdateUserRole)
 	api.HandleFunc("DELETE /v1/users/{id}", h.DeleteUser)
+	// Task 35 (ADR-0025): workspace settings and API keys.
+	api.HandleFunc("GET /v1/tenant", h.GetTenant)
+	api.HandleFunc("PATCH /v1/tenant", h.UpdateTenant)
+	api.HandleFunc("POST /v1/api-keys", h.CreateApiKey)
+	api.HandleFunc("POST /v1/api-keys/{id}/rotate", h.RotateApiKey)
+	api.HandleFunc("DELETE /v1/api-keys/{id}", h.DeleteApiKey)
 
 	mux := http.NewServeMux()
 	mux.Handle("/v1/", authmiddleware.Middleware(auth)(api))

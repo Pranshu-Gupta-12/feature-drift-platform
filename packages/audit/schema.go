@@ -127,6 +127,18 @@ var (
 	// never the e-mail address or the SSO subject (personal data).
 	userFields           = map[string]fieldSpec{"id": uuidField, "role": stringField, "status": stringField}
 	userRoleChangeFields = map[string]fieldSpec{"role": stringField}
+	// Workspace settings and API keys (Task 35, ADR-0025), written by the
+	// RBAC service with the user as actor. Never a key, its hash or any
+	// part of it. scopes is the key's scopes joined by spaces; times are
+	// RFC 3339 strings.
+	tenantChangeFields = map[string]fieldSpec{
+		"name":             stringField,
+		"retention_policy": {kind: kindSchemaMap},
+	}
+	apiKeyCreatedFields = map[string]fieldSpec{
+		"id": uuidField, "scopes": stringField, "rotated_from": {kind: kindUUID, nullable: true},
+	}
+	apiKeyRevokedAtFields = map[string]fieldSpec{"revoked_at": {kind: kindString, nullable: true}}
 )
 
 // auditSchemas: resource type → action → allowlist. The single source of
@@ -167,6 +179,17 @@ var auditSchemas = map[string]map[string]actionSpec{
 		"user.created":      {fields: userFields, snapshot: true},
 		"user.role_changed": {fields: userRoleChangeFields},
 		"user.deleted":      {fields: userFields, snapshot: true},
+	},
+	// Task 35: updated = before/after of the changed settings; created =
+	// a new key (snapshot after; rotated_from names the key it replaces);
+	// rotated and revoked = before/after {"revoked_at"} of the old key.
+	"tenant": {
+		"tenant.updated": {fields: tenantChangeFields},
+	},
+	"api_key": {
+		"api_key.created": {fields: apiKeyCreatedFields, snapshot: true},
+		"api_key.rotated": {fields: apiKeyRevokedAtFields},
+		"api_key.revoked": {fields: apiKeyRevokedAtFields},
 	},
 	"notification_channel": {
 		"notification_channel.created":  {fields: notificationChannelCreatedFields, snapshot: true},

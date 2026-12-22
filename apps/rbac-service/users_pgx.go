@@ -71,7 +71,13 @@ type roleAudit struct {
 }
 
 func (r *pgxRepository) record(ctx context.Context, tx pgx.Tx, p *authmiddleware.Principal, action, summary, id string, before, after any) error {
-	e := audit.Event{Action: action, ResourceType: "user", ResourceID: id, Summary: summary}
+	return r.recordType(ctx, tx, p, "user", action, summary, id, before, after)
+}
+
+// recordType writes one audit event of resourceType inside tx; the tenant
+// and actor come only from the authenticated principal.
+func (r *pgxRepository) recordType(ctx context.Context, tx pgx.Tx, p *authmiddleware.Principal, resourceType, action, summary, id string, before, after any) error {
+	e := audit.Event{Action: action, ResourceType: resourceType, ResourceID: id, Summary: summary}
 	var err error
 	if before != nil {
 		if e.Before, err = json.Marshal(before); err != nil {

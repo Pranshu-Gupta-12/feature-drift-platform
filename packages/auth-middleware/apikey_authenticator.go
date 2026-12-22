@@ -39,6 +39,22 @@ const apiKeyHeader = "X-Api-Key"
 type APIKeyAuthenticator struct {
 	lookup apiKeyLookup
 	cache  *apiKeyCache
+	now    func() time.Time // nil: time.Now (tests may replace)
+}
+
+// revokedAt reports whether a key whose revoked_at is t is revoked at now.
+// Task 35 (ADR-0025): a rotated key keeps working until its revoked_at, the
+// end of the rotation window (EDD §22 "two active keys during rotation
+// window"); a revoked key has revoked_at = the time of revocation.
+func (a *APIKeyAuthenticator) revokedAt(t *time.Time) bool {
+	if t == nil {
+		return false
+	}
+	now := time.Now
+	if a.now != nil {
+		now = a.now
+	}
+	return !now().Before(*t)
 }
 
 // NewAPIKeyAuthenticator constructs an APIKeyAuthenticator backed by a
@@ -76,7 +92,7 @@ func (a *APIKeyAuthenticator) Authenticate(r *http.Request) (*Principal, error) 
 	// synchronous Postgres lookup per ingestion request").
 	if a.cache != nil {
 		if cached, ok, err := a.cache.Get(ctx, hashedKey); err == nil && ok {
-			if cached.Revoked || cached.Unknown {
+			if cached.Revoked || cached.Unknown || a.revokedAt(cached.RevokeAt) {
 				return nil, ErrAuthenticationFailed
 			}
 			return &Principal{
@@ -116,7 +132,7 @@ func (a *APIKeyAuthenticator) Authenticate(r *http.Request) (*Principal, error) 
 		return nil, ErrAuthenticationFailed
 	}
 
-	revoked := record.RevokedAt != nil
+	revoked := a.revokedAt(record.RevokedAt)
 
 	if a.cache != nil {
 		// Cache the RESULT (valid or revoked) regardless of outcome.
@@ -130,6 +146,9 @@ func (a *APIKeyAuthenticator) Authenticate(r *http.Request) (*Principal, error) 
 			TenantID: record.TenantID,
 			Scopes:   record.Scopes,
 			Revoked:  revoked,
+			// Task 35: a key in its rotation window is cached as valid with
+			// the window's end, so the cache stops it on time.
+			RevokeAt: record.RevokedAt,
 		})
 		// A cache WRITE failure must not fail authentication either —
 		// same reasoning as the read path above.

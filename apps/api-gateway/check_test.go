@@ -98,7 +98,13 @@ func TestCheck_Outcomes(t *testing.T) {
 		{"wrong method", "PUT", "/check/v1/models", user("owner"), 405},
 		// contract-only: allowed here, answered 501 by Envoy's direct response
 		{"contract-only (user) to Envoy's 501", "GET", "/check/v1/usage", user("viewer"), 200},
-		{"contract-only (key) to Envoy's 501", "POST", "/check/v1/api-keys", key(""), 200},
+		{"contract-only (key) to Envoy's 501", "GET", "/check/v1/invoices", key(""), 200},
+		// Task 35: keys are managed with human credentials only
+		{"API key create with a key", "POST", "/check/v1/api-keys", key("ingest"), 401},
+		{"API key create, ml_engineer", "POST", "/check/v1/api-keys", user("ml_engineer"), 403},
+		{"API key create, admin", "POST", "/check/v1/api-keys", user("admin"), 200},
+		{"tenant settings, admin", "GET", "/check/v1/tenant", user("admin"), 403},
+		{"tenant settings, owner", "PATCH", "/check/v1/tenant", user("owner"), 200},
 		{"internal path (user) to Envoy's 501", "POST", "/check/v1/internal/tenants/x/suspend", user("owner"), 200},
 		{"contract-only, wrong method", "POST", "/check/v1/usage", user("owner"), 405},
 		{"registry create, ml_engineer", "POST", "/check/v1/models", user("ml_engineer"), 200},

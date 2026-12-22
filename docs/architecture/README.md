@@ -255,3 +255,12 @@ sequentially.
   service, its tenant and role copied into Keycloak attributes; migration
   `0034` (login `fddp_rbac`, the sign-in function); the gateway's sign-in
   lookup (28 built). Amends ADR-0012, ADR-0013, ADR-0014 and ADR-0015.
+
+- [`ADR-0025-tenant-settings-and-api-keys.md`](ADR-0025-tenant-settings-and-api-keys.md)
+  — **Accepted** (owner, 2026-12-22; Task 35 **complete**; owner decision
+  K1, a 24-hour rotation window; the rest from earlier decisions;
+  migration approved for deployment): the Tenant & RBAC service serves
+  workspace settings (owner only, a new policy resource `tenant`) and API
+  keys (create, rotate with two working keys for the window, revoke); the
+  auth middleware honours the window; migration `0035`; 33 built
+  operations. Amends ADR-0012, ADR-0013 and ADR-0024.

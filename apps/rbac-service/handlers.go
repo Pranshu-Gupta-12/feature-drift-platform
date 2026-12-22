@@ -8,6 +8,7 @@ import (
 	"io"
 	"log"
 	"net/http"
+	"time"
 
 	authmiddleware "github.com/feature-drift-platform/packages/auth-middleware"
 )
@@ -17,8 +18,16 @@ import (
 // owner may create, read, update and delete.
 const userResource = "user/role_management"
 
+// Task 35 (ADR-0025): workspace settings (owner read/update only) and the
+// existing api_key resource (owner and admin manage; ML engineer reads).
+const (
+	tenantResource = "tenant"
+	apiKeyResource = "api_key"
+)
+
 const (
 	actionCreate = "create"
+	actionRead   = "read"
 	actionUpdate = "update"
 	actionDelete = "delete"
 )
@@ -36,21 +45,30 @@ type handlers struct {
 	authz authorizer
 	idp   identityAdmin
 	logf  func(format string, args ...any)
+	// rotationWindow: how long a rotated key keeps working (Task 35, K1).
+	rotationWindow time.Duration
 }
 
 func newHandlers(repo repository, authz authorizer, idp identityAdmin) *handlers {
-	return &handlers{repo: repo, authz: authz, idp: idp, logf: log.Printf}
+	return &handlers{repo: repo, authz: authz, idp: idp, logf: log.Printf, rotationWindow: defaultRotationWindow}
 }
 
-// begin returns the principal when it may perform action, else writes the
-// error (401 without a principal, 403 for any other role than owner).
+// begin returns the principal when it may perform action on user
+// management (owner only), else writes the error.
 func (h *handlers) begin(w http.ResponseWriter, r *http.Request, action string) (*authmiddleware.Principal, bool) {
+	return h.beginOn(w, r, userResource, action)
+}
+
+// beginOn returns the principal when it may perform action on resource,
+// else writes the error (401 without a principal; 403 for an API key or a
+// role the policy does not grant).
+func (h *handlers) beginOn(w http.ResponseWriter, r *http.Request, resource, action string) (*authmiddleware.Principal, bool) {
 	p, ok := authmiddleware.FromContext(r.Context())
 	if !ok || p == nil || p.TenantID == "" {
 		writeError(w, http.StatusUnauthorized, "unauthorized")
 		return nil, false
 	}
-	if p.AuthMethod != "oidc" || !h.authz.Authorize(p.Role, userResource, action) {
+	if p.AuthMethod != "oidc" || !h.authz.Authorize(p.Role, resource, action) {
 		writeError(w, http.StatusForbidden, "forbidden")
 		return nil, false
 	}
@@ -232,6 +250,12 @@ func (h *handlers) fail(w http.ResponseWriter, op string, err error) {
 		writeError(w, http.StatusConflict, "a user with this e-mail already exists in this tenant")
 	case errors.Is(err, ErrLastOwner):
 		writeError(w, http.StatusConflict, "the last owner cannot be removed or demoted")
+	case errors.Is(err, ErrKeyNotFound):
+		writeError(w, http.StatusNotFound, "API key not found")
+	case errors.Is(err, ErrKeyNotActive):
+		writeError(w, http.StatusConflict, "the API key is revoked or already being rotated")
+	case errors.Is(err, ErrTenantNotFound):
+		writeError(w, http.StatusNotFound, "tenant not found")
 	case errors.Is(err, ErrIdentity):
 		h.logf("rbac-service: %s: %s", op, safeError(err))
 		writeError(w, http.StatusServiceUnavailable, "identity provider unavailable")

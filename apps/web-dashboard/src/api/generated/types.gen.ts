@@ -364,6 +364,13 @@ export type Tenant = {
     name?: string;
     tier?: string;
     region?: string;
+    /**
+     * `{}` (keep raw archives forever) or `{"version": 1, "raw_archive_days": N}` (Task 35).
+     *
+     */
+    retention_policy?: {
+        [key: string]: unknown;
+    };
 };
 
 export type TenantUpdateRequest = {
@@ -398,7 +405,7 @@ export type UserRoleUpdateRequest = {
 };
 
 export type ApiKeyCreateRequest = {
-    scopes?: Array<string>;
+    scopes: Array<'ingest' | 'query:read'>;
 };
 
 export type ApiKeyCreated = {
@@ -408,6 +415,11 @@ export type ApiKeyCreated = {
      */
     key?: string;
     scopes?: Array<string>;
+    /**
+     * Rotation only: when the rotated (previous) key stops working (Task 35).
+     *
+     */
+    revokes_previous_at?: string;
 };
 
 export type AuditLogEntry = {
@@ -1374,6 +1386,15 @@ export type UpdateTenantData = {
     url: '/tenant';
 };
 
+export type UpdateTenantErrors = {
+    /**
+     * Invalid body
+     */
+    400: ValidationError;
+};
+
+export type UpdateTenantError = UpdateTenantErrors[keyof UpdateTenantErrors];
+
 export type UpdateTenantResponses = {
     /**
      * Updated tenant
@@ -1389,6 +1410,15 @@ export type CreateApiKeyData = {
     query?: never;
     url: '/api-keys';
 };
+
+export type CreateApiKeyErrors = {
+    /**
+     * Invalid body
+     */
+    400: ValidationError;
+};
+
+export type CreateApiKeyError = CreateApiKeyErrors[keyof CreateApiKeyErrors];
 
 export type CreateApiKeyResponses = {
     /**
@@ -1409,6 +1439,23 @@ export type RotateApiKeyData = {
     url: '/api-keys/{id}/rotate';
 };
 
+export type RotateApiKeyErrors = {
+    /**
+     * Invalid id
+     */
+    400: ValidationError;
+    /**
+     * API key not found
+     */
+    404: Error;
+    /**
+     * The key is revoked or already being rotated
+     */
+    409: Error;
+};
+
+export type RotateApiKeyError = RotateApiKeyErrors[keyof RotateApiKeyErrors];
+
 export type RotateApiKeyResponses = {
     /**
      * New API key created
@@ -1426,6 +1473,19 @@ export type DeleteApiKeyData = {
     query?: never;
     url: '/api-keys/{id}';
 };
+
+export type DeleteApiKeyErrors = {
+    /**
+     * Invalid id
+     */
+    400: ValidationError;
+    /**
+     * API key not found
+     */
+    404: Error;
+};
+
+export type DeleteApiKeyError = DeleteApiKeyErrors[keyof DeleteApiKeyErrors];
 
 export type DeleteApiKeyResponses = {
     /**

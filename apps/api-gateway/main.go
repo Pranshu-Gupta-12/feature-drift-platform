@@ -106,6 +106,9 @@ func run() error {
 			return fmt.Errorf("browser login: provider discovery: %w", err)
 		}
 		log.Printf("api-gateway: browser login enabled for %s", cfg.Login.PublicOrigin)
+		if cfg.Login.AccountsURL != "" {
+			log.Printf("api-gateway: accounts sign-in lookup on (Task 34)")
+		}
 	}
 
 	srv := &http.Server{

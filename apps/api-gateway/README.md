@@ -53,7 +53,9 @@ service's rule (Task 28 added the model registry's four reprocess
 operations, OIDC only, making 22 built; Task 32 added the baseline service's
 `listBaselines`, OIDC only, read on baselines, making 23 built; Task 33 built
 `listAlerts` and `updateAlert` on the alert-rule service, OIDC only, read
-and update on `alert_rule`, making 25 built), and the 15 contract-only operations; tests keep it equal to
+and update on `alert_rule`, making 25 built; Task 34 built the RBAC service's
+`inviteUser`, `updateUserRole` and `deleteUser`, OIDC only, owner only on
+`user/role_management`, making 28 built), and the 12 contract-only operations; tests keep it equal to
 `packages/schema-contracts/openapi/openapi.yaml` and to Envoy's routes.
 
 ## Configuration (auth service)
@@ -75,7 +77,8 @@ and update on `alert_rule`, making 25 built), and the 15 contract-only operation
 | `SESSION_IDLE_TIMEOUT` / `SESSION_ABSOLUTE_TIMEOUT` / `SESSION_REFRESH_MARGIN` | `30m` / `12h` / `60s` | session limits; refresh when less than the margin is left |
 | `ASSERTION_KEYS` | — | tenant assertions off when unset (Task 25): `kid:base64(at least 32 bytes)[,...]`, the first one signs; the same key is loaded into both databases (out of band) |
 | `ASSERTION_TTL` | `60s` | an assertion's lifetime, at most `120s` |
-| `ASSERTION_LOGINS` | the `0024` logins | `service=login[+login][;...]`: the database logins each service uses, one assertion each |
+| `ASSERTION_LOGINS` | the `0024` logins and `rbac-service=fddp_rbac` (Task 34) | `service=login[+login][;...]`: the database logins each service uses, one assertion each |
+| `ACCOUNTS_URL` / `ACCOUNTS_TOKEN` | — (off) | Task 34 (ADR-0024): at `/auth/callback` ask the RBAC service (`POST /internal/v1/sign-in`, the token is its `INTERNAL_TOKEN`, at least 32 characters) which tenant and role this person has; it links an invite, picks the membership used last or creates a new workspace, and sets the Keycloak attributes; the token is refreshed once when its claims differ. An unverified e-mail goes back to `/?signin=verify-email`, no membership to `/?signin=no-access`, both without a session. Off: tenant and role only from the provider, as in Task 24 |
 
 **Tenant assertions (Task 25, ADR-0015).** With `ASSERTION_KEYS`, an allowed
 `/v1` request to a built operation gets one signed assertion per database

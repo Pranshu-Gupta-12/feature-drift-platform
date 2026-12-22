@@ -60,8 +60,9 @@ const (
 	resBaseline     = "baseline"            // baseline-service
 	resAlertRule    = "alert_rule"          // alert-rule-service
 	resChannel      = "notification_channel"
-	scopeIngest     = "ingest"     // ingestion-service
-	scopeQueryRead  = "query:read" // query-service
+	resUsers        = "user/role_management" // rbac-service (Task 34)
+	scopeIngest     = "ingest"               // ingestion-service
+	scopeQueryRead  = "query:read"           // query-service
 )
 
 var builtOperations = []operation{
@@ -100,13 +101,15 @@ var builtOperations = []operation{
 	{Method: "POST", Pattern: "/v1/notification-channels", Service: "notification-service", Accept: acceptOIDC, Resource: resChannel, Action: "create"},
 	{Method: "POST", Pattern: "/v1/notification-channels/{id}/verify", Service: "notification-service", Accept: acceptOIDC, Resource: resChannel, Action: "update"},
 	{Method: "DELETE", Pattern: "/v1/notification-channels/{id}", Service: "notification-service", Accept: acceptOIDC, Resource: resChannel, Action: "delete"},
+	// Task 34 (ADR-0024): accounts, the Tenant & RBAC service; OIDC only,
+	// owner only (policy.yaml "user/role_management", unchanged).
+	{Method: "POST", Pattern: "/v1/users/invite", Service: "rbac-service", Accept: acceptOIDC, Resource: resUsers, Action: "create"},
+	{Method: "PATCH", Pattern: "/v1/users/{id}/role", Service: "rbac-service", Accept: acceptOIDC, Resource: resUsers, Action: "update"},
+	{Method: "DELETE", Pattern: "/v1/users/{id}", Service: "rbac-service", Accept: acceptOIDC, Resource: resUsers, Action: "delete"},
 }
 
 var contractOnlyOperations = []contractOnly{
 	{"POST", "/v1/predictions/batch-upload"},
-	{"POST", "/v1/users/invite"},
-	{"PATCH", "/v1/users/{id}/role"},
-	{"DELETE", "/v1/users/{id}"},
 	{"GET", "/v1/tenant"},
 	{"PATCH", "/v1/tenant"},
 	{"POST", "/v1/api-keys"},

@@ -7,6 +7,7 @@ import { Icon } from "./components/Icons";
 import { ReprocessView } from "./components/ReprocessView";
 import { SessionBar } from "./components/SessionBar";
 import { SignInScreen } from "./components/SignInScreen";
+import { signInReason } from "./lib/signin";
 import { VersionPicker } from "./components/VersionPicker";
 import { panelId, tabId, ViewTabs, type View } from "./components/ViewTabs";
 import { DEFAULT_JOB_RESOLUTION, initialFormState, type QueryFormState } from "./lib/query";
@@ -51,7 +52,7 @@ function SignedInApp({ navigate }: { navigate: (url: string) => void }) {
   };
 
   if (session.kind !== "signed-in") {
-    return <SignInScreen state={session.kind} />;
+    return <SignInScreen state={session.kind} reason={signInReason(window.location.search)} />;
   }
   return (
     <Workspace

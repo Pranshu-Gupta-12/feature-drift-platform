@@ -381,6 +381,11 @@ export type User = {
      * EDD §23 roles.
      */
     role?: 'owner' | 'admin' | 'ml_engineer' | 'viewer' | 'billing_admin';
+    /**
+     * invited until the person first signs in with the invited e-mail address, then active (Task 34).
+     *
+     */
+    status?: 'invited' | 'active';
 };
 
 export type UserInviteRequest = {
@@ -1254,6 +1259,19 @@ export type InviteUserData = {
     url: '/users/invite';
 };
 
+export type InviteUserErrors = {
+    /**
+     * Invalid body
+     */
+    400: ValidationError;
+    /**
+     * A user with this e-mail already exists in this tenant
+     */
+    409: Error;
+};
+
+export type InviteUserError = InviteUserErrors[keyof InviteUserErrors];
+
 export type InviteUserResponses = {
     /**
      * User invited
@@ -1272,6 +1290,23 @@ export type UpdateUserRoleData = {
     url: '/users/{id}/role';
 };
 
+export type UpdateUserRoleErrors = {
+    /**
+     * Invalid id or body
+     */
+    400: ValidationError;
+    /**
+     * User not found
+     */
+    404: Error;
+    /**
+     * The last owner cannot be demoted
+     */
+    409: Error;
+};
+
+export type UpdateUserRoleError = UpdateUserRoleErrors[keyof UpdateUserRoleErrors];
+
 export type UpdateUserRoleResponses = {
     /**
      * Updated user
@@ -1289,6 +1324,23 @@ export type DeleteUserData = {
     query?: never;
     url: '/users/{id}';
 };
+
+export type DeleteUserErrors = {
+    /**
+     * Invalid id
+     */
+    400: ValidationError;
+    /**
+     * User not found
+     */
+    404: Error;
+    /**
+     * The last owner cannot be removed
+     */
+    409: Error;
+};
+
+export type DeleteUserError = DeleteUserErrors[keyof DeleteUserErrors];
 
 export type DeleteUserResponses = {
     /**

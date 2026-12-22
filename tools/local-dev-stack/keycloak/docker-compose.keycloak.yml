@@ -1,0 +1,36 @@
+# tools/local-dev-stack/keycloak/docker-compose.keycloak.yml
+#
+# Sign-in and sign-up for local development (Task 34, ADR-0024): Keycloak,
+# the same version the CI suites pin (ADR-0014), with the FDDP login theme,
+# and Mailpit, which catches the sign-up verification e-mails (web UI on
+# http://localhost:8025). Separate from ../docker-compose.yml, which stays
+# the five infrastructure services of Task 3. Start it with
+# `make dev-keycloak-up` (which also sets up the realm); local use only:
+# the admin password and client secrets are *_local_only placeholders.
+
+name: fddp-local-keycloak
+
+services:
+  keycloak:
+    image: quay.io/keycloak/keycloak:26.8.2@sha256:b12c63c23040beff917078db3d32acfefae21383dc96362cd4b47dd7a9e3ec43
+    container_name: fddp-keycloak
+    restart: unless-stopped
+    command: ["start-dev", "--http-port=8180", "--http-management-port=9180"]
+    environment:
+      KC_BOOTSTRAP_ADMIN_USERNAME: admin
+      KC_BOOTSTRAP_ADMIN_PASSWORD: ${KEYCLOAK_ADMIN_PASSWORD:-fddp_keycloak_admin_local_only}
+    ports:
+      - "${KEYCLOAK_PORT:-8180}:8180"
+    volumes:
+      - ./themes/fddp:/opt/keycloak/themes/fddp:ro
+      - keycloak-data:/opt/keycloak/data
+
+  mailpit:
+    image: axllent/mailpit:v1.35.1@sha256:1f1a10999bb1ff72519f4d2693b1e08d878dd90f3beeb6abb5ecf1889f960721
+    container_name: fddp-mailpit
+    restart: unless-stopped
+    ports:
+      - "${MAILPIT_UI_PORT:-8025}:8025"
+
+volumes:
+  keycloak-data:

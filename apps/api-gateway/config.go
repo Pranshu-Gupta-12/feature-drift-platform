@@ -51,6 +51,11 @@ type loginConfig struct {
 	IdleTimeout   time.Duration // SESSION_IDLE_TIMEOUT, default 30m
 	AbsTimeout    time.Duration // SESSION_ABSOLUTE_TIMEOUT, default 12h
 	RefreshMargin time.Duration // SESSION_REFRESH_MARGIN, default 60s
+	// Task 34 (ADR-0024): the sign-in lookup in the Tenant & RBAC service.
+	// Both or neither; off keeps the Task 24 behaviour (tenant and role
+	// only from the provider's token).
+	AccountsURL   string // ACCOUNTS_URL, e.g. http://rbac-service:8080
+	AccountsToken string // ACCOUNTS_TOKEN: the service's INTERNAL_TOKEN (at least 32 characters)
 }
 
 func (l loginConfig) enabled() bool { return l.ClientID != "" }
@@ -130,6 +135,16 @@ func loginFromEnv() (loginConfig, error) {
 	}
 	if l.IdleTimeout > l.AbsTimeout {
 		return l, fmt.Errorf("SESSION_IDLE_TIMEOUT must not exceed SESSION_ABSOLUTE_TIMEOUT")
+	}
+	l.AccountsURL, l.AccountsToken = strings.TrimSuffix(os.Getenv("ACCOUNTS_URL"), "/"), os.Getenv("ACCOUNTS_TOKEN")
+	if l.AccountsURL != "" || l.AccountsToken != "" {
+		u, err := url.Parse(l.AccountsURL)
+		if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" || (u.Path != "" && u.Path != "/") || u.RawQuery != "" || u.User != nil {
+			return l, fmt.Errorf("ACCOUNTS_URL must be an http(s) origin (no path, query or credentials)")
+		}
+		if len(l.AccountsToken) < 32 {
+			return l, fmt.Errorf("ACCOUNTS_URL is set: ACCOUNTS_TOKEN of at least 32 characters is required")
+		}
 	}
 	return l, nil
 }

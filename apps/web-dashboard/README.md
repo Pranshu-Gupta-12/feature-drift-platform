@@ -68,6 +68,12 @@ operations.
   the dashboard never sees a token. A 401 returns to Sign in. The two `/auth`
   requests (`src/api/session.ts`) are the only hand-written HTTP calls; the
   source guards allow exactly those.
+- **Sign-up and sign-in reasons (Task 34, [ADR-0024](../../docs/architecture/ADR-0024-accounts-and-sign-up.md)):**
+  the sign-in screen says that a new account (made on the identity provider's
+  sign-in page) gets its own workspace. When the gateway sends the browser back
+  with `?signin=verify-email` (the e-mail is not verified yet) or
+  `?signin=no-access` (no workspace), the screen says why and still offers
+  Sign in (`src/lib/signin.ts`); any other value is ignored.
 - **Styles** live in `src/styles.css`, not an inline `<style>`: the gateway's
   `Content-Security-Policy` allows only this origin's scripts and styles.
 - **Development uses the same sign-in.** There is no token field: `npm run

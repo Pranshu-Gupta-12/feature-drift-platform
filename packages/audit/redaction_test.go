@@ -48,6 +48,13 @@ func validEvents() map[string]Event {
 			Before: []byte(`{"status":"new","resolved_at":null}`), After: []byte(`{"status":"acknowledged","resolved_at":null}`)},
 		"alert.resolved": {Action: "alert.resolved", ResourceType: "alert", ResourceID: "c0c0c0c0-c0c0-4c0c-8c0c-c0c0c0c0c0c0", Summary: "Alert resolved",
 			Before: []byte(`{"status":"acknowledged","resolved_at":null}`), After: []byte(`{"status":"resolved","resolved_at":"2026-12-21T10:00:00Z"}`)},
+		// Task 34.
+		"user.created": {Action: "user.created", ResourceType: "user", ResourceID: userID, Summary: "User invited",
+			After: []byte(`{"id":"` + userID + `","role":"viewer","status":"invited"}`)},
+		"user.role_changed": {Action: "user.role_changed", ResourceType: "user", ResourceID: userID, Summary: "User role changed",
+			Before: []byte(`{"role":"viewer"}`), After: []byte(`{"role":"admin"}`)},
+		"user.deleted": {Action: "user.deleted", ResourceType: "user", ResourceID: userID, Summary: "User removed",
+			Before: []byte(`{"id":"` + userID + `","role":"admin","status":"active"}`)},
 		"notification_channel.created": {Action: "notification_channel.created", ResourceType: "notification_channel", ResourceID: channelID, Summary: "Notification channel created",
 			After: []byte(`{"id":"` + channelID + `","type":"webhook","verified":false,"disabled":false,"created_at":"2026-10-17T12:00:00Z"}`)},
 		"notification_channel.verified": {Action: "notification_channel.verified", ResourceType: "notification_channel", ResourceID: channelID, Summary: "Notification channel verified",

@@ -85,6 +85,8 @@ exact fields its payload may carry and the JSON kind of each:
 | `alert.created` | after | `id`, `alert_rule_id`, `model_version_id` (UUID), `status`, `severity`, `comparison_at_trigger`, `first_window_start`, `window_end`, `suppressed_until` (string, RFC 3339 for times), `threshold_at_trigger`, `observed_value` (number) |
 | `alert.reminder_issued` | before, after | `suppressed_until`, `last_notified_at` (nullable string, RFC 3339) |
 | `alert.acknowledged`, `alert.resolved` | before, after | `status` (string), `resolved_at` (nullable string, RFC 3339) (Task 33, the alert-rule service, the user as actor) |
+| `user.created`, `user.deleted` | after / before (snapshot) | `id` (UUID), `role`, `status` (strings) — never the e-mail or the SSO subject (Task 34, the RBAC service, the owner as actor) |
+| `user.role_changed` | before, after | `role` (string) (Task 34) |
 | `notification_channel.created` | after | `id` (UUID), `type` (string), `verified`, `disabled` (bool), `created_at` (string, RFC 3339) |
 | `notification_channel.verified` | before, after | `verified` (bool), `verified_at` (nullable string, RFC 3339) |
 | `notification_channel.disabled` | before, after | `disabled_at` (nullable string, RFC 3339) |
@@ -158,7 +160,8 @@ new resource field cannot reach the audit payload by accident.
    Task 20: `notification_channel.created`, `notification_channel.verified`,
    `notification_channel.disabled`; Task 28: `reprocess_job.created`,
    `reprocess_job.cancelled`; Task 33: `alert.acknowledged`,
-   `alert.resolved`.
+   `alert.resolved`; Task 34: `user.created`, `user.role_changed`,
+   `user.deleted`.
 5. Payload: created → `After` = the full resource as returned to the
    client; updated → `Before` and `After` of the changed fields; deleted →
    `Before` = the full resource — each built from an audit DTO whose

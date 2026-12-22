@@ -2,7 +2,7 @@
 
 import type { Client, ClientMeta, Options as Options2, RequestResult, TDataShape } from './client';
 import { client } from './client.gen';
-import type { CancelReprocessJobData, CancelReprocessJobErrors, CancelReprocessJobResponses, CreateAlertRuleData, CreateAlertRuleErrors, CreateAlertRuleResponses, CreateApiKeyData, CreateApiKeyResponses, CreateBaselineData, CreateBaselineResponses, CreateModelData, CreateModelResponses, CreateModelVersionData, CreateModelVersionResponses, CreateNotificationChannelData, CreateNotificationChannelErrors, CreateNotificationChannelResponses, DeleteAlertRuleData, DeleteAlertRuleErrors, DeleteAlertRuleResponses, DeleteApiKeyData, DeleteApiKeyResponses, DeleteUserData, DeleteUserResponses, DisableNotificationChannelData, DisableNotificationChannelErrors, DisableNotificationChannelResponses, ExportAuditLogData, ExportAuditLogResponses, GetBaselineData, GetBaselineResponses, GetDriftTimeSeriesData, GetDriftTimeSeriesErrors, GetDriftTimeSeriesResponses, GetFeatureDistributionData, GetFeatureDistributionErrors, GetModelData, GetModelResponses, GetReprocessJobData, GetReprocessJobErrors, GetReprocessJobResponses, GetTenantData, GetTenantHealthData, GetTenantHealthResponses, GetTenantResponses, GetUsageData, GetUsageResponses, IngestPredictionsData, IngestPredictionsErrors, IngestPredictionsResponses, InviteUserData, InviteUserResponses, ListAlertRulesData, ListAlertRulesErrors, ListAlertRulesResponses, ListAlertsData, ListAlertsErrors, ListAlertsResponses, ListAuditLogData, ListAuditLogResponses, ListBaselinesData, ListBaselinesErrors, ListBaselinesResponses, ListInvoicesData, ListInvoicesResponses, ListModelsData, ListModelsResponses, ListReprocessJobsData, ListReprocessJobsErrors, ListReprocessJobsResponses, RegisterBatchUploadData, RegisterBatchUploadResponses, RotateApiKeyData, RotateApiKeyResponses, SubmitGroundTruthData, SubmitGroundTruthErrors, SubmitGroundTruthResponses, SuspendTenantData, SuspendTenantResponses, TriggerReprocessData, TriggerReprocessErrors, TriggerReprocessResponses, UpdateAlertData, UpdateAlertErrors, UpdateAlertResponses, UpdateAlertRuleData, UpdateAlertRuleErrors, UpdateAlertRuleResponses, UpdateModelVersionData, UpdateModelVersionResponses, UpdateTenantData, UpdateTenantResponses, UpdateUserRoleData, UpdateUserRoleResponses, VerifyNotificationChannelData, VerifyNotificationChannelErrors, VerifyNotificationChannelResponses } from './types.gen';
+import type { CancelReprocessJobData, CancelReprocessJobErrors, CancelReprocessJobResponses, CreateAlertRuleData, CreateAlertRuleErrors, CreateAlertRuleResponses, CreateApiKeyData, CreateApiKeyResponses, CreateBaselineData, CreateBaselineResponses, CreateModelData, CreateModelResponses, CreateModelVersionData, CreateModelVersionResponses, CreateNotificationChannelData, CreateNotificationChannelErrors, CreateNotificationChannelResponses, DeleteAlertRuleData, DeleteAlertRuleErrors, DeleteAlertRuleResponses, DeleteApiKeyData, DeleteApiKeyResponses, DeleteUserData, DeleteUserErrors, DeleteUserResponses, DisableNotificationChannelData, DisableNotificationChannelErrors, DisableNotificationChannelResponses, ExportAuditLogData, ExportAuditLogResponses, GetBaselineData, GetBaselineResponses, GetDriftTimeSeriesData, GetDriftTimeSeriesErrors, GetDriftTimeSeriesResponses, GetFeatureDistributionData, GetFeatureDistributionErrors, GetModelData, GetModelResponses, GetReprocessJobData, GetReprocessJobErrors, GetReprocessJobResponses, GetTenantData, GetTenantHealthData, GetTenantHealthResponses, GetTenantResponses, GetUsageData, GetUsageResponses, IngestPredictionsData, IngestPredictionsErrors, IngestPredictionsResponses, InviteUserData, InviteUserErrors, InviteUserResponses, ListAlertRulesData, ListAlertRulesErrors, ListAlertRulesResponses, ListAlertsData, ListAlertsErrors, ListAlertsResponses, ListAuditLogData, ListAuditLogResponses, ListBaselinesData, ListBaselinesErrors, ListBaselinesResponses, ListInvoicesData, ListInvoicesResponses, ListModelsData, ListModelsResponses, ListReprocessJobsData, ListReprocessJobsErrors, ListReprocessJobsResponses, RegisterBatchUploadData, RegisterBatchUploadResponses, RotateApiKeyData, RotateApiKeyResponses, SubmitGroundTruthData, SubmitGroundTruthErrors, SubmitGroundTruthResponses, SuspendTenantData, SuspendTenantResponses, TriggerReprocessData, TriggerReprocessErrors, TriggerReprocessResponses, UpdateAlertData, UpdateAlertErrors, UpdateAlertResponses, UpdateAlertRuleData, UpdateAlertRuleErrors, UpdateAlertRuleResponses, UpdateModelVersionData, UpdateModelVersionResponses, UpdateTenantData, UpdateTenantResponses, UpdateUserRoleData, UpdateUserRoleErrors, UpdateUserRoleResponses, VerifyNotificationChannelData, VerifyNotificationChannelErrors, VerifyNotificationChannelResponses } from './types.gen';
 
 export type Options<TData extends TDataShape = TDataShape, ThrowOnError extends boolean = boolean, TResponse = unknown> = Options2<TData, ThrowOnError, TResponse> & {
     /**
@@ -308,9 +308,12 @@ export const disableNotificationChannel = <ThrowOnError extends boolean = false>
 
 /**
  * Invite a user
+ *
+ * Adds a user with `status: invited` to the caller's tenant. No e-mail is sent: the person signs up (or signs in) with this e-mail address, verified at the identity provider, and joins the tenant with this role. Owner only (RBAC create on `user/role_management`); human credentials only; audited as `user.created` (Task 34, ADR-0024).
+ *
  */
-export const inviteUser = <ThrowOnError extends boolean = false>(options: Options<InviteUserData, ThrowOnError>): RequestResult<InviteUserResponses, unknown, ThrowOnError> => (options.client ?? client).post<InviteUserResponses, unknown, ThrowOnError>({
-    security: [{ name: 'X-Api-Key', type: 'apiKey' }],
+export const inviteUser = <ThrowOnError extends boolean = false>(options: Options<InviteUserData, ThrowOnError>): RequestResult<InviteUserResponses, InviteUserErrors, ThrowOnError> => (options.client ?? client).post<InviteUserResponses, InviteUserErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
     url: '/users/invite',
     ...options,
     headers: {
@@ -321,9 +324,12 @@ export const inviteUser = <ThrowOnError extends boolean = false>(options: Option
 
 /**
  * Update a user's role
+ *
+ * Changes the role of a user of the caller's tenant; the same role is a no-op (200). The tenant's last owner cannot be demoted (409). Owner only; human credentials only; audited as `user.role_changed`. The person's next token carries the new role (Task 34, ADR-0024).
+ *
  */
-export const updateUserRole = <ThrowOnError extends boolean = false>(options: Options<UpdateUserRoleData, ThrowOnError>): RequestResult<UpdateUserRoleResponses, unknown, ThrowOnError> => (options.client ?? client).patch<UpdateUserRoleResponses, unknown, ThrowOnError>({
-    security: [{ name: 'X-Api-Key', type: 'apiKey' }],
+export const updateUserRole = <ThrowOnError extends boolean = false>(options: Options<UpdateUserRoleData, ThrowOnError>): RequestResult<UpdateUserRoleResponses, UpdateUserRoleErrors, ThrowOnError> => (options.client ?? client).patch<UpdateUserRoleResponses, UpdateUserRoleErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
     url: '/users/{id}/role',
     ...options,
     headers: {
@@ -334,9 +340,12 @@ export const updateUserRole = <ThrowOnError extends boolean = false>(options: Op
 
 /**
  * Remove a user
+ *
+ * Removes a user from the caller's tenant and ends their sessions at the identity provider when they are signed in to this tenant. The tenant's last owner cannot be removed (409). Owner only; human credentials only; audited as `user.deleted` (Task 34, ADR-0024).
+ *
  */
-export const deleteUser = <ThrowOnError extends boolean = false>(options: Options<DeleteUserData, ThrowOnError>): RequestResult<DeleteUserResponses, unknown, ThrowOnError> => (options.client ?? client).delete<DeleteUserResponses, unknown, ThrowOnError>({
-    security: [{ name: 'X-Api-Key', type: 'apiKey' }],
+export const deleteUser = <ThrowOnError extends boolean = false>(options: Options<DeleteUserData, ThrowOnError>): RequestResult<DeleteUserResponses, DeleteUserErrors, ThrowOnError> => (options.client ?? client).delete<DeleteUserResponses, DeleteUserErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
     url: '/users/{id}',
     ...options
 });

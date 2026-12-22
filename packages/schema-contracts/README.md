@@ -95,6 +95,14 @@ evidence; `updateAlert` documents the transitions and its 400/404/409
 responses; both human credentials only. The operations were contract-only,
 so no client broke; the dashboard client was regenerated.
 
+**Accounts (Task 34,
+[ADR-0024](../../docs/architecture/ADR-0024-accounts-and-sign-up.md)).**
+`inviteUser`, `updateUserRole` and `deleteUser` describe the implemented
+API: OIDC bearer only, owner only, their 400/404/409 responses; `User`
+gains `status` (`invited`, `active`). The operations were contract-only,
+so no client broke; the dashboard client was regenerated (it calls none of
+them).
+
 **Notification Channels (Task 20,
 [ADR-0009](../../docs/architecture/ADR-0009-notification-service.md)).**
 The three operations describe the implemented API: OIDC bearer only,

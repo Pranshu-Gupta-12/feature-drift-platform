@@ -79,6 +79,10 @@ type fakeProvider struct {
 	refreshTTL   time.Duration
 	refreshDelay time.Duration
 	badNonce     bool
+	// Task 34: attributes set after sign-in (the accounts service) and
+	// extra ID-token claims (email, email_verified, name), per subject.
+	override map[string]fakeGrant
+	idExtra  map[string]map[string]interface{}
 }
 
 func newFakeProvider(t *testing.T) *fakeProvider {
@@ -188,6 +192,9 @@ func (fp *fakeProvider) token(w http.ResponseWriter, r *http.Request) {
 		fp.fail(w, "unsupported_grant_type")
 		return
 	}
+	if o, ok := fp.override[g.sub]; ok {
+		g.tenant, g.role = o.tenant, o.role
+	}
 	now := time.Now()
 	access := map[string]interface{}{"iss": fp.issuer, "sub": g.sub, "aud": []string{testAPIAudience, "account"},
 		"iat": now.Unix(), "exp": now.Add(ttl).Unix(), "scope": "openid"}
@@ -200,6 +207,9 @@ func (fp *fakeProvider) token(w http.ResponseWriter, r *http.Request) {
 	idc := map[string]interface{}{"iss": fp.issuer, "sub": g.sub, "aud": testClientID, "iat": now.Unix(), "exp": now.Add(ttl).Unix()}
 	if nonce != "" {
 		idc["nonce"] = nonce
+	}
+	for k, v := range fp.idExtra[g.sub] {
+		idc[k] = v
 	}
 	at, idt := signJWTForTest(fp.t, fp.key, access), signJWTForTest(fp.t, fp.key, idc)
 	rt, _ := randomToken()

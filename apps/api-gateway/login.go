@@ -22,6 +22,7 @@ import (
 	"crypto/subtle"
 	"encoding/base64"
 	"encoding/json"
+	"errors"
 	"log"
 	"net/http"
 	"net/url"
@@ -60,6 +61,8 @@ type loginFlow struct {
 	now     func() time.Time
 	httpc   *http.Client
 	refresh func(ctx context.Context, refreshToken string) (*oauth2.Token, error) // tests may replace
+	// accounts is the Task 34 sign-in lookup (nil: off, Task 24 behaviour).
+	accounts *accountsClient
 }
 
 // providerMetadata is the part of the discovery document go-oidc does not
@@ -100,6 +103,7 @@ func newLoginFlow(ctx context.Context, lc loginConfig, issuer string, access aut
 		absTTL:        store.absolute,
 		now:           store.now,
 		httpc:         httpc,
+		accounts:      newAccountsClient(lc),
 	}
 	l.refresh = l.refreshWithProvider
 	return l, nil
@@ -191,6 +195,12 @@ func (l *loginFlow) callback(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusUnauthorized, "sign-in failed")
 		return
 	}
+	if l.accounts != nil {
+		var ok bool
+		if tok, rawID, ok = l.membership(ctx, w, r, idt, tok, rawID); !ok {
+			return
+		}
+	}
 	p, err := l.checkAccess(r.Context(), tok.AccessToken)
 	if err != nil || p.Subject != idt.Subject {
 		log.Printf("api-gateway: sign-in: access token refused (claims, tenant or subject)")
@@ -211,6 +221,61 @@ func (l *loginFlow) callback(w http.ResponseWriter, r *http.Request) {
 	}
 	setCookie(w, sessionCookieName, id, int(l.absTTL/time.Second))
 	http.Redirect(w, r, "/", http.StatusSeeOther)
+}
+
+// membership runs the Task 34 sign-in lookup. A person whose e-mail is not
+// verified, or who has no active membership, is sent back to the
+// dashboard's sign-in screen with the reason (no session). When the access
+// token's tenant or role differs from the lookup's answer (the attributes
+// were just set), the token is refreshed once.
+func (l *loginFlow) membership(ctx context.Context, w http.ResponseWriter, r *http.Request, idt *oidc.IDToken,
+	tok *oauth2.Token, rawID string) (*oauth2.Token, string, bool) {
+	var c idClaims
+	if err := idt.Claims(&c); err != nil {
+		writeError(w, http.StatusUnauthorized, "sign-in failed")
+		return nil, "", false
+	}
+	m, err := l.accounts.signIn(r.Context(), idt.Subject, c)
+	switch {
+	case errors.Is(err, errAccountsUnverified):
+		log.Printf("api-gateway: sign-in: e-mail not verified")
+		http.Redirect(w, r, "/?signin=verify-email", http.StatusSeeOther)
+		return nil, "", false
+	case errors.Is(err, errAccountsNoAccess):
+		log.Printf("api-gateway: sign-in: no active membership")
+		http.Redirect(w, r, "/?signin=no-access", http.StatusSeeOther)
+		return nil, "", false
+	case err != nil:
+		log.Printf("api-gateway: sign-in: %v", err)
+		writeError(w, http.StatusServiceUnavailable, "sign-in unavailable")
+		return nil, "", false
+	}
+	if m.Created {
+		log.Printf("api-gateway: sign-in: new workspace")
+	}
+	if p, err := l.checkAccess(r.Context(), tok.AccessToken); err == nil && p.TenantID == m.TenantID && p.Role == m.Role {
+		return tok, rawID, true
+	}
+	nt, err := l.refresh(ctx, tok.RefreshToken)
+	if err != nil {
+		log.Printf("api-gateway: sign-in: refresh for the membership refused by the provider")
+		writeError(w, http.StatusServiceUnavailable, "sign-in unavailable")
+		return nil, "", false
+	}
+	if nt.RefreshToken == "" {
+		nt.RefreshToken = tok.RefreshToken
+	}
+	if raw, ok := nt.Extra("id_token").(string); ok && raw != "" {
+		rawID = raw
+	}
+	p, err := l.checkAccess(r.Context(), nt.AccessToken)
+	if err != nil || p.TenantID != m.TenantID || p.Role != m.Role {
+		log.Printf("api-gateway: sign-in: the refreshed token does not carry the membership")
+		writeError(w, http.StatusForbidden, "this account cannot use the platform")
+		return nil, "", false
+	}
+	log.Printf("api-gateway: sign-in: token refreshed for the membership")
+	return nt, rawID, true
 }
 
 func (l *loginFlow) readLoginState(r *http.Request) (loginState, bool) {

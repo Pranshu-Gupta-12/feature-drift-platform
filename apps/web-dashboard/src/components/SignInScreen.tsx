@@ -1,4 +1,5 @@
 import { SIGN_IN_PATH } from "../api/session";
+import type { SignInReason } from "../lib/signin";
 
 /**
  * The signed-out page (production): the API Gateway's browser sign-in
@@ -7,7 +8,7 @@ import { SIGN_IN_PATH } from "../api/session";
  * for: a feature's drift trace leaving its baseline and crossing the alert
  * threshold.
  */
-export function SignInScreen({ state }: { state: "checking" | "signed-out" | "unavailable" }) {
+export function SignInScreen({ state, reason = null }: { state: "checking" | "signed-out" | "unavailable"; reason?: SignInReason | null }) {
   return (
     <div className="signin">
       <div className="signin-art" aria-hidden="true">
@@ -30,9 +31,19 @@ export function SignInScreen({ state }: { state: "checking" | "signed-out" | "un
             Sign-in is unavailable. Try again later.
           </p>
         )}
+        {state === "signed-out" && reason === "verify-email" && (
+          <p role="alert" className="status warn" data-testid="signin-reason">
+            Check your inbox: open the link we sent to verify your e-mail address, then sign in again.
+          </p>
+        )}
+        {state === "signed-out" && reason === "no-access" && (
+          <p role="alert" className="status error" data-testid="signin-reason">
+            This account has no workspace it can use. Ask a workspace owner to invite you, then sign in again.
+          </p>
+        )}
         {state === "signed-out" && (
           <>
-            <p>Use your organisation account to see drift, reprocess jobs and alerts for your team. You come back here after signing in.</p>
+            <p>Sign in, or create an account on the sign-in page: a new account gets its own workspace. Invited by a teammate? Sign up with the invited e-mail address to join their workspace.</p>
             <div className="session" data-testid="session-bar">
               <span className="visually-hidden">You are not signed in.</span>
               <a className="button-link" href={SIGN_IN_PATH}>

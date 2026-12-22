@@ -384,6 +384,9 @@ button.danger {
   border-left-color: var(--crit);
   color: var(--crit);
 }
+.status.warn {
+  border-left-color: var(--warn);
+}
 
 /* ---------- drift view ---------- */
 

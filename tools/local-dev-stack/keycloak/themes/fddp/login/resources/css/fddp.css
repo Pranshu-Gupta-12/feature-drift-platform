@@ -1,0 +1,87 @@
+/* FDDP login theme (Task 34): the dashboard's tokens (apps/web-dashboard/src/styles.css). */
+:root {
+  --fddp-paper: #f5f5f3;
+  --fddp-panel: #ffffff;
+  --fddp-ink: #1c1c21;
+  --fddp-muted: #6b6b76;
+  --fddp-line: #e2e2e6;
+  --fddp-trace: #5b3df5;
+  --fddp-trace-dark: #4a2fe0;
+}
+
+.login-pf body,
+.login-pf {
+  background: var(--fddp-paper) none !important;
+  color: var(--fddp-ink);
+  font-family: "Segoe UI", system-ui, -apple-system, sans-serif;
+}
+
+#kc-header-wrapper {
+  color: var(--fddp-ink);
+  font-family: Bahnschrift, "DIN Alternate", "Segoe UI", sans-serif;
+  font-size: 28px;
+  letter-spacing: 0.02em;
+  text-transform: none;
+  padding: 48px 0 24px;
+}
+
+#kc-header-wrapper::before {
+  content: "";
+  display: inline-block;
+  width: 14px;
+  height: 14px;
+  margin-right: 10px;
+  border-radius: 3px;
+  background: var(--fddp-trace);
+  vertical-align: middle;
+}
+
+.card-pf {
+  background: var(--fddp-panel);
+  border: 1px solid var(--fddp-line);
+  border-top: 4px solid var(--fddp-trace);
+  border-radius: 8px;
+  box-shadow: 0 8px 24px rgba(28, 28, 33, 0.06);
+}
+
+.login-pf-page .login-pf-page-header {
+  margin-bottom: 8px;
+}
+
+#kc-page-title {
+  font-size: 22px;
+  font-weight: 600;
+}
+
+.pf-c-button.pf-m-primary,
+.btn-primary {
+  background: var(--fddp-trace) !important;
+  border-color: var(--fddp-trace) !important;
+  border-radius: 6px;
+  font-weight: 600;
+}
+
+.pf-c-button.pf-m-primary:hover,
+.btn-primary:hover,
+.btn-primary:focus {
+  background: var(--fddp-trace-dark) !important;
+  border-color: var(--fddp-trace-dark) !important;
+}
+
+a,
+#kc-registration a,
+#kc-info-wrapper a {
+  color: var(--fddp-trace);
+}
+
+.pf-c-form-control:focus,
+.form-control:focus {
+  border-color: var(--fddp-trace);
+  box-shadow: 0 0 0 2px rgba(91, 61, 245, 0.2);
+}
+
+#kc-info-wrapper {
+  background: var(--fddp-paper);
+  color: var(--fddp-muted);
+  border-top: 1px solid var(--fddp-line);
+}

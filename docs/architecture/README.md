@@ -245,3 +245,13 @@ sequentially.
   read alerts and change only two columns; the gateway routes both (25
   built); the dashboard's Alerts view; an end-to-end step over the whole
   loop. Amends ADR-0004, ADR-0007, ADR-0012 and ADR-0013.
+
+- [`ADR-0024-accounts-and-sign-up.md`](ADR-0024-accounts-and-sign-up.md)
+  — **Accepted** (owner, 2026-12-22; Task 34 **complete**; owner decision
+  U1 "own workspace", the rest from earlier decisions; migration approved
+  for deployment): sign-up through Keycloak (local Keycloak,
+  realm script, login theme), a new workspace for each new person, invites
+  by e-mail, owner-only role changes and removal in the Tenant & RBAC
+  service, its tenant and role copied into Keycloak attributes; migration
+  `0034` (login `fddp_rbac`, the sign-in function); the gateway's sign-in
+  lookup (28 built). Amends ADR-0012, ADR-0013, ADR-0014 and ADR-0015.

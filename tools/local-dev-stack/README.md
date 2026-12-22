@@ -87,6 +87,32 @@ This stops and removes the containers but **preserves** named volumes
 docker compose -f tools/local-dev-stack/docker-compose.yml down -v
 ```
 
+## Sign-in and sign-up (Task 34)
+
+Keycloak (the version the CI suites pin) and Mailpit run from their own
+compose file, `keycloak/docker-compose.keycloak.yml`, so the five services
+above are unchanged
+([ADR-0024](../../docs/architecture/ADR-0024-accounts-and-sign-up.md)):
+
+```bash
+make dev-keycloak-up     # Keycloak on :8180, Mailpit on :8025, then sets up the realm
+make dev-keycloak-down   # stop (Keycloak's data volume is kept)
+```
+
+`dev-keycloak-up` runs `keycloak/setup_realm.py` (the same script the
+`accounts-e2e` CI step runs; it leaves an existing realm alone): realm
+`fddp` with sign-up on (the e-mail address is the username), e-mail
+verification on (the e-mails arrive in Mailpit, <http://localhost:8025>),
+the login theme `keycloak/themes/fddp` (the dashboard's look), the
+gateway's client `fddp-dashboard` (redirect
+`$(DASHBOARD_ORIGIN)/auth/callback`, default `http://localhost:5173`) and
+the RBAC service's client `fddp-accounts` (it may only view and manage
+users; it gets the built-in client scope `kc-admin-api`, which Keycloak
+26.8.2's Admin REST API requires, also on an existing realm). Its secrets are the `*_local_only` placeholders
+`fddp_dashboard_local_only` and `fddp_accounts_local_only`; the Keycloak
+admin is `admin` / `KEYCLOAK_ADMIN_PASSWORD` (default
+`fddp_keycloak_admin_local_only`). For local use only.
+
 ## Status / logs
 
 ```bash

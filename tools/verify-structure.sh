@@ -125,7 +125,9 @@ check_file "docs/architecture/ADR-0010-baseline-stats-worker.md"
 echo ""
 echo "=== Verifying no premature Task 2+ artifacts exist ==="
 FORBIDDEN_PATTERNS_FOUND=0
-EXTRA_COMPOSE_FILES="$(find . -iname "docker-compose*.yml" -not -path "*/node_modules/*" -not -path "./tools/local-dev-stack/docker-compose.yml")"
+# Task 34: tools/local-dev-stack/keycloak/docker-compose.keycloak.yml (local
+# sign-in and sign-up) is the one compose file allowed besides the Task 3 stack.
+EXTRA_COMPOSE_FILES="$(find . -iname "docker-compose*.yml" -not -path "*/node_modules/*" -not -path "./tools/local-dev-stack/docker-compose.yml" -not -path "./tools/local-dev-stack/keycloak/docker-compose.keycloak.yml")"
 if [ -f "tools/local-dev-stack/docker-compose.yml" ]; then
   echo "  [OK]   local dev stack docker-compose.yml present (correct — Task 3 is complete)"
   PASS=$((PASS + 1))
@@ -168,7 +170,8 @@ ALLOWED_GO_MODULES="./packages/auth-middleware/go.mod
 ./packages/notification-delivery/go.mod
 ./apps/notification-service/go.mod
 ./workers/notification-dispatch-worker/go.mod
-./apps/api-gateway/go.mod"
+./apps/api-gateway/go.mod
+./apps/rbac-service/go.mod"
 EXTRA_GO_MODULES="$(find . -iname "go.mod" -not -path "*/node_modules/*" | grep -vFx "$ALLOWED_GO_MODULES")"
 
 for expected in $ALLOWED_GO_MODULES; do
@@ -183,12 +186,12 @@ for expected in $ALLOWED_GO_MODULES; do
 done
 
 if [ -n "$EXTRA_GO_MODULES" ]; then
-  echo "  [FAIL] found go.mod file(s) outside the allowed Task 8/Task 11/Task 12/Task 13/Task 14/Task 16/Task 17/Platform Audit Capability/Task 18/Task 19/Task 20/Task 23 paths — out of scope until later tasks"
+  echo "  [FAIL] found go.mod file(s) outside the allowed Task 8/Task 11/Task 12/Task 13/Task 14/Task 16/Task 17/Platform Audit Capability/Task 18/Task 19/Task 20/Task 23/Task 34 paths — out of scope until later tasks"
   echo "$EXTRA_GO_MODULES" | sed 's/^/         /'
   FORBIDDEN_PATTERNS_FOUND=1
   FAIL=$((FAIL + 1))
 else
-  echo "  [OK]   no go.mod files outside packages/auth-middleware, packages/rbac-policy, apps/model-registry-service, apps/ingestion-service, workers/archival-worker, apps/baseline-service, workers/stream-worker, apps/query-service, packages/audit, apps/audit-service, apps/alert-rule-service, workers/alert-engine, packages/notification-delivery, apps/notification-service, workers/notification-dispatch-worker, apps/api-gateway (correct)"
+  echo "  [OK]   no go.mod files outside packages/auth-middleware, packages/rbac-policy, apps/model-registry-service, apps/ingestion-service, workers/archival-worker, apps/baseline-service, workers/stream-worker, apps/query-service, packages/audit, apps/audit-service, apps/alert-rule-service, workers/alert-engine, packages/notification-delivery, apps/notification-service, workers/notification-dispatch-worker, apps/api-gateway, apps/rbac-service (correct)"
   PASS=$((PASS + 1))
 fi
 

@@ -1,6 +1,6 @@
 # Feature Drift Detection Platform — Monorepo
 
-> **Build log.** This file is the task-by-task development record (Tasks 0–33),
+> **Build log.** This file is the task-by-task development record (Tasks 0–34),
 > kept as written during development. Some "not yet" items further down were
 > built in later tasks; the current overview is the top-level [README](README.md).
 
@@ -128,6 +128,17 @@ Alerts. A new end-to-end step proves the loop from a breach to an alert, a
 notification and a person acting on it. Not included: reopening, a
 notification on resolve. **Complete** (owner, 2026-12-21); `0033` is
 approved for deployment.
+
+**Task 34** (Accounts and sign-up, ADR-0024): people sign up through
+Keycloak (now also in the local dev stack, with a themed sign-in and
+sign-up page and e-mail verification) and get their own workspace as its
+owner; owners invite teammates by e-mail address, change their roles and
+remove them through the Tenant & RBAC service, which keeps the `users`
+table and copies tenant and role into Keycloak; the gateway asks it at
+every sign-in. Migration `0034` adds its login and the sign-in function.
+Not included: a list of users or Team screen, invite e-mails, switching
+between workspaces. **Complete** (owner, 2026-12-22); `0034` is approved
+for deployment.
 
 What exists:
 

@@ -133,7 +133,7 @@ static_resources:
                     - name: public
                       domains: ["*"]
                       routes:
-                        # Most specific first; every pattern is one of the 25
+                        # Most specific first; every pattern is one of the 28
                         # built operations' paths (apps/api-gateway/routes.go).
                         - match:
                             safe_regex: {regex: "^/v1/models/[^/]+/versions/[^/]+/baselines(/[^/]+)?$"}
@@ -164,7 +164,13 @@ static_resources:
                         - match:
                             safe_regex: {regex: "^/v1/alerts(/[^/]+)?$"}
                           route: {cluster: alert-rule-service, timeout: 30s}
-                        # The 15 contract-only operations (14 paths): the auth
+                        # Task 34 (ADR-0024): accounts (the Tenant & RBAC service).
+                        # /internal is never routed: the gateway's sign-in
+                        # lookup goes to the service directly.
+                        - match:
+                            safe_regex: {regex: "^/v1/users/[^/]+(/role)?$"}
+                          route: {cluster: rbac-service, timeout: 30s}
+                        # The 12 contract-only operations (11 paths): the auth
                         # service authenticated the request and allowed it
                         # (a wrong method was already answered 405 there).
                         # Four routes, not one: Envoy refuses a regex whose RE2
@@ -190,7 +196,7 @@ static_resources:
                             - header: {key: cache-control, value: no-store}
                               append_action: OVERWRITE_IF_EXISTS_OR_ADD
                         - match:
-                            safe_regex: {regex: "^/v1/(users/[^/]+(/role)?|api-keys(/[^/]+(/rotate)?)?)$"}
+                            safe_regex: {regex: "^/v1/api-keys(/[^/]+(/rotate)?)?$"}
                           direct_response:
                             status: 501
                             body: {inline_string: "{\"error\":\"not implemented in this phase\"}\n"}
@@ -324,6 +330,18 @@ static_resources:
               - endpoint:
                   address:
                     socket_address: {address: notification-service, port_value: 8080}
+    # Task 34 (ADR-0024): the Tenant & RBAC service.
+    - name: rbac-service
+      type: STRICT_DNS
+      dns_lookup_family: V4_ONLY
+      connect_timeout: 2s
+      load_assignment:
+        cluster_name: rbac-service
+        endpoints:
+          - lb_endpoints:
+              - endpoint:
+                  address:
+                    socket_address: {address: rbac-service, port_value: 8080}
     # The dashboard's built static files (any static file server; Task 24).
     - name: web-dashboard
       type: STRICT_DNS

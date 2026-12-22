@@ -67,5 +67,23 @@ describe("sign-in screen", () => {
     expect(screen.getByRole("heading", { level: 1, name: "Sign in" })).toBeTruthy();
     expect(container.querySelector(".signin-art")!.getAttribute("aria-hidden")).toBe("true");
     expect(screen.queryByRole("tablist")).toBeNull();
+    expect(screen.queryByTestId("signin-reason")).toBeNull();
+  });
+
+  it("Task 34: after the gateway's verify-email or no-access redirect, says why, still offers Sign in", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => json({ error: "not signed in" }, 401)));
+    for (const [search, text] of [
+      ["?signin=verify-email", /verify your e-mail address/],
+      ["?signin=no-access", /no workspace it can use/],
+    ] as const) {
+      window.history.replaceState(null, "", "/" + search);
+      const { unmount } = render(<App navigate={vi.fn()} />);
+      const msg = await screen.findByTestId("signin-reason");
+      expect(msg.getAttribute("role")).toBe("alert");
+      expect(msg.textContent).toMatch(text);
+      expect(screen.getByRole("link", { name: "Sign in" }).getAttribute("href")).toBe("/auth/login");
+      unmount();
+    }
+    window.history.replaceState(null, "", "/");
   });
 });

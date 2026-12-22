@@ -122,6 +122,11 @@ var (
 		"status": stringField,
 	}
 	reprocessJobStatusFields = map[string]fieldSpec{"status": stringField}
+	// Accounts (Task 34, ADR-0024): a tenant's users, written by the RBAC
+	// service with the owner as actor. Identifiers, role and status only:
+	// never the e-mail address or the SSO subject (personal data).
+	userFields           = map[string]fieldSpec{"id": uuidField, "role": stringField, "status": stringField}
+	userRoleChangeFields = map[string]fieldSpec{"role": stringField}
 )
 
 // auditSchemas: resource type → action → allowlist. The single source of
@@ -155,6 +160,13 @@ var auditSchemas = map[string]map[string]actionSpec{
 		"alert.reminder_issued": {fields: alertReminderFields},
 		"alert.acknowledged":    {fields: alertStatusFields},
 		"alert.resolved":        {fields: alertStatusFields},
+	},
+	// Task 34: created = an invited user (snapshot after); role_changed =
+	// before/after {"role"}; deleted = the removed user (snapshot before).
+	"user": {
+		"user.created":      {fields: userFields, snapshot: true},
+		"user.role_changed": {fields: userRoleChangeFields},
+		"user.deleted":      {fields: userFields, snapshot: true},
 	},
 	"notification_channel": {
 		"notification_channel.created":  {fields: notificationChannelCreatedFields, snapshot: true},

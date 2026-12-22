@@ -965,6 +965,14 @@ paths:
       tags: [Tenant & Users]
       summary: Invite a user
       operationId: inviteUser
+      description: >
+        Adds a user with `status: invited` to the caller's tenant. No e-mail
+        is sent: the person signs up (or signs in) with this e-mail address,
+        verified at the identity provider, and joins the tenant with this
+        role. Owner only (RBAC create on `user/role_management`); human
+        credentials only; audited as `user.created` (Task 34, ADR-0024).
+      security:
+        - BearerAuth: []
       requestBody:
         required: true
         content:
@@ -976,12 +984,29 @@ paths:
           content:
             application/json:
               schema: { $ref: "#/components/schemas/User" }
+        "400":
+          description: Invalid body
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ValidationError" }
+        "409":
+          description: A user with this e-mail already exists in this tenant
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
 
   /users/{id}/role:
     patch:
       tags: [Tenant & Users]
       summary: Update a user's role
       operationId: updateUserRole
+      description: >
+        Changes the role of a user of the caller's tenant; the same role is
+        a no-op (200). The tenant's last owner cannot be demoted (409).
+        Owner only; human credentials only; audited as `user.role_changed`.
+        The person's next token carries the new role (Task 34, ADR-0024).
+      security:
+        - BearerAuth: []
       parameters:
         - name: id
           in: path
@@ -998,12 +1023,34 @@ paths:
           content:
             application/json:
               schema: { $ref: "#/components/schemas/User" }
+        "400":
+          description: Invalid id or body
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ValidationError" }
+        "404":
+          description: User not found
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "409":
+          description: The last owner cannot be demoted
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
 
   /users/{id}:
     delete:
       tags: [Tenant & Users]
       summary: Remove a user
       operationId: deleteUser
+      description: >
+        Removes a user from the caller's tenant and ends their sessions at
+        the identity provider when they are signed in to this tenant. The
+        tenant's last owner cannot be removed (409). Owner only; human
+        credentials only; audited as `user.deleted` (Task 34, ADR-0024).
+      security:
+        - BearerAuth: []
       parameters:
         - name: id
           in: path
@@ -1012,6 +1059,21 @@ paths:
       responses:
         "204":
           description: Deleted
+        "400":
+          description: Invalid id
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ValidationError" }
+        "404":
+          description: User not found
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "409":
+          description: The last owner cannot be removed
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
 
   /tenant:
     get:
@@ -1910,6 +1972,12 @@ components:
           type: string
           description: EDD §23 roles.
           enum: [owner, admin, ml_engineer, viewer, billing_admin]
+        status:
+          type: string
+          description: >
+            invited until the person first signs in with the invited e-mail
+            address, then active (Task 34).
+          enum: [invited, active]
 
     UserInviteRequest:
       type: object

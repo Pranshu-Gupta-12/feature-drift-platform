@@ -697,6 +697,24 @@ exactly these privileges on `alerts`. Deploy: apply `0033` (after `0019`
 and `0026`), then the alert-rule service and the gateway, then the
 dashboard.
 
+## Accounts (Task 34, `0034`)
+
+`0034_rbac_service_users.sql`
+([ADR-0024](../../docs/architecture/ADR-0024-accounts-and-sign-up.md)): a
+new login, `fddp_rbac`, for the Tenant & RBAC service: `SELECT` on
+`tenants`; `SELECT`, `INSERT`, `DELETE` and `UPDATE (role)` on `users`;
+`INSERT` on `audit_outbox`; 0026's restrictive tenant-assertion policy on
+those three tables for it (nothing without the gateway's verified tenant).
+`users.last_sign_in_at` (the membership used last), two partial indexes,
+and the definer function `rbac_sign_in(subject, email, email_verified,
+tenant_name)`, `EXECUTE` for `fddp_rbac` only: a pending invite for the
+verified e-mail is linked first, else the membership used last, else a new
+tenant with the person as owner; an unverified e-mail is refused. It
+refuses to run, before any change, on an unsafe pre-existing `fddp_rbac`,
+and checks that the login holds exactly these rights. Deploy: apply `0034`
+(after `0021` and `0026`), set the `fddp_rbac` password out of band, then
+the RBAC service, then the gateway with the accounts lookup on.
+
 ## Deployment approval
 
 Approval records the owner's permission to apply a migration to a
@@ -729,6 +747,7 @@ own headers keep their original status text; this list is authoritative.
 | `0031_worker_functions.sql` | **Approved for deployment**: deploy the notification service (with its router login), dispatch worker, stream worker, audit service and baseline-stats worker first (they fail their database calls until `0031` exists), then apply it as a superuser after `0024` and `0026` (it refuses a missing or unsafe login); the previous versions of those services stop working once it is applied, so both go out in one window. Removes every table, column and sequence privilege of the five logins and adds their definer functions; no table, column or policy change; no new login or password. Its header's "NOT APPROVED" text predates this approval | owner, 2026-12-20, Task 30 T30-12 |
 | `0032_alert_engine_functions.sql` | **Approved for deployment**: deploy the new alert engine first (it retries its database calls until `0032` exists), stop every previous engine, then apply it as a superuser after `0030` and `0031` (it refuses a missing or unsafe `fddp_app` or engine login); a previous engine still running would quarantine every event it reads, so both go out in one window. Removes every table and sequence privilege of `fddp_alert_engine` and adds its ten definer functions; no table, column or policy change; no new login or password. Its header's "NOT APPROVED" text predates this approval | owner, 2026-12-20, Task 31 T31-12 |
 | `0033_alerts_api.sql` | **Approved for deployment**: apply as a superuser after `0019` and `0026` (it refuses a missing or unsafe `fddp_alert_rules`); safe on its own, since nothing uses the new rights until the alert-rule service and the gateway are deployed next, then the dashboard (a service deployed before `0033` answers 500 on the two alert operations only). Grants `fddp_alert_rules` SELECT on `alerts` and UPDATE of `status` and `resolved_at`, adds one index; no table, column, policy or function change; no new login or password. Its header's "NOT APPROVED" text predates this approval | owner, 2026-12-21, Task 33 T33-14 |
+| `0034_rbac_service_users.sql` | **Approved for deployment**: apply as a superuser after `0021` and `0026` (it refuses an unsafe pre-existing `fddp_rbac`); set the `fddp_rbac` password out of band; then Keycloak's `fddp-accounts` client (client credentials, `view-users` and `manage-users` only, default client scope `kc-admin-api`), the RBAC service, the gateway with the accounts lookup on, then the dashboard. Adds the login `fddp_rbac` with its narrow grants and restrictive tenant-assertion policies, `users.last_sign_in_at`, two partial indexes and `rbac_sign_in`; no existing table, grant or login changed. Its header's "NOT APPROVED" text predates this approval | owner, 2026-12-22, Task 34 T34-14 |
 | `timeseries/0008_reprocess_metrics.sql` | **Approved for deployment**: apply as a superuser after `timeseries/0006` (it refuses otherwise); set the `fddp_metrics_backfill` password out of band; then start a backfill-pool process (`python -m batch_worker backfill-worker`) with archive read access and the Temporal address. Additive: `drift_metrics_reprocess`, two definer functions for `fddp_metrics_backfill`, the reader view. Its header's "NOT APPROVED" text predates this approval | owner, 2026-12-19, Task 28 T28-17 |
 
 ## Validating locally

@@ -6,10 +6,10 @@ predictions and delayed ground-truth labels, measures data drift and concept
 drift continuously and nightly, raises alerts, notifies people, and lets them
 acknowledge and resolve those alerts in a web dashboard.
 
-**Status:** the planned build (Tasks 0–33) is complete and verified. Every run
-of the verification pipeline starts the real stack (PostgreSQL, TimescaleDB,
-Kafka, Redis, MinIO, Temporal, Keycloak, Envoy) and checks **470 requirements;
-the latest run passed with 0 failures** — see [How it is tested](#how-it-is-tested).
+**Status:** Tasks 0–34 are complete and verified. Every run of the
+verification pipeline starts the real stack (PostgreSQL, TimescaleDB, Kafka,
+Redis, MinIO, Temporal, Keycloak, Envoy) and checks **485 requirements; the
+latest run passed with 0 failures** — see [How it is tested](#how-it-is-tested).
 It has not been deployed to a production environment.
 
 ## What it does
@@ -28,6 +28,10 @@ It has not been deployed to a production environment.
   reminders, and **notify** by email, signed webhook, Slack or PagerDuty.
 - **Act** in the dashboard: drift charts, reprocessing jobs, and an alerts
   inbox to acknowledge and resolve alerts.
+- **Sign up and manage a team:** people sign up through Keycloak and get their
+  own workspace; owners invite teammates by e-mail, change their roles and
+  remove them. Passwords stay in Keycloak; the platform keeps who belongs to
+  which workspace with which role.
 - **Audit** every change, from users and from the alert engine.
 
 ## Architecture
@@ -50,6 +54,7 @@ flowchart LR
     QRY[Query]
     ARS[Alert rules<br/>+ alerts inbox]
     NOTIF[Notification]
+    RBAC[Accounts<br/>users · roles · sign-up]
   end
   K{{Kafka}}
   subgraph Workers
@@ -70,7 +75,9 @@ flowchart LR
   UI --> ENVOY
   ENVOY <--> AUTH
   AUTH -.-> KC
-  ENVOY --> ING & REG & BAS & QRY & ARS & NOTIF
+  ENVOY --> ING & REG & BAS & QRY & ARS & NOTIF & RBAC
+  AUTH -. sign-in lookup .-> RBAC
+  RBAC -. tenant and role .-> KC
   ING -->|predictions.raw<br/>ground_truth.raw| K
   K --> ARC --> S3
   K --> STR --> TS
@@ -84,7 +91,7 @@ flowchart LR
   K --> NOTIF -->|notifications.dispatch| K
   K --> DSP --> EXT
   K -->|audit.events| AUD --> PG
-  REG & BAS & ARS & NOTIF & QRY --> PG
+  REG & BAS & ARS & NOTIF & QRY & RBAC --> PG
   QRY --> TS
 ```
 
@@ -134,14 +141,14 @@ and every significant decision is recorded as an ADR in
 
 | Path | Contents |
 |---|---|
-| `apps/` | API gateway (auth service and Envoy config), ingestion, model registry, baseline, query, alert-rule, notification and audit services; the web dashboard |
+| `apps/` | API gateway (auth service and Envoy config), ingestion, model registry, baseline, query, alert-rule, notification, audit and accounts (RBAC) services; the web dashboard |
 | `workers/` | archival, stream, batch (also the backfill pool), baseline-stats, alert engine, notification dispatch |
 | `packages/` | database migrations (`db-schema`), API and event contracts (`schema-contracts`), the drift engine, audit, auth middleware, RBAC policy, notification delivery |
 | `docs/architecture/` | the design document (EDD) and ADRs |
-| `tools/local-dev-stack/` | Docker Compose for the local infrastructure |
+| `tools/local-dev-stack/` | Docker Compose for the local infrastructure; local Keycloak with sign-up |
 | `DEVELOPMENT_STATUS.md` | the task-by-task build log |
 
-`apps/billing-service`, `apps/rbac-service`, `packages/common-types`,
+`apps/billing-service`, `packages/common-types`,
 `packages/observability-sdk`, `sdks/*` and `tools/schema-codegen` are
 placeholders for later phases (a README only).
 
@@ -153,7 +160,7 @@ verification pipeline,
 [`fddp-task20-verify`](https://github.com/Pranshu-Gupta-12/fddp-task20-verify)
 ([runs](https://github.com/Pranshu-Gupta-12/fddp-task20-verify/actions)),
 builds this code, starts the real infrastructure and evaluates a checklist of
-**470 requirements** across Tasks 0–33, including end-to-end scenarios such as:
+**485 requirements** across Tasks 0–34, including end-to-end scenarios such as:
 
 - a breach raises an alert, the webhook is notified, a user acknowledges and
   resolves it through the gateway, and the next breach opens a new alert;
@@ -161,7 +168,9 @@ builds this code, starts the real infrastructure and evaluates a checklist of
 - the narrowed database logins are refused everything outside their job;
 - reprocessing jobs, the nightly batch and concept-drift alerting on real
   Kafka, MinIO, TimescaleDB and Temporal;
-- browser sign-in through a real Keycloak, including CSRF and session refusals.
+- browser sign-in through a real Keycloak, including CSRF and session refusals;
+- sign-up through Keycloak's own forms, a new workspace, an invite, a role
+  change reaching the session, and removal ending it.
 
 ## Running locally
 
@@ -172,6 +181,7 @@ Prerequisites: Docker, Go 1.22 or later, Python 3.12, Node 22, `make` and `bash`
 make dev-up                                   # PostgreSQL, TimescaleDB, Kafka, Redis, MinIO
 bash packages/db-schema/migrate.sh            # relational schema
 cd apps/web-dashboard && npm ci && npm test   # for example: the dashboard's tests
+make dev-keycloak-up                          # optional: sign-in and sign-up (Keycloak, Mailpit)
 ```
 
 Each service and worker has a README with its configuration and how to run

@@ -72,14 +72,17 @@ var (
 		"id": uuidField, "model_version_id": uuidField, "type": stringField,
 		"reference_pointer": {kind: kindString, nullable: true},
 	}
+	// critical_threshold and critical_after: Task 39A (ADR-0029).
 	alertRuleFields = map[string]fieldSpec{
 		"id": uuidField, "model_version_id": uuidField, "feature_name": stringField,
 		"metric_type": stringField, "threshold": {kind: kindNumber}, "comparison": stringField,
 		"suppression_window": {kind: kindString, nullable: true}, "enabled": {kind: kindBool},
+		"critical_threshold": {kind: kindNumber, nullable: true}, "critical_after": {kind: kindNumber, nullable: true},
 	}
 	alertRuleChangeFields = map[string]fieldSpec{
 		"threshold": {kind: kindNumber}, "comparison": stringField,
 		"suppression_window": {kind: kindString, nullable: true}, "enabled": {kind: kindBool},
+		"critical_threshold": {kind: kindNumber, nullable: true}, "critical_after": {kind: kindNumber, nullable: true},
 	}
 	// Alert Engine (Task 19, ADR-0008). No tenant-defined text: the feature
 	// name is reachable through alert_rule_id. Times are RFC 3339 strings.
@@ -95,6 +98,8 @@ var (
 	alertReminderFields = map[string]fieldSpec{
 		"suppressed_until": {kind: kindString, nullable: true}, "last_notified_at": {kind: kindString, nullable: true},
 	}
+	// Task 39A (ADR-0029): before/after of a warning that became critical.
+	alertEscalatedFields = map[string]fieldSpec{"status": stringField, "severity": stringField}
 	// Alerts inbox (Task 33, ADR-0023): before/after of acknowledge and
 	// resolve, written by the alert-rule service with the user as actor.
 	alertStatusFields = map[string]fieldSpec{
@@ -178,6 +183,7 @@ var auditSchemas = map[string]map[string]actionSpec{
 	"alert": {
 		"alert.created":         {fields: alertCreatedFields, snapshot: true},
 		"alert.reminder_issued": {fields: alertReminderFields},
+		"alert.escalated":       {fields: alertEscalatedFields},
 		"alert.acknowledged":    {fields: alertStatusFields},
 		"alert.resolved":        {fields: alertStatusFields},
 	},

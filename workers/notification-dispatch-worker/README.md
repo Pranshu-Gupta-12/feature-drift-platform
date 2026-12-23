@@ -131,10 +131,12 @@ its timeout), completed records are committed, exit 0.
 only; httptest TLS receivers, `smtptest` and kfake stand in for real
 infrastructure and are never evidence for NS-81–NS-85.
 
-**Concept-drift alerts (Task 29, ADR-0019):** delivered unchanged. The
-email's "Feature" is the label, "Metric" the concept metric (for example
-`accuracy` or `cusum_accuracy`) and "Occurred at" the end of the breaching
-UTC day; Slack and PagerDuty texts are as for any alert.
+**Concept-drift alerts (Task 29, ADR-0019; Task 39A, ADR-0029).** For the
+accuracy metrics (for example `accuracy` or `cusum_accuracy`) the email says
+"Label" instead of "Feature" and "Day" (the UTC prediction day) instead of
+"Occurred at". The webhook body and the Slack and PagerDuty texts are as for
+any alert. A critical alert arrives with severity `critical` on every
+channel.
 
 ## Slack and PagerDuty (Task 21, ADR-0011)
 

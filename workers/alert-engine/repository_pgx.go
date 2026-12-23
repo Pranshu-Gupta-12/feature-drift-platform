@@ -6,11 +6,12 @@ package main
 //
 //	BEGIN
 //	alert_engine_rules: matching enabled rules ... ORDER BY id FOR NO KEY UPDATE OF r
+//	alert_engine_critical_settings: their escalation settings (Task 39A)
 //	alert_engine_states: their evaluation state (watermarks)
 //	per rule, in id order:
 //	  stale (window_start <= watermark) → nothing
 //	  otherwise evaluate; on breach lock the open alert (FOR UPDATE) and
-//	  insert or update it; on a new alert or a reminder write the audit
+//	  insert or update it; on a new alert, escalation or reminder write the audit
 //	  record (alert_engine_audit_add, same transaction) and the alert-event
 //	  outbox row; upsert the evaluation state
 //	COMMIT
@@ -51,15 +52,18 @@ import (
 )
 
 const (
-	severityWarning = "warning"
-	statusNew       = "new"
-	kindNew         = "new"
-	kindRenotify    = "renotify"
+	severityWarning  = "warning"
+	severityCritical = "critical"
+	statusNew        = "new"
+	statusEscalated  = "escalated"
+	kindNew          = "new"
+	kindRenotify     = "renotify"
+	kindEscalated    = "escalated"
 )
 
 // processResult counts the per-rule outcomes of one event.
 type processResult struct {
-	Rules, Stale, NoBreach, NewAlerts, Evidence, Reminders int
+	Rules, Stale, NoBreach, NewAlerts, Evidence, Reminders, Escalated int
 }
 
 type store struct {
@@ -86,9 +90,11 @@ type rule struct {
 	ID, Feature, Metric, Comparison, ModelID string
 	Threshold                                float64
 	Window                                   *string
+	Critical                                 criticalSettings
 }
 
-// Each step is one definer function of migration 0032 (Task 31, A1).
+// Each step is one definer function of migration 0032 (Task 31, A1) or 0039
+// (Task 39A).
 const rulesQuery = `
 SELECT id, feature_name, metric_type, threshold, comparison, suppression_window, model_id
   FROM alert_engine_rules($1::uuid, $2::uuid, $3::text[], $4::text[])`
@@ -96,12 +102,19 @@ SELECT id, feature_name, metric_type, threshold, comparison, suppression_window,
 const stateQuery = `
 SELECT alert_rule_id, last_window_start, consecutive_breaches FROM alert_engine_states($1::uuid[])`
 
+const criticalQuery = `
+SELECT alert_rule_id, critical_threshold, critical_after FROM alert_engine_critical_settings($1::uuid[])`
+
 const openAlertQuery = `
-SELECT id, status, suppressed_until, last_notified_at, breach_count FROM alert_engine_lock_open($1::uuid)`
+SELECT id, status, severity, suppressed_until, last_notified_at, breach_count FROM alert_engine_open_alert($1::uuid)`
 
 // Threshold and comparison at trigger are the locked rule's (the function
 // reads them from the same row this transaction loaded).
 const insertAlert = `SELECT alert_engine_alert_new($1::uuid, $2, $3, $4, $5)`
+
+const insertCriticalAlert = `SELECT alert_engine_alert_new_critical($1::uuid, $2, $3, $4, $5)`
+
+const updateEscalated = `SELECT alert_engine_alert_escalate($1::uuid, $2, $3, $4, $5, $6)`
 
 const updateEvidence = `SELECT alert_engine_alert_evidence($1::uuid, $2, $3, $4, false)`
 
@@ -120,7 +133,7 @@ const upsertState = `SELECT alert_engine_state_upsert($1::uuid, $2, $3, $4, $5, 
 const insertOutbox = `SELECT alert_engine_outbox_add($1::uuid, $2::uuid, $3, $4)`
 
 // alertEventID is the deterministic id of one notification: the new-alert
-// event and each reminder interval (identified by its window) differ; a
+// event, the escalation and each reminder interval (identified by its window) differ; a
 // retry of the same one reproduces the same id.
 func alertEventID(alertID, kind string, windowStart time.Time) string {
 	return uuidV5(alertEventNamespace, "alert-event|"+strings.ToLower(alertID)+"|"+kind+"|"+windowStart.UTC().Format(time.RFC3339))
@@ -175,6 +188,9 @@ func (s *store) process(ctx context.Context, ev *measurementEvent) (processResul
 	for i, r := range rules {
 		ids[i] = r.ID
 	}
+	if err := loadCritical(ctx, tx, ids, rules); err != nil {
+		return res, err
+	}
 	states := map[string]*evalState{}
 	srows, err := tx.Query(ctx, stateQuery, ids)
 	if err != nil {
@@ -219,13 +235,15 @@ func (s *store) process(ctx context.Context, ev *measurementEvent) (processResul
 		consecutive := nextConsecutive(state, breached)
 		w := ruleWindow(r.Window, s.defaultWindow)
 		if ev.Concept {
+			consecutive = nextConsecutiveDay(state, ev.WindowStart, breached)
 			w = conceptRuleWindow(r.Window, s.conceptWindow)
 		}
-		switch out := decide(decideState, open, ev.WindowStart, ev.WindowEnd, breached); out {
+		critical := breached && criticalBreach(r.Critical, r.Comparison, m.Value, consecutive)
+		switch out := escalate(decide(decideState, open, ev.WindowStart, ev.WindowEnd, breached), open, critical); out {
 		case outcomeNoBreach:
 			res.NoBreach++
 		case outcomeNewAlert:
-			if err := s.newAlert(actx, tx, principal, ev, r, m, consecutive, w); err != nil {
+			if err := s.newAlert(actx, tx, principal, ev, r, m, critical, consecutive, w); err != nil {
 				return res, err
 			}
 			res.NewAlerts++
@@ -243,6 +261,11 @@ func (s *store) process(ctx context.Context, ev *measurementEvent) (processResul
 				return res, err
 			}
 			res.Reminders++
+		case outcomeEscalated:
+			if err := s.escalated(actx, tx, principal, ev, r, m, open, consecutive, w); err != nil {
+				return res, err
+			}
+			res.Escalated++
 		default:
 			return res, fmt.Errorf("alert-engine: unexpected outcome %s", out)
 		}
@@ -263,10 +286,35 @@ func (s *store) process(ctx context.Context, ev *measurementEvent) (processResul
 	return res, nil
 }
 
+// loadCritical sets the escalation settings of the locked rules (Task 39A).
+func loadCritical(ctx context.Context, tx pgx.Tx, ids []string, rules []rule) error {
+	settings := map[string]criticalSettings{}
+	rows, err := tx.Query(ctx, criticalQuery, ids)
+	if err != nil {
+		return fmt.Errorf("alert-engine: load critical settings: %w", err)
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var id string
+		var c criticalSettings
+		if err := rows.Scan(&id, &c.Threshold, &c.After); err != nil {
+			return fmt.Errorf("alert-engine: load critical settings: %w", err)
+		}
+		settings[id] = c
+	}
+	if err := rows.Err(); err != nil {
+		return fmt.Errorf("alert-engine: load critical settings: %w", err)
+	}
+	for i := range rules {
+		rules[i].Critical = settings[rules[i].ID]
+	}
+	return nil
+}
+
 func lockOpenAlert(ctx context.Context, tx pgx.Tx, ruleID string) (*openAlert, error) {
 	var a openAlert
 	var suppressed, notified *time.Time
-	err := tx.QueryRow(ctx, openAlertQuery, ruleID).Scan(&a.ID, &a.Status, &suppressed, &notified, &a.BreachCount)
+	err := tx.QueryRow(ctx, openAlertQuery, ruleID).Scan(&a.ID, &a.Status, &a.Severity, &suppressed, &notified, &a.BreachCount)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, nil
 	}
@@ -282,10 +330,14 @@ func lockOpenAlert(ctx context.Context, tx pgx.Tx, ruleID string) (*openAlert, e
 	return &a, nil
 }
 
-func (s *store) newAlert(ctx context.Context, tx pgx.Tx, p audit.Principal, ev *measurementEvent, r rule, m measurement, consecutive int, w time.Duration) error {
+func (s *store) newAlert(ctx context.Context, tx pgx.Tx, p audit.Principal, ev *measurementEvent, r rule, m measurement, critical bool, consecutive int, w time.Duration) error {
 	until := ev.WindowEnd.Add(w)
+	insert, severity := insertAlert, severityWarning
+	if critical {
+		insert, severity = insertCriticalAlert, severityCritical
+	}
 	var alertID string
-	if err := tx.QueryRow(ctx, insertAlert, r.ID, ev.WindowStart, ev.WindowEnd, m.Value, until).Scan(&alertID); err != nil {
+	if err := tx.QueryRow(ctx, insert, r.ID, ev.WindowStart, ev.WindowEnd, m.Value, until).Scan(&alertID); err != nil {
 		return fmt.Errorf("alert-engine: insert alert: %w", err)
 	}
 	if err := s.hook("alert_written"); err != nil {
@@ -293,7 +345,7 @@ func (s *store) newAlert(ctx context.Context, tx pgx.Tx, p audit.Principal, ev *
 	}
 	after, err := json.Marshal(map[string]any{
 		"id": alertID, "alert_rule_id": r.ID, "model_version_id": ev.ModelVersionID,
-		"status": statusNew, "severity": severityWarning, "comparison_at_trigger": r.Comparison,
+		"status": statusNew, "severity": severity, "comparison_at_trigger": r.Comparison,
 		"first_window_start": rfc3339(ev.WindowStart), "window_end": rfc3339(ev.WindowEnd), "suppressed_until": rfc3339(until),
 		"threshold_at_trigger": r.Threshold, "observed_value": m.Value,
 	})
@@ -307,7 +359,7 @@ func (s *store) newAlert(ctx context.Context, tx pgx.Tx, p audit.Principal, ev *
 	if err := s.hook("audit_written"); err != nil {
 		return err
 	}
-	return s.outbox(ctx, tx, ev, r, m, alertID, kindNew, consecutive)
+	return s.outbox(ctx, tx, ev, r, m, alertID, kindNew, severity, statusNew, consecutive)
 }
 
 func (s *store) reminder(ctx context.Context, tx pgx.Tx, p audit.Principal, ev *measurementEvent, r rule, m measurement, open *openAlert, consecutive int, w time.Duration) error {
@@ -343,24 +395,62 @@ func (s *store) reminder(ctx context.Context, tx pgx.Tx, p audit.Principal, ev *
 	if err := s.hook("audit_written"); err != nil {
 		return err
 	}
-	return s.outbox(ctx, tx, ev, r, m, open.ID, kindRenotify, consecutive)
+	return s.outbox(ctx, tx, ev, r, m, open.ID, kindRenotify, open.Severity, open.Status, consecutive)
+}
+
+// escalated turns an open warning alert critical (Task 39A, ADR-0029): the
+// evidence of this breach, one notification at once and a fresh suppression
+// window, in the same transaction as the audit record.
+func (s *store) escalated(ctx context.Context, tx pgx.Tx, p audit.Principal, ev *measurementEvent, r rule, m measurement, open *openAlert, consecutive int, w time.Duration) error {
+	if _, err := tx.Exec(ctx, updateEscalated, open.ID, ev.WindowStart, ev.WindowEnd, m.Value, ev.WindowEnd.Add(w), ev.Concept); err != nil {
+		return fmt.Errorf("alert-engine: escalate alert: %w", err)
+	}
+	if err := s.hook("alert_written"); err != nil {
+		return err
+	}
+	before, err := json.Marshal(map[string]any{"status": open.Status, "severity": open.Severity})
+	if err != nil {
+		return fmt.Errorf("alert-engine: audit payload: %w", err)
+	}
+	after, err := json.Marshal(map[string]any{"status": statusEscalated, "severity": severityCritical})
+	if err != nil {
+		return fmt.Errorf("alert-engine: audit payload: %w", err)
+	}
+	if _, err := s.audit.Record(ctx, tx, p, audit.Event{Action: "alert.escalated", ResourceType: "alert", ResourceID: open.ID,
+		Summary: "Alert escalated by the alert engine", Before: before, After: after}); err != nil {
+		return fmt.Errorf("alert-engine: audit alert.escalated: %w", err)
+	}
+	if err := s.hook("audit_written"); err != nil {
+		return err
+	}
+	return s.outbox(ctx, tx, ev, r, m, open.ID, kindEscalated, severityCritical, statusEscalated, consecutive)
 }
 
 // outbox writes the notification intent: a serialized AlertTriggeredEvent
-// (existing contract; a reminder is status NEW with the same alert_id).
-func (s *store) outbox(ctx context.Context, tx pgx.Tx, ev *measurementEvent, r rule, m measurement, alertID, kind string, consecutive int) error {
+// (existing contract; a reminder repeats the alert's severity and status
+// with the same alert_id).
+func (s *store) outbox(ctx context.Context, tx pgx.Tx, ev *measurementEvent, r rule, m measurement, alertID, kind, severity, status string, consecutive int) error {
 	if consecutive > 1<<31-1 {
 		consecutive = 1<<31 - 1
 	}
+	// A revised older concept day may breach while the newest one does not.
+	consecutive = max(consecutive, 1)
 	eventID := alertEventID(alertID, kind, ev.WindowStart)
+	sev, st := eventsv1.AlertSeverity_ALERT_SEVERITY_WARNING, eventsv1.AlertStatus_ALERT_STATUS_NEW
+	if severity == severityCritical {
+		sev = eventsv1.AlertSeverity_ALERT_SEVERITY_CRITICAL
+	}
+	if status == statusEscalated {
+		st = eventsv1.AlertStatus_ALERT_STATUS_ESCALATED
+	}
 	payload, err := proto.MarshalOptions{Deterministic: true}.Marshal(&eventsv1.AlertTriggeredEvent{
 		Metadata: &eventsv1.EventMetadata{EventId: eventID, TenantId: ev.TenantID, TraceId: ev.TraceID,
 			OccurredAt: timestamppb.New(ev.WindowEnd)},
 		AlertId: alertID, AlertRuleId: r.ID, ModelId: r.ModelID, ModelVersionId: ev.ModelVersionID,
 		FeatureName: r.Feature, MetricType: r.Metric, Threshold: r.Threshold, ObservedValue: m.Value,
 		ConsecutiveBreachCount: int32(consecutive),
-		Severity:               eventsv1.AlertSeverity_ALERT_SEVERITY_WARNING,
-		Status:                 eventsv1.AlertStatus_ALERT_STATUS_NEW,
+		Severity:               sev,
+		Status:                 st,
 	})
 	if err != nil {
 		return fmt.Errorf("alert-engine: marshal alert event: %w", err)

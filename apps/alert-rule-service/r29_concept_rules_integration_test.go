@@ -38,6 +38,23 @@ func TestIntegration_ConceptRules(t *testing.T) {
 			t.Errorf("%s: %d %s", name, r.code, r.body)
 		}
 	}
+	// Task 39A (migration 0039): critical settings are stored, audited, cleared
+	// and refused on the real table.
+	crit := e.create(t, s, tok, map[string]interface{}{"feature_name": "is_fraud", "metric_type": "accuracy", "threshold": 0.8,
+		"comparison": "lt", "critical_threshold": 0.6, "critical_after": 3})
+	if crit.CriticalThreshold == nil || *crit.CriticalThreshold != 0.6 || crit.CriticalAfter == nil || *crit.CriticalAfter != 3 {
+		t.Fatalf("critical settings: %+v", crit)
+	}
+	critPath := rulePath(s.model, s.version, crit.ID)
+	if r := e.do(t, http.MethodPatch, critPath, tok, `{"threshold":0.5}`); r.code != http.StatusBadRequest {
+		t.Errorf("threshold past the critical one: %d %s", r.code, r.body)
+	}
+	if r := e.do(t, http.MethodPatch, critPath, tok, `{"critical_threshold":null,"threshold":0.5}`); r.code != http.StatusOK {
+		t.Errorf("clear: %d %s", r.code, r.body)
+	}
+	if rows := e.auditRows(t, s.tenant, crit.ID); len(rows) != 2 || rows[1].Action != "alert_rule.updated" {
+		t.Errorf("audit: %+v", rows)
+	}
 	// the deprecated version has no performance_spec
 	if r := e.do(t, http.MethodPost, rulesPath(s.model, s.deprecated), tok, map[string]interface{}{
 		"feature_name": "is_fraud", "metric_type": "accuracy", "threshold": 0.8, "comparison": "lt"}); r.code != http.StatusBadRequest {

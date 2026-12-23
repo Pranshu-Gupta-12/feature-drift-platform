@@ -80,10 +80,11 @@ exact fields its payload may carry and the JSON kind of each:
 | `reprocess_job.created` | after | `id`, `model_version_id`, `baseline_id` (UUID), `from`, `to` (UTC days), `detector_version` (nullable), `status` (string) (Task 28) |
 | `reprocess_job.cancelled` | before, after | `status` (string; after = `cancelled`, or `cancelling` for a running job, which stops after its current day; Task 28) |
 | `baseline.created` | after | `id`, `model_version_id` (UUID), `type`, `reference_pointer` (nullable string) |
-| `alert_rule.created`, `alert_rule.deleted` | after / before | `id`, `model_version_id` (UUID), `feature_name`, `metric_type`, `comparison` (string), `threshold` (number), `suppression_window` (nullable string), `enabled` (bool) |
-| `alert_rule.updated` | before, after | `threshold`, `comparison`, `suppression_window`, `enabled` |
+| `alert_rule.created`, `alert_rule.deleted` | after / before | `id`, `model_version_id` (UUID), `feature_name`, `metric_type`, `comparison` (string), `threshold` (number), `suppression_window` (nullable string), `critical_threshold`, `critical_after` (nullable number; Task 39A), `enabled` (bool) |
+| `alert_rule.updated` | before, after | `threshold`, `comparison`, `suppression_window`, `critical_threshold`, `critical_after`, `enabled` |
 | `alert.created` | after | `id`, `alert_rule_id`, `model_version_id` (UUID), `status`, `severity`, `comparison_at_trigger`, `first_window_start`, `window_end`, `suppressed_until` (string, RFC 3339 for times), `threshold_at_trigger`, `observed_value` (number) |
 | `alert.reminder_issued` | before, after | `suppressed_until`, `last_notified_at` (nullable string, RFC 3339) |
+| `alert.escalated` | before, after | `status`, `severity` (string) (Task 39A, the alert engine) |
 | `alert.acknowledged`, `alert.resolved` | before, after | `status` (string), `resolved_at` (nullable string, RFC 3339) (Task 33, the alert-rule service, the user as actor) |
 | `user.created`, `user.deleted` | after / before (snapshot) | `id` (UUID), `role`, `status` (strings) — never the e-mail or the SSO subject (Task 34, the RBAC service, the owner as actor) |
 | `user.role_changed` | before, after | `role` (string) (Task 34) |
@@ -164,7 +165,7 @@ new resource field cannot reach the audit payload by accident.
    Task 20: `notification_channel.created`, `notification_channel.verified`,
    `notification_channel.disabled`; Task 28: `reprocess_job.created`,
    `reprocess_job.cancelled`; Task 33: `alert.acknowledged`,
-   `alert.resolved`; Task 34: `user.created`, `user.role_changed`,
+   `alert.resolved`; Task 39A (system principal): `alert.escalated`; Task 34: `user.created`, `user.role_changed`,
    `user.deleted`; Task 35: `tenant.updated`, `api_key.created`,
    `api_key.rotated`, `api_key.revoked`; Task 36: `audit_export.created`.
 5. Payload: created → `After` = the full resource as returned to the

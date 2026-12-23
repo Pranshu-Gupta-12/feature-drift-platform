@@ -178,7 +178,7 @@ func (l *conceptLoop) once(ctx context.Context) (int, error) {
 		}
 		l.log.Info("concept day evaluated", "event", "concept_evaluated", "row", it.ID, "tenant_id", ev.TenantID,
 			"model_version_id", ev.ModelVersionID, "day", ev.WindowStart.Format("2006-01-02"), "rules", res.Rules,
-			"new_alerts", res.NewAlerts, "evidence", res.Evidence, "reminders", res.Reminders, "no_breach", res.NoBreach)
+			"new_alerts", res.NewAlerts, "evidence", res.Evidence, "reminders", res.Reminders, "escalated", res.Escalated, "no_breach", res.NoBreach)
 	}
 	return len(items), nil
 }

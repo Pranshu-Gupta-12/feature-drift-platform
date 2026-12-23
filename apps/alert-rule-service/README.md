@@ -27,6 +27,12 @@ locked as the alert engine locks it; `alert.acknowledged` /
 and updates only `status` and `resolved_at` (`0033`). It still does not
 evaluate rules or raise alerts.
 
+**Task 39A (alert escalation, migration `0039`,
+[ADR-0029](../../docs/architecture/ADR-0029-alert-escalation.md); complete,
+owner 2026-12-23).** A rule may have `critical_threshold` and `critical_after`; the
+alert engine turns its alert critical when a breach reaches either. Without
+them a rule works as before.
+
 ## Endpoints
 
 | Method | Path | RBAC action | Success |
@@ -36,9 +42,10 @@ evaluate rules or raise alerts.
 | `PATCH` | `/v1/models/{id}/versions/{version_id}/alert-rules/{rule_id}` | `alert_rule:update` | `200` + `AlertRule` |
 | `DELETE` | `/v1/models/{id}/versions/{version_id}/alert-rules/{rule_id}` | `alert_rule:delete` | `204`, no body |
 
-`AlertRule` has exactly eight fields, always present: `id`,
+`AlertRule` has exactly ten fields, always present: `id`,
 `model_version_id`, `feature_name`, `metric_type`, `threshold`,
-`comparison`, `suppression_window` (string or `null`) and `enabled`. It
+`comparison`, `suppression_window` (string or `null`),
+`critical_threshold` and `critical_after` (number or `null`) and `enabled`. It
 never includes `tenant_id`. The contract is in
 `packages/schema-contracts/openapi/openapi.yaml`.
 
@@ -50,7 +57,8 @@ never includes `tenant_id`. The contract is in
   - A non-integer, out-of-range or repeated parameter is a `400`.
   - A page past the end returns `[]`.
 - **Update** changes only the supplied fields (`threshold`, `comparison`,
-  `suppression_window` — `null` clears it — and `enabled`). The last write
+  `suppression_window`, `critical_threshold`, `critical_after` — `null` clears
+  these three — and `enabled`). The last write
   wins per field (no ETag or version column). `feature_name` and
   `metric_type` are immutable.
 - **Delete** of a rule referenced by `alerts` returns `409` ("disable it
@@ -93,6 +101,8 @@ Defined once in `validation.go`:
 | `threshold` | finite number; `psi`, `chi_squared` ≥ 0; `ks`, `js_divergence` in [0, 1]. A number out of float64 range (e.g. `1e400`) is a `400` |
 | `comparison` | `gt`, `gte`, `lt`, `lte` |
 | `suppression_window` | `<n>m` with n 5–10080 and a multiple of 5, or `<n>h` with n 1–168; no leading zeros; stored verbatim; `null` or absent means none |
+| `critical_threshold` | number in the metric's domain, strictly beyond `threshold`: above it for `gt`/`gte`, below it for `lt`/`lte` (also after a PATCH of either); `null` or absent means none (Task 39A) |
+| `critical_after` | whole number of breaches in a row, 2–10000 (prediction days for concept-drift rules); `null` or absent means none (Task 39A) |
 | `enabled` | boolean, default `true` |
 
 The metric set mirrors what the drift engine computes (see
@@ -219,8 +229,7 @@ go test -race ./...
 ## Limitations
 
 - Isolation is application-level (see above).
-- Deferred: dynamic thresholds (FR-6), consecutive-breach counts,
-  per-model (feature-less) rules and per-rule notification routing.
+- Deferred: dynamic thresholds (FR-6), per-model (feature-less) rules and per-rule notification routing.
 - Whether the bearer token is an ID token or a JWT access token is an
   open platform item (ADR-0007, O-1).
 - No health, metrics or tracing endpoints; observability is failure logs

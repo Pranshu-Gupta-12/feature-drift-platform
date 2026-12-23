@@ -259,6 +259,8 @@ type ruleSpec struct {
 	threshold                            float64
 	window                               *string
 	enabled                              bool
+	critical                             *float64 // Task 39A: needs migration 0039
+	criticalAfter                        *int
 }
 
 func (f *fixture) addRule(s ruleSpec) string {
@@ -281,6 +283,12 @@ func (f *fixture) addRule(s ruleSpec) string {
 		 VALUES ($1::uuid, $2::uuid, $3::uuid, $4, $5, $6, $7, $8, $9)`,
 		id, s.version, f.tenant, s.feature, s.metric, s.threshold, s.comparison, s.window, s.enabled); err != nil {
 		f.t.Fatalf("seed rule: %v", err)
+	}
+	if s.critical != nil || s.criticalAfter != nil {
+		if _, err := f.owner.Exec(context.Background(), `UPDATE alert_rules SET critical_threshold = $2, critical_after = $3 WHERE id = $1::uuid`,
+			id, s.critical, s.criticalAfter); err != nil {
+			f.t.Fatalf("seed rule: %v", err)
+		}
 	}
 	return id
 }

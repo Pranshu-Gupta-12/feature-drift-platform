@@ -105,6 +105,7 @@ type evalState struct {
 type openAlert struct {
 	ID              string
 	Status          string
+	Severity        string
 	SuppressedUntil time.Time
 	LastNotifiedAt  time.Time
 	BreachCount     int
@@ -127,6 +128,10 @@ const (
 	// outcomeReminder: breach at or after suppressed_until on a new or
 	// escalated alert — evidence, reminder notification, audit.
 	outcomeReminder
+	// outcomeEscalated: a critical breach on an open warning alert, inside
+	// the suppression window or not, acknowledged or not — the alert becomes
+	// critical and escalated, notification, audit (Task 39A, ADR-0029).
+	outcomeEscalated
 )
 
 func (o outcome) String() string {
@@ -141,6 +146,8 @@ func (o outcome) String() string {
 		return "evidence"
 	case outcomeReminder:
 		return "reminder"
+	case outcomeEscalated:
+		return "escalated"
 	}
 	return "unknown"
 }
@@ -164,6 +171,48 @@ func decide(state *evalState, open *openAlert, windowStart, windowEnd time.Time,
 		return outcomeReminder
 	}
 	return outcomeEvidence
+}
+
+// criticalSettings are a rule's optional escalation settings (Task 39A,
+// ADR-0029): nil = not set. The Alert Rule Service only stores a threshold
+// further out than the rule's own.
+type criticalSettings struct {
+	Threshold *float64
+	After     *int
+}
+
+// criticalBreach reports whether a breach is critical: the value also
+// breaches the critical threshold, or it is at least the After-th breach in
+// a row.
+func criticalBreach(c criticalSettings, comparison string, value float64, consecutive int) bool {
+	return (c.Threshold != nil && breaches(comparison, value, *c.Threshold)) ||
+		(c.After != nil && consecutive >= *c.After)
+}
+
+// escalate turns the decision for a critical breach of an open warning
+// alert into outcomeEscalated. A critical alert never escalates again and
+// never steps back; every other decision stands.
+func escalate(out outcome, open *openAlert, critical bool) outcome {
+	if critical && open != nil && open.Severity == severityWarning && (out == outcomeEvidence || out == outcomeReminder) {
+		return outcomeEscalated
+	}
+	return out
+}
+
+// nextConsecutiveDay is nextConsecutive for a concept day, which may be
+// evaluated again when labels arrive late: the newest day counts once, and an
+// older day does not change the count (Task 39A).
+func nextConsecutiveDay(state *evalState, day time.Time, breached bool) int {
+	if state == nil || day.After(state.LastWindowStart) {
+		return nextConsecutive(state, breached)
+	}
+	if day.Before(state.LastWindowStart) {
+		return state.ConsecutiveBreaches
+	}
+	if !breached {
+		return 0
+	}
+	return max(state.ConsecutiveBreaches, 1)
 }
 
 // nextConsecutive is the consecutive-breach count after this measurement.

@@ -94,28 +94,33 @@ func (r *pgxRepository) record(ctx context.Context, tx pgx.Tx, p *authmiddleware
 //
 // alertRuleAudit is the full rule (created → after, deleted → before).
 type alertRuleAudit struct {
-	ID                string  `json:"id"`
-	ModelVersionID    string  `json:"model_version_id"`
-	FeatureName       string  `json:"feature_name"`
-	MetricType        string  `json:"metric_type"`
-	Threshold         float64 `json:"threshold"`
-	Comparison        string  `json:"comparison"`
-	SuppressionWindow *string `json:"suppression_window"`
-	Enabled           bool    `json:"enabled"`
+	ID                string   `json:"id"`
+	ModelVersionID    string   `json:"model_version_id"`
+	FeatureName       string   `json:"feature_name"`
+	MetricType        string   `json:"metric_type"`
+	Threshold         float64  `json:"threshold"`
+	Comparison        string   `json:"comparison"`
+	SuppressionWindow *string  `json:"suppression_window"`
+	CriticalThreshold *float64 `json:"critical_threshold"`
+	CriticalAfter     *int     `json:"critical_after"`
+	Enabled           bool     `json:"enabled"`
 }
 
 func newAlertRuleAudit(a *AlertRule) alertRuleAudit {
 	return alertRuleAudit{ID: a.ID, ModelVersionID: a.ModelVersionID, FeatureName: a.FeatureName, MetricType: a.MetricType,
-		Threshold: a.Threshold, Comparison: a.Comparison, SuppressionWindow: a.SuppressionWindow, Enabled: a.Enabled}
+		Threshold: a.Threshold, Comparison: a.Comparison, SuppressionWindow: a.SuppressionWindow,
+		CriticalThreshold: a.CriticalThreshold, CriticalAfter: a.CriticalAfter, Enabled: a.Enabled}
 }
 
 // alertRuleChangeAudit holds the before or after values of the supplied
 // fields of an update. json.RawMessage keeps "absent" (nil, omitted) apart
-// from an explicit null suppression_window.
+// from an explicit null.
 type alertRuleChangeAudit struct {
 	Threshold         json.RawMessage `json:"threshold,omitempty"`
 	Comparison        json.RawMessage `json:"comparison,omitempty"`
 	SuppressionWindow json.RawMessage `json:"suppression_window,omitempty"`
+	CriticalThreshold json.RawMessage `json:"critical_threshold,omitempty"`
+	CriticalAfter     json.RawMessage `json:"critical_after,omitempty"`
 	Enabled           json.RawMessage `json:"enabled,omitempty"`
 }
 
@@ -137,17 +142,24 @@ func changeOf(patch RulePatch, a *AlertRule) (alertRuleChangeAudit, error) {
 	if patch.SuppressionSet {
 		set(&c.SuppressionWindow, a.SuppressionWindow)
 	}
+	if patch.CriticalThresholdSet {
+		set(&c.CriticalThreshold, a.CriticalThreshold)
+	}
+	if patch.CriticalAfterSet {
+		set(&c.CriticalAfter, a.CriticalAfter)
+	}
 	if patch.Enabled != nil {
 		set(&c.Enabled, a.Enabled)
 	}
 	return c, err
 }
 
-const ruleColumns = `id::text, model_version_id::text, feature_name, metric_type, threshold, comparison, suppression_window, enabled`
+const ruleColumns = `id::text, model_version_id::text, feature_name, metric_type, threshold, comparison, suppression_window, critical_threshold, critical_after, enabled`
 
 func scanRule(row pgx.Row) (*AlertRule, error) {
 	var a AlertRule
-	if err := row.Scan(&a.ID, &a.ModelVersionID, &a.FeatureName, &a.MetricType, &a.Threshold, &a.Comparison, &a.SuppressionWindow, &a.Enabled); err != nil {
+	if err := row.Scan(&a.ID, &a.ModelVersionID, &a.FeatureName, &a.MetricType, &a.Threshold, &a.Comparison, &a.SuppressionWindow,
+		&a.CriticalThreshold, &a.CriticalAfter, &a.Enabled); err != nil {
 		return nil, err
 	}
 	return &a, nil
@@ -177,10 +189,12 @@ func (r *pgxRepository) CreateRule(ctx context.Context, p *authmiddleware.Princi
 			return &SchemaValidationError{Field: *fe}
 		}
 		rule, err := scanRule(tx.QueryRow(ctx,
-			`INSERT INTO alert_rules (model_version_id, tenant_id, feature_name, metric_type, threshold, comparison, suppression_window, enabled)
-			 VALUES ($1::uuid, $2::uuid, $3, $4, $5, $6, $7, $8)
+			`INSERT INTO alert_rules (model_version_id, tenant_id, feature_name, metric_type, threshold, comparison, suppression_window,
+			                          critical_threshold, critical_after, enabled)
+			 VALUES ($1::uuid, $2::uuid, $3, $4, $5, $6, $7, $8, $9, $10)
 			 RETURNING `+ruleColumns,
-			versionID, p.TenantID, in.FeatureName, in.MetricType, in.Threshold, in.Comparison, in.SuppressionWindow, in.Enabled))
+			versionID, p.TenantID, in.FeatureName, in.MetricType, in.Threshold, in.Comparison, in.SuppressionWindow,
+			in.CriticalThreshold, in.CriticalAfter, in.Enabled))
 		if err != nil {
 			return fmt.Errorf("alert-rule-service: insert alert rule: %w", err)
 		}
@@ -233,7 +247,8 @@ func (r *pgxRepository) ListRules(ctx context.Context, tenantID, modelID, versio
 // lockRule loads a rule through the full parent chain and locks it.
 func lockRule(ctx context.Context, tx pgx.Tx, modelID, versionID, ruleID string) (*AlertRule, error) {
 	rule, err := scanRule(tx.QueryRow(ctx,
-		`SELECT r.id::text, r.model_version_id::text, r.feature_name, r.metric_type, r.threshold, r.comparison, r.suppression_window, r.enabled
+		`SELECT r.id::text, r.model_version_id::text, r.feature_name, r.metric_type, r.threshold, r.comparison, r.suppression_window,
+		        r.critical_threshold, r.critical_after, r.enabled
 		   FROM alert_rules r
 		   JOIN model_versions mv ON mv.id = r.model_version_id
 		  WHERE r.id = $1::uuid AND r.model_version_id = $2::uuid AND mv.model_id = $3::uuid
@@ -268,6 +283,9 @@ func (r *pgxRepository) UpdateRule(ctx context.Context, p *authmiddleware.Princi
 			}
 			return &SchemaValidationError{Field: fieldError{Field: "suppression_window", Message: msg}}
 		}
+		if fe := patch.checkCritical(old); fe != nil {
+			return &SchemaValidationError{Field: *fe}
+		}
 		var sets []string
 		args := []any{ruleID}
 		add := func(col string, v any) {
@@ -282,6 +300,12 @@ func (r *pgxRepository) UpdateRule(ctx context.Context, p *authmiddleware.Princi
 		}
 		if patch.SuppressionSet {
 			add("suppression_window", patch.SuppressionWindow)
+		}
+		if patch.CriticalThresholdSet {
+			add("critical_threshold", patch.CriticalThreshold)
+		}
+		if patch.CriticalAfterSet {
+			add("critical_after", patch.CriticalAfter)
 		}
 		if patch.Enabled != nil {
 			add("enabled", *patch.Enabled)

@@ -279,7 +279,7 @@ func (h *apiHandlers) Export(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	f, errs := parseFilter(func(k string) (string, bool) { v, ok := body[k]; return v, ok })
-	now := h.now().UTC().Truncate(time.Second)
+	now := h.now().UTC() // not rounded: entries of the same second belong to the export
 	if f.To == nil {
 		f.To = &now
 	}

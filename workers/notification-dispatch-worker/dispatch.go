@@ -347,8 +347,26 @@ func str(p *string) string {
 	return *p
 }
 
+// conceptMetrics are the daily accuracy metrics of the batch worker (Task 29,
+// ADR-0019); each but label_count also has a cusum_ form. Their feature_name
+// is a label and their window is one prediction day.
+var conceptMetrics = map[string]bool{"accuracy": true, "f1": true, "auc": true, "brier": true, "ece": true, "macro_f1": true, "label_count": true}
+
+func isConceptMetric(m string) bool { return conceptMetrics[strings.TrimPrefix(m, "cusum_")] }
+
+// predictionDay is the UTC day whose window ends at occurredAt (midnight
+// after the day), or occurredAt itself when it is not a time.
+func predictionDay(occurredAt *string) string {
+	t, err := time.Parse(time.RFC3339, str(occurredAt))
+	if err != nil {
+		return str(occurredAt)
+	}
+	return t.UTC().Add(-time.Nanosecond).Format("2006-01-02")
+}
+
 // emailBody carries the §5.4 fields as plain text; tenant-derived values
-// have control characters stripped.
+// have control characters stripped. Accuracy alerts name the label and the
+// prediction day (Task 39A, ADR-0029); every other text is unchanged.
 func emailBody(ev *dispatchEvent, s alertSnapshot) string {
 	clean := delivery.SanitizeText
 	var b strings.Builder
@@ -360,12 +378,21 @@ func emailBody(ev *dispatchEvent, s alertSnapshot) string {
 	line("Alert rule", s.AlertRuleID)
 	line("Model", s.ModelID)
 	line("Model version", s.ModelVersionID)
-	line("Feature", s.FeatureName)
+	concept := isConceptMetric(s.MetricType)
+	if concept {
+		line("Label", s.FeatureName)
+	} else {
+		line("Feature", s.FeatureName)
+	}
 	line("Metric", s.MetricType)
 	line("Threshold", num(s.Threshold))
 	line("Observed value", num(s.ObservedValue))
 	line("Consecutive breaches", fmt.Sprint(s.ConsecutiveBreachCount))
-	line("Occurred at", str(s.OccurredAt))
+	if concept {
+		line("Day", predictionDay(s.OccurredAt))
+	} else {
+		line("Occurred at", str(s.OccurredAt))
+	}
 	line("Event", s.EventID)
 	line("Notification", ev.NotificationID)
 	line("Schema version", "1")

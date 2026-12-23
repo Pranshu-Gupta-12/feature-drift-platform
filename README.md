@@ -6,9 +6,9 @@ predictions and delayed ground-truth labels, measures data drift and concept
 drift continuously and nightly, raises alerts, notifies people, and lets them
 acknowledge and resolve those alerts in a web dashboard.
 
-**Status:** Tasks 0–38 are complete and verified. Every run of the
+**Status:** Tasks 0–39A are complete and verified. Every run of the
 verification pipeline starts the real stack (PostgreSQL, TimescaleDB, Kafka,
-Redis, MinIO, Temporal, Keycloak, Envoy) and checks **541 requirements; the
+Redis, MinIO, Temporal, Keycloak, Envoy) and checks **554 requirements; the
 latest run passed with 0 failures** — see [How it is tested](#how-it-is-tested).
 It has not been deployed to a production environment.
 
@@ -30,6 +30,9 @@ It has not been deployed to a production environment.
   with results kept apart from the live series.
 - **Alert** on rules over drift and concept metrics, with suppression and
   reminders, and **notify** by email, signed webhook, Slack or PagerDuty.
+- **Escalate:** each rule can say when its warning becomes critical — at a
+  worse value, or after a number of breaches in a row. People are told at
+  once, and only once, even if the warning was already acknowledged.
 - **Act** in the dashboard: drift charts, reprocessing jobs, and an alerts
   inbox to acknowledge and resolve alerts.
 - **Sign up and manage a team:** people sign up through Keycloak and get their
@@ -118,7 +121,7 @@ flowchart LR
 The full design is in
 [`docs/architecture/Feature_Drift_Detection_Platform_EDD.md`](docs/architecture/Feature_Drift_Detection_Platform_EDD.md),
 and every significant decision is recorded as an ADR in
-[`docs/architecture/`](docs/architecture/README.md) (ADR-0001 to ADR-0028).
+[`docs/architecture/`](docs/architecture/README.md) (ADR-0001 to ADR-0029).
 
 ## Engineering highlights
 
@@ -179,10 +182,12 @@ verification pipeline,
 [`fddp-task20-verify`](https://github.com/Pranshu-Gupta-12/fddp-task20-verify)
 ([runs](https://github.com/Pranshu-Gupta-12/fddp-task20-verify/actions)),
 builds this code, starts the real infrastructure and evaluates a checklist of
-**541 requirements** across Tasks 0–38, including end-to-end scenarios such as:
+**554 requirements** across Tasks 0–39A, including end-to-end scenarios such as:
 
 - a breach raises an alert, the webhook is notified, a user acknowledges and
   resolves it through the gateway, and the next breach opens a new alert;
+- a warning becomes critical by value and by days in a row; the alert engine
+  is killed right after, and still exactly one message goes out for each;
 - two tenants' data, alerts and notifications never cross;
 - the narrowed database logins are refused everything outside their job;
 - reprocessing jobs, the nightly batch and concept-drift alerting on real

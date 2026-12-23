@@ -133,7 +133,7 @@ func (e *evaluator) handle(ctx context.Context, r *kgo.Record) error {
 		if err == nil {
 			e.log.Info("measurement event evaluated", append(attrs, "event", "measurement_evaluated", "rules", res.Rules,
 				"stale", res.Stale, "no_breach", res.NoBreach, "new_alerts", res.NewAlerts, "evidence_updates", res.Evidence,
-				"reminders", res.Reminders)...)
+				"reminders", res.Reminders, "escalated", res.Escalated)...)
 			return nil
 		}
 		retryable, reason := classify(err)

@@ -1,6 +1,6 @@
 # Feature Drift Detection Platform — Monorepo
 
-> **Build log.** This file is the task-by-task development record (Tasks 0–38),
+> **Build log.** This file is the task-by-task development record (Tasks 0–39A),
 > kept as written during development. Some "not yet" items further down were
 > built in later tasks; the current overview is the top-level [README](README.md).
 
@@ -179,6 +179,14 @@ rows is sent twice). Migration `0038` adds the jobs table and a
 definer-functions-only login for the worker. Not included: labels in bulk,
 own timestamps, a dashboard screen, customers' own buckets. **Complete**
 (owner, 2026-12-23); `0038` is approved for deployment.
+
+**Task 39A** (Alert escalation, ADR-0029): an alert rule may say when its
+alert becomes critical, by value or by breaches in a row (owner decision G2).
+The alert then escalates once, with one notification at once, even when it
+was acknowledged. E-mails about accuracy name the label and the day.
+Migration `0039`. Not included: a dashboard screen to edit rules, different
+channels per severity. **Complete** (owner, 2026-12-23); `0039` is approved
+for deployment.
 
 What exists:
 

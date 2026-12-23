@@ -776,6 +776,20 @@ self-checked. Deploy: apply `0038` (after `0024` and `0026`), set the
 password, then the ingestion service with the API and the worker, then the
 gateway and Envoy.
 
+## Alert escalation (Task 39A, `0039`)
+
+`0039_alert_escalation.sql`
+([ADR-0029](../../docs/architecture/ADR-0029-alert-escalation.md)):
+`alert_rules.critical_threshold` (strictly beyond `threshold` in the rule's
+direction) and `critical_after` (2–10000), both nullable; the
+`alert_event_outbox` kind `escalated`; four definer functions for
+`fddp_alert_engine` (and `fddp_app`, for the pinned kits), which escalate
+only an open warning alert, once; `alert_engine_audit_add` also takes
+`alert.escalated`. The other functions of `0032` stay, so an older engine
+keeps working. No login or table grant changes; refused before `0032`;
+self-checked. Deploy: apply `0039`, then the alert engine and the dispatch
+worker, then the alert-rule service.
+
 ## Deployment approval
 
 Approval records the owner's permission to apply a migration to a
@@ -808,6 +822,7 @@ own headers keep their original status text; this list is authoritative.
 | `0031_worker_functions.sql` | **Approved for deployment**: deploy the notification service (with its router login), dispatch worker, stream worker, audit service and baseline-stats worker first (they fail their database calls until `0031` exists), then apply it as a superuser after `0024` and `0026` (it refuses a missing or unsafe login); the previous versions of those services stop working once it is applied, so both go out in one window. Removes every table, column and sequence privilege of the five logins and adds their definer functions; no table, column or policy change; no new login or password. Its header's "NOT APPROVED" text predates this approval | owner, 2026-12-20, Task 30 T30-12 |
 | `0032_alert_engine_functions.sql` | **Approved for deployment**: deploy the new alert engine first (it retries its database calls until `0032` exists), stop every previous engine, then apply it as a superuser after `0030` and `0031` (it refuses a missing or unsafe `fddp_app` or engine login); a previous engine still running would quarantine every event it reads, so both go out in one window. Removes every table and sequence privilege of `fddp_alert_engine` and adds its ten definer functions; no table, column or policy change; no new login or password. Its header's "NOT APPROVED" text predates this approval | owner, 2026-12-20, Task 31 T31-12 |
 | `0033_alerts_api.sql` | **Approved for deployment**: apply as a superuser after `0019` and `0026` (it refuses a missing or unsafe `fddp_alert_rules`); safe on its own, since nothing uses the new rights until the alert-rule service and the gateway are deployed next, then the dashboard (a service deployed before `0033` answers 500 on the two alert operations only). Grants `fddp_alert_rules` SELECT on `alerts` and UPDATE of `status` and `resolved_at`, adds one index; no table, column, policy or function change; no new login or password. Its header's "NOT APPROVED" text predates this approval | owner, 2026-12-21, Task 33 T33-14 |
+| `0039_alert_escalation.sql` | **Approved for deployment**: apply as a superuser after `0032` (it refuses otherwise), then the alert engine and the dispatch worker, then the alert-rule service. Adds two nullable columns with CHECKs to `alert_rules` (a brief lock; existing rows stay valid), one outbox kind, four definer functions and one audit action. Its header's "NOT APPROVED" text predates this approval | owner, 2026-12-23, Task 39A T39A-12 |
 | `0038_batch_upload.sql` | **Approved for deployment**: apply as a superuser after `0024` and `0026` (it refuses an unsafe `fddp_batch_upload`), set its password, then the ingestion service with the batch API and worker, then the gateway and Envoy. Adds one login, table `batch_upload_jobs` with row-level security, two indexes, narrow SELECT and column INSERT for `fddp_ingestion` and four definer functions for the worker only. Its header's "NOT APPROVED" text predates this approval | owner, 2026-12-23, Task 38 T38-14 |
 | `0037_usage_metering.sql` | **Approved for deployment**: apply as a superuser after `0013` and `0026` (it refuses an unsafe `fddp_usage` or `fddp_usage_meter`), set the two passwords, then the billing service, then the gateway and Envoy. Adds the two logins, one column, table `usage_meter_offsets` with row-level security and four definer functions for the meter only. Its header's "NOT APPROVED" text predates this approval | owner, 2026-12-23, Task 37 T37-12 |
 | `0036_audit_log_api.sql` | **Approved for deployment**: apply as a superuser after `0017` and `0026` (it refuses an unsafe `fddp_audit_reader` or `fddp_audit_exporter`), set the two passwords, then the audit service with the API and the export worker, then the gateway and Envoy. Adds the two logins, table `audit_exports` with row-level security, six definer functions for the exporter only and one index. Its header's "NOT APPROVED" text predates this approval | owner, 2026-12-23, Task 36 T36-12 |

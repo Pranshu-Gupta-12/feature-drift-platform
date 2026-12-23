@@ -248,11 +248,13 @@ export type AlertRule = {
     threshold: number;
     comparison: 'gt' | 'gte' | 'lt' | 'lte';
     suppression_window: string | null;
+    critical_threshold: number | null;
+    critical_after: number | null;
     enabled: boolean;
 };
 
 /**
- * feature_name must be a key of the model version's feature_schema and is at most 256 bytes of UTF-8 without NUL. metric_type must suit the feature type: number → psi or ks; string or boolean → chi_squared or js_divergence. Threshold domains: psi and chi_squared ≥ 0; ks and js_divergence between 0 and 1 inclusive. suppression_window is minutes (5–10080, a multiple of 5) or hours (1–168), without leading zeros; null or absent means none. Concept-drift rules (Task 29, ADR-0019): with accuracy, f1, auc, brier, ece, macro_f1, label_count or cusum_<metric>, feature_name is a target label of the version's performance_spec and the metric must suit it (binary: accuracy, f1, label_count, and auc, brier, ece with a score; multiclass: accuracy, macro_f1, label_count; cusum_ of an allowed metric); thresholds are between 0 and 1 for the ratio metrics and ≥ 0 for label_count and cusum_*; suppression_window is days (1d–30d), absent means 7 days. Such a rule is evaluated on the nightly concept-drift values of each UTC day, including days revised by late labels within 30 days; cusum_<metric> gte 5 alerts on a change point.
+ * feature_name must be a key of the model version's feature_schema and is at most 256 bytes of UTF-8 without NUL. metric_type must suit the feature type: number → psi or ks; string or boolean → chi_squared or js_divergence. Threshold domains: psi and chi_squared ≥ 0; ks and js_divergence between 0 and 1 inclusive. suppression_window is minutes (5–10080, a multiple of 5) or hours (1–168), without leading zeros; null or absent means none. Concept-drift rules (Task 29, ADR-0019): with accuracy, f1, auc, brier, ece, macro_f1, label_count or cusum_<metric>, feature_name is a target label of the version's performance_spec and the metric must suit it (binary: accuracy, f1, label_count, and auc, brier, ece with a score; multiclass: accuracy, macro_f1, label_count; cusum_ of an allowed metric); thresholds are between 0 and 1 for the ratio metrics and ≥ 0 for label_count and cusum_*; suppression_window is days (1d–30d), absent means 7 days. Such a rule is evaluated on the nightly concept-drift values of each UTC day, including days revised by late labels within 30 days; cusum_<metric> gte 5 alerts on a change point. Critical alerts (Task 39A, ADR-0029): an alert is a warning until a breach also passes critical_threshold (same domain; above threshold for gt and gte, below it for lt and lte) or is the critical_after-th breach in a row (measurements, or prediction days for concept-drift rules). It then becomes critical and escalated once, with one notification at once; an acknowledged alert has to be acknowledged again. null or absent means not set; with neither, the alert stays a warning.
  *
  */
 export type AlertRuleCreateRequest = {
@@ -261,17 +263,21 @@ export type AlertRuleCreateRequest = {
     threshold: number;
     comparison: 'gt' | 'gte' | 'lt' | 'lte';
     suppression_window?: string | null;
+    critical_threshold?: number | null;
+    critical_after?: number | null;
     enabled?: boolean;
 };
 
 /**
- * At least one field. The same rules as AlertRuleCreateRequest apply; threshold and suppression_window are checked against the rule's stored metric_type (days only for concept-drift rules), and a null suppression_window clears it.
+ * At least one field. The same rules as AlertRuleCreateRequest apply; threshold and suppression_window are checked against the rule's stored metric_type (days only for concept-drift rules), and a null suppression_window, critical_threshold or critical_after clears it. The critical_threshold the rule has after the update must still lie beyond its threshold.
  *
  */
 export type AlertRuleUpdateRequest = {
     threshold?: number;
     comparison?: 'gt' | 'gte' | 'lt' | 'lte';
     suppression_window?: string | null;
+    critical_threshold?: number | null;
+    critical_after?: number | null;
     enabled?: boolean;
 };
 

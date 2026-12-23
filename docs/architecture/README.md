@@ -289,3 +289,10 @@ sequentially.
   only checks every row and sends the good ones, resuming after a crash;
   migration `0038`; 41 built operations. Amends ADR-0012, ADR-0013 and
   ADR-0018.
+- [`ADR-0029-alert-escalation.md`](ADR-0029-alert-escalation.md)
+  — **Accepted** (owner, 2026-12-23; Task 39A **complete**; owner decision
+  G2 "Customer sets it"; the rest from earlier decisions; migration approved
+  for deployment): an alert rule may have a critical value and a
+  number of breaches in a row; its warning then becomes critical once, with
+  one notification at once; accuracy e-mails say "Label" and "Day";
+  migration `0039`. Amends ADR-0008, ADR-0019 and ADR-0023.

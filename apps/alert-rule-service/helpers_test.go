@@ -111,7 +111,8 @@ func (f *fakeRepo) CreateRule(ctx context.Context, p *authmiddleware.Principal, 
 		return nil, &SchemaValidationError{Field: *fe}
 	}
 	r := AlertRule{ID: newUUIDNoT(), ModelVersionID: strings.ToLower(versionID), FeatureName: in.FeatureName, MetricType: in.MetricType,
-		Threshold: in.Threshold, Comparison: in.Comparison, SuppressionWindow: in.SuppressionWindow, Enabled: in.Enabled}
+		Threshold: in.Threshold, Comparison: in.Comparison, SuppressionWindow: in.SuppressionWindow,
+		CriticalThreshold: in.CriticalThreshold, CriticalAfter: in.CriticalAfter, Enabled: in.Enabled}
 	if err := f.record(ctx, p, "alert_rule.created", r.ID, nil, newAlertRuleAudit(&r)); err != nil {
 		return nil, err
 	}
@@ -188,7 +189,16 @@ func (f *fakeRepo) UpdateRule(ctx context.Context, p *authmiddleware.Principal, 
 		}
 		return nil, &SchemaValidationError{Field: fieldError{Field: "suppression_window", Message: msg}}
 	}
+	if fe := patch.checkCritical(&r.rule); fe != nil {
+		return nil, &SchemaValidationError{Field: *fe}
+	}
 	next := r.rule
+	if patch.CriticalThresholdSet {
+		next.CriticalThreshold = patch.CriticalThreshold
+	}
+	if patch.CriticalAfterSet {
+		next.CriticalAfter = patch.CriticalAfter
+	}
 	if patch.Threshold != nil {
 		next.Threshold = *patch.Threshold
 	}
@@ -451,16 +461,17 @@ func (l *logBuf) String() string {
 // ---- contract shape check (AC-13) ----
 
 // assertAlertRuleShape decodes one JSON object and checks it has exactly
-// the 8 AlertRule fields with the contract's types and enums.
+// the 10 AlertRule fields with the contract's types and enums.
 func assertAlertRuleShape(t *testing.T, raw json.RawMessage) {
 	t.Helper()
 	var m map[string]json.RawMessage
 	if err := json.Unmarshal(raw, &m); err != nil {
 		t.Fatalf("not an object: %s", raw)
 	}
-	want := []string{"id", "model_version_id", "feature_name", "metric_type", "threshold", "comparison", "suppression_window", "enabled"}
+	want := []string{"id", "model_version_id", "feature_name", "metric_type", "threshold", "comparison", "suppression_window",
+		"critical_threshold", "critical_after", "enabled"}
 	if len(m) != len(want) {
-		t.Fatalf("AlertRule has %d fields, want 8: %s", len(m), raw)
+		t.Fatalf("AlertRule has %d fields, want 10: %s", len(m), raw)
 	}
 	str := func(k string) string {
 		var s string

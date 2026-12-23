@@ -84,7 +84,7 @@ describe("Alerts view (signed in)", () => {
     const hostile = "<img src=x onerror=alert(1)>";
     const seen = stub({
       "GET /v1/alerts": () =>
-        json({ alerts: [alert({ status: "new", severity: "critical" }), alert({ status: "acknowledged", feature_name: hostile }), alert({ status: "resolved", resolved_at: "2026-12-20T11:00:00Z" })] }),
+        json({ alerts: [alert({ status: "escalated", severity: "critical" }), alert({ status: "acknowledged", feature_name: hostile }), alert({ status: "resolved", resolved_at: "2026-12-20T11:00:00Z" })] }),
     });
     const { container } = render(<App />);
     await screen.findByTestId("session-bar");
@@ -92,7 +92,7 @@ describe("Alerts view (signed in)", () => {
     await loadAlerts();
     const rows = screen.getAllByTestId("alert-row");
     expect(rows).toHaveLength(3);
-    expect(rows[0]!.textContent).toContain("New");
+    expect(rows[0]!.textContent).toContain("Escalated");
     expect(rows[0]!.textContent).toContain("critical");
     expect(rows[0]!.textContent).toContain("age · psi");
     expect(rows[0]!.textContent).toContain("0.42 (rule ≥ 0.25)");

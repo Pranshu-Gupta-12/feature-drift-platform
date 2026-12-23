@@ -48,8 +48,10 @@ window_start, computed_by, chunk), `tenant_id` of the persisted window,
 (feature, metric) pair in exactly one chunk, record key = lowercase hex
 SHA-256 of `lower(tenant):lower(model_version)`. Delivery is
 at-least-once. `AlertTriggeredEvent` is unchanged; the Alert Engine
-publishes it to `alerts.triggered` (a reminder carries status NEW and the
-same `alert_id` with a new, deterministic `event_id`).
+publishes it to `alerts.triggered` (a reminder repeats the alert's severity
+and status and the same `alert_id` with a new, deterministic `event_id`;
+since Task 39A an escalation is one more event, CRITICAL and ESCALATED, and
+`AlertRule` has `critical_threshold` and `critical_after`).
 
 Task 20 ([ADR-0009](../../docs/architecture/ADR-0009-notification-service.md),
 Accepted 2026-12-10) adds no proto change. `NotificationDispatchEvent` carries **ids

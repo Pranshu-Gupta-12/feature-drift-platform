@@ -22,24 +22,27 @@ var (
 // SchemaValidationError is a 400 that can only be decided inside the
 // tenant transaction, after the parent chain is confirmed: a feature
 // missing from the version's feature_schema, a metric unsuited to the
-// feature type, or a new threshold outside the stored metric's domain.
+// feature type, a new threshold outside the stored metric's domain, or a
+// critical threshold that does not lie beyond the threshold (Task 39A).
 type SchemaValidationError struct{ Field fieldError }
 
 func (e *SchemaValidationError) Error() string {
 	return "alert-rule-service: invalid " + e.Field.Field
 }
 
-// AlertRule is the openapi.yaml AlertRule response: exactly 8 fields,
+// AlertRule is the openapi.yaml AlertRule response: exactly 10 fields,
 // always present; never tenant_id.
 type AlertRule struct {
-	ID                string  `json:"id"`
-	ModelVersionID    string  `json:"model_version_id"`
-	FeatureName       string  `json:"feature_name"`
-	MetricType        string  `json:"metric_type"`
-	Threshold         float64 `json:"threshold"`
-	Comparison        string  `json:"comparison"`
-	SuppressionWindow *string `json:"suppression_window"`
-	Enabled           bool    `json:"enabled"`
+	ID                string   `json:"id"`
+	ModelVersionID    string   `json:"model_version_id"`
+	FeatureName       string   `json:"feature_name"`
+	MetricType        string   `json:"metric_type"`
+	Threshold         float64  `json:"threshold"`
+	Comparison        string   `json:"comparison"`
+	SuppressionWindow *string  `json:"suppression_window"`
+	CriticalThreshold *float64 `json:"critical_threshold"`
+	CriticalAfter     *int     `json:"critical_after"`
+	Enabled           bool     `json:"enabled"`
 }
 
 // Repository is the PostgreSQL boundary. Every mutation receives the

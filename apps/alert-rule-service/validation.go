@@ -132,6 +132,25 @@ func thresholdInDomain(metric string, t float64) bool {
 	return ok && !math.IsNaN(t) && !math.IsInf(t, 0) && t >= d.min && t <= d.max
 }
 
+// Bounds of critical_after (migration 0039 enforces the same ones).
+const minCriticalAfter, maxCriticalAfter = 2, 10000
+
+// criticalThresholdFits reports whether critical lies in the metric's
+// domain and strictly beyond threshold in the rule's direction, so an alert
+// is always a warning before (or at the same time as) it is critical.
+func criticalThresholdFits(metric, comparison string, threshold, critical float64) bool {
+	if !thresholdInDomain(metric, critical) {
+		return false
+	}
+	switch comparison {
+	case "gt", "gte":
+		return critical > threshold
+	case "lt", "lte":
+		return critical < threshold
+	}
+	return false
+}
+
 // Fixed messages: they never echo a submitted value.
 const (
 	msgBodyUTF8          = "request body must be valid UTF-8"
@@ -146,7 +165,7 @@ const (
 	msgMetricUnsuited    = "metric_type does not suit the feature's type"
 	msgThresholdDomain   = "threshold is outside the domain of the metric"
 	msgSuppression       = "suppression_window must be minutes such as 30m (5-10080, a multiple of 5) or hours such as 2h (1-168), without leading zeros"
-	msgUpdateEmpty       = "at least one of threshold, comparison, suppression_window, enabled is required"
+	msgUpdateEmpty       = "at least one of threshold, comparison, suppression_window, critical_threshold, critical_after, enabled is required"
 	msgImmutableField    = "is immutable and cannot be changed"
 	msgServerManaged     = "is managed by the server and must not be supplied"
 	msgPageTooLarge      = "page is too large"
@@ -159,6 +178,9 @@ const (
 	msgConceptUnsuited    = "metric_type does not suit the target (binary: accuracy, f1, label_count, and auc, brier, ece with a score; multiclass: accuracy, macro_f1, label_count; cusum_ of an allowed metric)"
 	msgConceptSuppression = "suppression_window must be days such as 7d (1-30) for a concept-drift metric"
 	msgComparisonEnum     = "comparison must be one of gt, gte, lt, lte"
+	// Task 39A (ADR-0029).
+	msgCriticalThreshold = "critical_threshold must be a number in the metric's domain beyond threshold (above it for gt and gte, below it for lt and lte), or null"
+	msgCriticalAfter     = "critical_after must be a whole number of breaches in a row between 2 and 10000, or null"
 )
 
 var serverManagedFields = map[string]bool{"id": true, "tenant_id": true, "model_version_id": true}
@@ -243,6 +265,8 @@ type createRequest struct {
 	Threshold         *float64        `json:"threshold"`
 	Comparison        *string         `json:"comparison"`
 	SuppressionWindow json.RawMessage `json:"suppression_window"`
+	CriticalThreshold *float64        `json:"critical_threshold"`
+	CriticalAfter     *int            `json:"critical_after"`
 	Enabled           *bool           `json:"enabled"`
 }
 
@@ -253,6 +277,8 @@ type NewRule struct {
 	Threshold         float64
 	Comparison        string
 	SuppressionWindow *string
+	CriticalThreshold *float64
+	CriticalAfter     *int
 	Enabled           bool
 }
 
@@ -327,6 +353,16 @@ func validateCreate(raw []byte) (NewRule, []fieldError) {
 		errs = append(errs, fieldError{Field: "suppression_window", Message: msg})
 	}
 	out.SuppressionWindow = sw
+	// Judged only against a valid metric, threshold and comparison: their
+	// own errors are reported first.
+	if len(errs) == 0 && req.CriticalThreshold != nil &&
+		!criticalThresholdFits(out.MetricType, out.Comparison, out.Threshold, *req.CriticalThreshold) {
+		errs = append(errs, fieldError{Field: "critical_threshold", Message: msgCriticalThreshold})
+	}
+	if req.CriticalAfter != nil && !criticalAfterValid(*req.CriticalAfter) {
+		errs = append(errs, fieldError{Field: "critical_after", Message: msgCriticalAfter})
+	}
+	out.CriticalThreshold, out.CriticalAfter = req.CriticalThreshold, req.CriticalAfter
 	out.Enabled = true
 	if req.Enabled != nil {
 		out.Enabled = *req.Enabled
@@ -415,23 +451,50 @@ func checkFeature(featureSchema []byte, featureName, metric string) *fieldError 
 // Update (AlertRuleUpdateRequest)
 // ---------------------------------------------------------------------
 
+func criticalAfterValid(n int) bool { return n >= minCriticalAfter && n <= maxCriticalAfter }
+
 // updateRequest keeps raw values so an absent field and an explicit null
 // can be told apart.
 type updateRequest struct {
 	Threshold         json.RawMessage `json:"threshold"`
 	Comparison        json.RawMessage `json:"comparison"`
 	SuppressionWindow json.RawMessage `json:"suppression_window"`
+	CriticalThreshold json.RawMessage `json:"critical_threshold"`
+	CriticalAfter     json.RawMessage `json:"critical_after"`
 	Enabled           json.RawMessage `json:"enabled"`
 }
 
 // RulePatch is a statically valid update. A nil pointer means "not
-// supplied"; SuppressionSet with a nil SuppressionWindow means "clear".
+// supplied"; a ...Set flag with a nil value means "clear".
 type RulePatch struct {
-	Threshold         *float64
-	Comparison        *string
-	SuppressionSet    bool
-	SuppressionWindow *string
-	Enabled           *bool
+	Threshold            *float64
+	Comparison           *string
+	SuppressionSet       bool
+	SuppressionWindow    *string
+	CriticalThresholdSet bool
+	CriticalThreshold    *float64
+	CriticalAfterSet     bool
+	CriticalAfter        *int
+	Enabled              *bool
+}
+
+// checkCritical: the critical threshold the rule will have after the patch
+// must suit the metric, comparison and threshold it will have (Task 39A).
+func (p RulePatch) checkCritical(old *AlertRule) *fieldError {
+	critical, threshold, comparison := old.CriticalThreshold, old.Threshold, old.Comparison
+	if p.CriticalThresholdSet {
+		critical = p.CriticalThreshold
+	}
+	if p.Threshold != nil {
+		threshold = *p.Threshold
+	}
+	if p.Comparison != nil {
+		comparison = *p.Comparison
+	}
+	if critical != nil && !criticalThresholdFits(old.MetricType, comparison, threshold, *critical) {
+		return &fieldError{Field: "critical_threshold", Message: msgCriticalThreshold}
+	}
+	return nil
 }
 
 var immutableFields = map[string]bool{"feature_name": true, "metric_type": true}
@@ -472,6 +535,18 @@ func validateUpdate(raw []byte) (RulePatch, []fieldError) {
 			p.SuppressionSet, p.SuppressionWindow = true, sw
 		}
 	}
+	if len(req.CriticalThreshold) > 0 {
+		p.CriticalThresholdSet = true
+		if json.Unmarshal(req.CriticalThreshold, &p.CriticalThreshold) != nil {
+			errs = append(errs, fieldError{Field: "critical_threshold", Message: msgCriticalThreshold})
+		}
+	}
+	if len(req.CriticalAfter) > 0 {
+		p.CriticalAfterSet = true
+		if json.Unmarshal(req.CriticalAfter, &p.CriticalAfter) != nil || (p.CriticalAfter != nil && !criticalAfterValid(*p.CriticalAfter)) {
+			errs = append(errs, fieldError{Field: "critical_after", Message: msgCriticalAfter})
+		}
+	}
 	if len(req.Enabled) > 0 {
 		var e bool
 		if isNull(req.Enabled) || json.Unmarshal(req.Enabled, &e) != nil {
@@ -483,7 +558,7 @@ func validateUpdate(raw []byte) (RulePatch, []fieldError) {
 	if len(errs) > 0 {
 		return RulePatch{}, errs
 	}
-	if p.Threshold == nil && p.Comparison == nil && !p.SuppressionSet && p.Enabled == nil {
+	if p.Threshold == nil && p.Comparison == nil && !p.SuppressionSet && !p.CriticalThresholdSet && !p.CriticalAfterSet && p.Enabled == nil {
 		return RulePatch{}, []fieldError{{Field: "body", Message: msgUpdateEmpty}}
 	}
 	return p, nil

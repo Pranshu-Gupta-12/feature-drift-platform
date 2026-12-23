@@ -23,6 +23,14 @@ tenant from the stored rule or alert, in the same one transaction per event, wit
 points. Audit records are built and validated by `audit.Recorder.Prepare` and written through
 `alert_engine_audit_add`. A stolen password can now only do this service's job, for any tenant.
 
+**Task 39A (alert escalation, migration `0039`,
+[ADR-0029](../../docs/architecture/ADR-0029-alert-escalation.md); complete, owner 2026-12-23).** A rule may say when
+its alert becomes critical: `critical_threshold` and `critical_after` (breaches in a row). An open warning
+alert then becomes `critical` and `escalated` once, with one notification at once, acknowledged or not.
+Four more functions: `alert_engine_critical_settings`, `alert_engine_open_alert` (instead of
+`alert_engine_lock_open`), `alert_engine_alert_new_critical` and `alert_engine_alert_escalate`. For
+concept-drift rules a prediction day evaluated again counts once.
+
 **Purpose (EDD §11, §19, §21):** the Alert Evaluation Engine. It evaluates
 the drift measurements the stream worker publishes against enabled static
 alert rules, maintains alerts with PostgreSQL-enforced deduplication and
@@ -111,16 +119,20 @@ watermark: a measurement whose `window_start` is not after it is a no-op
 | Case | Effect |
 |---|---|
 | No breach | Watermark advances; consecutive count resets; an open alert stays open (no auto-resolve) |
-| Breach, no open alert | New alert (`new`, `warning`) with evidence and trigger values; `suppressed_until = window_end + W`; audit `alert.created`; outbox `new` |
-| Breach, open alert, `window_end < suppressed_until` | Evidence only (`last_*`, `breach_count`): no notification, no audit record |
-| Breach, open `new`/`escalated` alert, `window_end ≥ suppressed_until` (inclusive) | Evidence; reminder: `suppressed_until = window_end + W`; audit `alert.reminder_issued`; outbox `renotify` (status NEW, same `alert_id`, new deterministic `event_id`) |
-| Breach, `acknowledged` alert | Evidence only, never a reminder |
+| Breach, no open alert | New alert (`new`; `warning`, or `critical` when the breach is critical) with evidence and trigger values; `suppressed_until = window_end + W`; audit `alert.created`; outbox `new` |
+| Critical breach, open `warning` alert (also suppressed or `acknowledged`) | Evidence; `critical`, `escalated`; `suppressed_until = window_end + W`; audit `alert.escalated`; outbox `escalated` |
+| Other breach, open alert, `window_end < suppressed_until` | Evidence only (`last_*`, `breach_count`): no notification, no audit record |
+| Other breach, open `new`/`escalated` alert, `window_end ≥ suppressed_until` (inclusive) | Evidence; reminder: `suppressed_until = window_end + W`; audit `alert.reminder_issued`; outbox `renotify` (the alert's severity and status, same `alert_id`, new deterministic `event_id`) |
+| Other breach, `acknowledged` alert | Evidence only, never a reminder |
 
 `W` is the rule's `suppression_window` or, when it is NULL,
 `ALERT_ENGINE_DEFAULT_SUPPRESSION_WINDOW` (default `1h`). All times are
-event time (window ends), so replay is deterministic. Severity is always
-`warning`; there is no escalation and no automatic resolution (user
-acknowledge/resolve belongs to the future Alerts API). At most one open
+event time (window ends), so replay is deterministic. A breach is critical
+when its value also breaches the rule's `critical_threshold` or it is at
+least the `critical_after`-th in a row; without these settings severity
+stays `warning`. An alert escalates once and never steps back; there is no
+automatic resolution (users acknowledge and resolve through the alert-rule
+service, Task 33). At most one open
 alert per rule is enforced by the partial unique index of migration `0019`.
 
 **Atomicity and delivery.** The alert row, evaluation state, audit record
@@ -165,12 +177,12 @@ connections per pool. No throughput or latency target is asserted.
 
 ## Compliance audit (FR-11, owner decision D12)
 
-`alert.created` and `alert.reminder_issued` are recorded through
+`alert.created`, `alert.escalated` and `alert.reminder_issued` are recorded through
 `packages/audit` with principal `NewSystemPrincipal(<tenant>, "alert-engine")`
 (actor type `system`), the measurement's trace id, and payloads without
 tenant-defined text. Evidence-only updates are not audited. The guarantee
 is the platform's existing one: atomic with the change, append-only for
-runtime roles (`fddp_alert_engine` can only add its own two actions, through
+runtime roles (`fddp_alert_engine` can only add its own three actions, through
 `alert_engine_audit_add`;
 `audit_log_pointers` is append-only). **Privileged database or
 object-storage administrators are outside the guarantee** (no hash chain,
@@ -218,9 +230,8 @@ passwords and DSNs are never logged.
   `computed_stats` is filled; since r8 `workers/baseline-stats-worker`
   (ADR-0010) fills them, so the full path from predictions to alerts exists.
 - The Notification Service (Task 20) consumes `alerts.triggered` and
-  delivers alerts. No Alerts API exists yet, so users cannot list,
-  acknowledge or resolve alerts: alerts stay open and reminders repeat once
-  per suppression window.
+  delivers alerts. An alert stays open, and its reminders repeat once per
+  suppression window, until a user acknowledges or resolves it.
 - Since Task 31, `fddp_alert_engine` reaches data only through its definer
   functions, which take the tenant from the stored rule or alert; its
   password still allows this service's job for any tenant. The relay role

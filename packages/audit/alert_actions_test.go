@@ -25,7 +25,8 @@ func recordAs(p Principal, e Event) (*fakeTx, error) {
 }
 
 func TestAlertActions_AcceptedFromTheEngineSystemPrincipal(t *testing.T) {
-	for name, e := range map[string]Event{"created": alertCreated(), "reminder": alertReminder()} {
+	for name, e := range map[string]Event{"created": alertCreated(), "reminder": alertReminder(),
+		"escalated": validEvents()["alert.escalated"]} {
 		tx, err := recordAs(enginePrincipal(), e)
 		if err != nil {
 			t.Fatalf("%s rejected: %v", name, err)

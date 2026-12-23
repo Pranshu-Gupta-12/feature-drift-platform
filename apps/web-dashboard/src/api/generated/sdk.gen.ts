@@ -2,7 +2,7 @@
 
 import type { Client, ClientMeta, Options as Options2, RequestResult, TDataShape } from './client';
 import { client } from './client.gen';
-import type { CancelReprocessJobData, CancelReprocessJobErrors, CancelReprocessJobResponses, CreateAlertRuleData, CreateAlertRuleErrors, CreateAlertRuleResponses, CreateApiKeyData, CreateApiKeyErrors, CreateApiKeyResponses, CreateBaselineData, CreateBaselineResponses, CreateModelData, CreateModelResponses, CreateModelVersionData, CreateModelVersionResponses, CreateNotificationChannelData, CreateNotificationChannelErrors, CreateNotificationChannelResponses, DeleteAlertRuleData, DeleteAlertRuleErrors, DeleteAlertRuleResponses, DeleteApiKeyData, DeleteApiKeyErrors, DeleteApiKeyResponses, DeleteUserData, DeleteUserErrors, DeleteUserResponses, DisableNotificationChannelData, DisableNotificationChannelErrors, DisableNotificationChannelResponses, ExportAuditLogData, ExportAuditLogResponses, GetBaselineData, GetBaselineResponses, GetDriftTimeSeriesData, GetDriftTimeSeriesErrors, GetDriftTimeSeriesResponses, GetFeatureDistributionData, GetFeatureDistributionErrors, GetModelData, GetModelResponses, GetReprocessJobData, GetReprocessJobErrors, GetReprocessJobResponses, GetTenantData, GetTenantHealthData, GetTenantHealthResponses, GetTenantResponses, GetUsageData, GetUsageResponses, IngestPredictionsData, IngestPredictionsErrors, IngestPredictionsResponses, InviteUserData, InviteUserErrors, InviteUserResponses, ListAlertRulesData, ListAlertRulesErrors, ListAlertRulesResponses, ListAlertsData, ListAlertsErrors, ListAlertsResponses, ListAuditLogData, ListAuditLogResponses, ListBaselinesData, ListBaselinesErrors, ListBaselinesResponses, ListInvoicesData, ListInvoicesResponses, ListModelsData, ListModelsResponses, ListReprocessJobsData, ListReprocessJobsErrors, ListReprocessJobsResponses, RegisterBatchUploadData, RegisterBatchUploadResponses, RotateApiKeyData, RotateApiKeyErrors, RotateApiKeyResponses, SubmitGroundTruthData, SubmitGroundTruthErrors, SubmitGroundTruthResponses, SuspendTenantData, SuspendTenantResponses, TriggerReprocessData, TriggerReprocessErrors, TriggerReprocessResponses, UpdateAlertData, UpdateAlertErrors, UpdateAlertResponses, UpdateAlertRuleData, UpdateAlertRuleErrors, UpdateAlertRuleResponses, UpdateModelVersionData, UpdateModelVersionResponses, UpdateTenantData, UpdateTenantErrors, UpdateTenantResponses, UpdateUserRoleData, UpdateUserRoleErrors, UpdateUserRoleResponses, VerifyNotificationChannelData, VerifyNotificationChannelErrors, VerifyNotificationChannelResponses } from './types.gen';
+import type { CancelReprocessJobData, CancelReprocessJobErrors, CancelReprocessJobResponses, CreateAlertRuleData, CreateAlertRuleErrors, CreateAlertRuleResponses, CreateApiKeyData, CreateApiKeyErrors, CreateApiKeyResponses, CreateBaselineData, CreateBaselineResponses, CreateModelData, CreateModelResponses, CreateModelVersionData, CreateModelVersionResponses, CreateNotificationChannelData, CreateNotificationChannelErrors, CreateNotificationChannelResponses, DeleteAlertRuleData, DeleteAlertRuleErrors, DeleteAlertRuleResponses, DeleteApiKeyData, DeleteApiKeyErrors, DeleteApiKeyResponses, DeleteUserData, DeleteUserErrors, DeleteUserResponses, DisableNotificationChannelData, DisableNotificationChannelErrors, DisableNotificationChannelResponses, DownloadAuditLogExportData, DownloadAuditLogExportErrors, DownloadAuditLogExportResponses, ExportAuditLogData, ExportAuditLogErrors, ExportAuditLogResponses, GetAuditLogExportData, GetAuditLogExportErrors, GetAuditLogExportResponses, GetBaselineData, GetBaselineResponses, GetDriftTimeSeriesData, GetDriftTimeSeriesErrors, GetDriftTimeSeriesResponses, GetFeatureDistributionData, GetFeatureDistributionErrors, GetModelData, GetModelResponses, GetReprocessJobData, GetReprocessJobErrors, GetReprocessJobResponses, GetTenantData, GetTenantHealthData, GetTenantHealthResponses, GetTenantResponses, GetUsageData, GetUsageResponses, IngestPredictionsData, IngestPredictionsErrors, IngestPredictionsResponses, InviteUserData, InviteUserErrors, InviteUserResponses, ListAlertRulesData, ListAlertRulesErrors, ListAlertRulesResponses, ListAlertsData, ListAlertsErrors, ListAlertsResponses, ListAuditLogData, ListAuditLogErrors, ListAuditLogResponses, ListBaselinesData, ListBaselinesErrors, ListBaselinesResponses, ListInvoicesData, ListInvoicesResponses, ListModelsData, ListModelsResponses, ListReprocessJobsData, ListReprocessJobsErrors, ListReprocessJobsResponses, RegisterBatchUploadData, RegisterBatchUploadResponses, RotateApiKeyData, RotateApiKeyErrors, RotateApiKeyResponses, SubmitGroundTruthData, SubmitGroundTruthErrors, SubmitGroundTruthResponses, SuspendTenantData, SuspendTenantResponses, TriggerReprocessData, TriggerReprocessErrors, TriggerReprocessResponses, UpdateAlertData, UpdateAlertErrors, UpdateAlertResponses, UpdateAlertRuleData, UpdateAlertRuleErrors, UpdateAlertRuleResponses, UpdateModelVersionData, UpdateModelVersionResponses, UpdateTenantData, UpdateTenantErrors, UpdateTenantResponses, UpdateUserRoleData, UpdateUserRoleErrors, UpdateUserRoleResponses, VerifyNotificationChannelData, VerifyNotificationChannelErrors, VerifyNotificationChannelResponses } from './types.gen';
 
 export type Options<TData extends TDataShape = TDataShape, ThrowOnError extends boolean = boolean, TResponse = unknown> = Options2<TData, ThrowOnError, TResponse> & {
     /**
@@ -420,19 +420,53 @@ export const deleteApiKey = <ThrowOnError extends boolean = false>(options: Opti
 
 /**
  * List audit log entries (filterable, paginated)
+ *
+ * The caller's workspace's audit entries, newest first, filtered by action, resource type, resource id and time (`from` inclusive, `to` exclusive). Owner only (RBAC read on `audit_log`); human credentials only (Task 36, ADR-0026).
+ *
  */
-export const listAuditLog = <ThrowOnError extends boolean = false>(options?: Options<ListAuditLogData, ThrowOnError>): RequestResult<ListAuditLogResponses, unknown, ThrowOnError> => (options?.client ?? client).get<ListAuditLogResponses, unknown, ThrowOnError>({
-    security: [{ name: 'X-Api-Key', type: 'apiKey' }],
+export const listAuditLog = <ThrowOnError extends boolean = false>(options?: Options<ListAuditLogData, ThrowOnError>): RequestResult<ListAuditLogResponses, ListAuditLogErrors, ThrowOnError> => (options?.client ?? client).get<ListAuditLogResponses, ListAuditLogErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
     url: '/audit-log',
     ...options
 });
 
 /**
  * Trigger an async audit log export job
+ *
+ * Starts an export of the workspace's audit entries as JSON Lines (one entry per line, oldest first), at most 366 days; `from` defaults to 365 days before `to`, `to` to now. Poll `getAuditLogExport`, then download with `downloadAuditLogExport`; the file is kept 7 days. Owner only (RBAC create on `audit_log`); human credentials only; audited as `audit_export.created` (Task 36, ADR-0026).
+ *
  */
-export const exportAuditLog = <ThrowOnError extends boolean = false>(options?: Options<ExportAuditLogData, ThrowOnError>): RequestResult<ExportAuditLogResponses, unknown, ThrowOnError> => (options?.client ?? client).post<ExportAuditLogResponses, unknown, ThrowOnError>({
-    security: [{ name: 'X-Api-Key', type: 'apiKey' }],
+export const exportAuditLog = <ThrowOnError extends boolean = false>(options?: Options<ExportAuditLogData, ThrowOnError>): RequestResult<ExportAuditLogResponses, ExportAuditLogErrors, ThrowOnError> => (options?.client ?? client).post<ExportAuditLogResponses, ExportAuditLogErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
     url: '/export/audit-log',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options?.headers
+    }
+});
+
+/**
+ * Get an audit log export job
+ *
+ * The export's status (pending, running, completed, failed, expired), its row count and when it finished and expires. Owner only (RBAC read on `audit_log`); another workspace's or a missing job is 404 (Task 36).
+ *
+ */
+export const getAuditLogExport = <ThrowOnError extends boolean = false>(options: Options<GetAuditLogExportData, ThrowOnError>): RequestResult<GetAuditLogExportResponses, GetAuditLogExportErrors, ThrowOnError> => (options.client ?? client).get<GetAuditLogExportResponses, GetAuditLogExportErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/export/audit-log/{job_id}',
+    ...options
+});
+
+/**
+ * Download a completed audit log export
+ *
+ * The export file, JSON Lines. 409 until the job is completed (or when it failed); 410 after it expired (7 days). Owner only (RBAC read on `audit_log`); another workspace's or a missing job is 404 (Task 36).
+ *
+ */
+export const downloadAuditLogExport = <ThrowOnError extends boolean = false>(options: Options<DownloadAuditLogExportData, ThrowOnError>): RequestResult<DownloadAuditLogExportResponses, DownloadAuditLogExportErrors, ThrowOnError> => (options.client ?? client).get<DownloadAuditLogExportResponses, DownloadAuditLogExportErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/export/audit-log/{job_id}/download',
     ...options
 });
 

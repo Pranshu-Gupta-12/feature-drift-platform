@@ -65,6 +65,11 @@ resources:
   # only the Owner has "CRUD all", so only the Owner may read and update
   # them. A second recorded deviation; every other role is denied.
   - tenant
+  # Task 36 (ADR-0026): the audit log (GET /v1/audit-log, the export and its
+  # download). EDD §23 draws no audit node; only the Owner has "CRUD all",
+  # so only the Owner may read it and request an export. A third recorded
+  # deviation; every other role is denied.
+  - audit_log
 
 grants:
   owner:
@@ -76,6 +81,7 @@ grants:
     "user/role_management": [create, read, update, delete]
     notification_channel: [create, read, update, delete]
     tenant: [read, update]
+    audit_log: [create, read]
 
   admin:
     "model/model_version": [create, read, update, delete]

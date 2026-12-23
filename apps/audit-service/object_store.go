@@ -137,3 +137,46 @@ func isNotFound(err error) bool {
 	var ae smithy.APIError
 	return errors.As(err, &ae) && (ae.ErrorCode() == "NotFound" || ae.ErrorCode() == "NoSuchKey" || ae.ErrorCode() == "NoSuchBucket")
 }
+
+// fileStore is what the Task 36 export worker and API need: whole export
+// files (JSON Lines), streamed back on download, deleted after 7 days.
+type fileStore interface {
+	PutFile(ctx context.Context, key string, body []byte, contentType string) error
+	Open(ctx context.Context, key string) (io.ReadCloser, int64, bool, error)
+	Delete(ctx context.Context, key string) error
+}
+
+func (s *s3Store) PutFile(ctx context.Context, key string, body []byte, contentType string) error {
+	_, err := s.client.PutObject(ctx, &s3.PutObjectInput{
+		Bucket: aws.String(s.bucket), Key: aws.String(key), Body: bytes.NewReader(body),
+		ContentLength: aws.Int64(int64(len(body))), ContentType: aws.String(contentType),
+	})
+	if err != nil {
+		return fmt.Errorf("put export file: %w", err)
+	}
+	return nil
+}
+
+// Open returns the object's body (the caller closes it) and its size, or
+// found=false when it does not exist.
+func (s *s3Store) Open(ctx context.Context, key string) (io.ReadCloser, int64, bool, error) {
+	out, err := s.client.GetObject(ctx, &s3.GetObjectInput{Bucket: aws.String(s.bucket), Key: aws.String(key)})
+	if err != nil {
+		if isNotFound(err) {
+			return nil, 0, false, nil
+		}
+		return nil, 0, false, fmt.Errorf("open export file: %w", err)
+	}
+	var size int64
+	if out.ContentLength != nil {
+		size = *out.ContentLength
+	}
+	return out.Body, size, true, nil
+}
+
+func (s *s3Store) Delete(ctx context.Context, key string) error {
+	if _, err := s.client.DeleteObject(ctx, &s3.DeleteObjectInput{Bucket: aws.String(s.bucket), Key: aws.String(key)}); err != nil && !isNotFound(err) {
+		return fmt.Errorf("delete export file: %w", err)
+	}
+	return nil
+}

@@ -67,11 +67,44 @@ sink (fddp_audit_writer, consumer group "audit"; Task 30, migration 0031: no tab
   it. An operator re-drives it by clearing `quarantined_at` (as the table
   owner) once the cause is fixed.
 
+## Audit log API and export (Task 36)
+
+[ADR-0026](../../docs/architecture/ADR-0026-audit-log-api.md). Two more
+loops, both off by default (an existing deployment runs as before; Kafka
+is needed only by the relay and the sink):
+
+- **API** (`AUDIT_API_ENABLED`, login `fddp_audit_reader`, OIDC behind the
+  active-tenant guard, owner only via the policy resource `audit_log`):
+  `GET /v1/audit-log` (filters `action`, `resource_type`, `resource_id`,
+  `from`, `to`; `page`, `page_size` ≤ 200; newest first),
+  `POST /v1/export/audit-log` (202; default the last 365 days, at most
+  366), `GET /v1/export/audit-log/{job_id}` (status) and
+  `GET /v1/export/audit-log/{job_id}/download` (JSON Lines; 409 not
+  finished, 410 expired, 404 another workspace's). Requesting an export is
+  audited (`audit_export.created`).
+- **Export worker** (`AUDIT_EXPORT_ENABLED`, login `fddp_audit_exporter`,
+  no table privilege, migration `0036`'s definer functions only): claims a
+  pending job, reads that job's tenant's entries oldest first, writes
+  `exports/<tenant>/<job>.jsonl` (at most 100,000 rows) to the audit
+  bucket, marks it completed; deletes files after 7 days.
+
+| Variable | Default | Meaning |
+|---|---|---|
+| `AUDIT_API_ENABLED` / `AUDIT_EXPORT_ENABLED` | `false` / `false` | Task 36 loops |
+| `PORT` | `8080` | the API's port |
+| `AUDIT_API_POSTGRES_USER` / `_PASSWORD` | `fddp_audit_reader` / — | the API's login |
+| `AUDIT_EXPORT_POSTGRES_USER` / `_PASSWORD` | `fddp_audit_exporter` / — | the worker's login |
+| `OIDC_ISSUER_URL`, `OIDC_CLIENT_ID` (+ `OIDC_TENANT_CLAIM`, `OIDC_ROLE_CLAIM`) | — | required with the API |
+| `AUDIT_EXPORT_POLL_INTERVAL` | `2s` | how often the worker looks for a job |
+
+The object storage settings below are required by the API and the worker
+too.
+
 ## Configuration
 
 | Variable | Default | Notes |
 |---|---|---|
-| `AUDIT_RELAY_ENABLED` / `AUDIT_SINK_ENABLED` | `true` / `true` | at least one must be true |
+| `AUDIT_RELAY_ENABLED` / `AUDIT_SINK_ENABLED` | `true` / `true` | at least one of the four loops (with the Task 36 API and export worker) must be enabled |
 | `POSTGRES_HOST` / `POSTGRES_PORT` / `POSTGRES_DB` / `POSTGRES_SSLMODE` | `localhost` / `5432` / `fddp` / `disable` | shared by both pools |
 | `AUDIT_RELAY_POSTGRES_USER` / `AUDIT_RELAY_POSTGRES_PASSWORD` | `fddp_audit_relay` / — | password required when the relay is enabled |
 | `AUDIT_SINK_POSTGRES_USER` / `AUDIT_SINK_POSTGRES_PASSWORD` | `fddp_audit_writer` / — | password required when the sink is enabled |

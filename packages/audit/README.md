@@ -90,6 +90,7 @@ exact fields its payload may carry and the JSON kind of each:
 | `tenant.updated` | before, after | the changed settings: `name` (string), `retention_policy` (object) (Task 35, the RBAC service) |
 | `api_key.created` | after (snapshot) | `id` (UUID), `scopes` (string, space-separated), `rotated_from` (nullable UUID) — never the key or its hash (Task 35) |
 | `api_key.rotated`, `api_key.revoked` | before, after | `revoked_at` (nullable string, RFC 3339) (Task 35) |
+| `audit_export.created` | after (snapshot) | `id` (UUID), `from`, `to` (strings, RFC 3339), `action`, `resource_type`, `resource_id` (nullable strings) (Task 36, the audit service's API, the owner as actor) |
 | `notification_channel.created` | after | `id` (UUID), `type` (string), `verified`, `disabled` (bool), `created_at` (string, RFC 3339) |
 | `notification_channel.verified` | before, after | `verified` (bool), `verified_at` (nullable string, RFC 3339) |
 | `notification_channel.disabled` | before, after | `disabled_at` (nullable string, RFC 3339) |
@@ -165,7 +166,7 @@ new resource field cannot reach the audit payload by accident.
    `reprocess_job.cancelled`; Task 33: `alert.acknowledged`,
    `alert.resolved`; Task 34: `user.created`, `user.role_changed`,
    `user.deleted`; Task 35: `tenant.updated`, `api_key.created`,
-   `api_key.rotated`, `api_key.revoked`.
+   `api_key.rotated`, `api_key.revoked`; Task 36: `audit_export.created`.
 5. Payload: created → `After` = the full resource as returned to the
    client; updated → `Before` and `After` of the changed fields; deleted →
    `Before` = the full resource — each built from an audit DTO whose

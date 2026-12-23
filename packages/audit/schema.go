@@ -139,6 +139,14 @@ var (
 		"id": uuidField, "scopes": stringField, "rotated_from": {kind: kindUUID, nullable: true},
 	}
 	apiKeyRevokedAtFields = map[string]fieldSpec{"revoked_at": {kind: kindString, nullable: true}}
+	// Audit log export (Task 36, ADR-0026): the request and its filters,
+	// written by the audit service's API with the owner as actor.
+	auditExportFields = map[string]fieldSpec{
+		"id": uuidField, "from": stringField, "to": stringField,
+		"action":        {kind: kindString, nullable: true},
+		"resource_type": {kind: kindString, nullable: true},
+		"resource_id":   {kind: kindString, nullable: true},
+	}
 )
 
 // auditSchemas: resource type → action → allowlist. The single source of
@@ -190,6 +198,10 @@ var auditSchemas = map[string]map[string]actionSpec{
 		"api_key.created": {fields: apiKeyCreatedFields, snapshot: true},
 		"api_key.rotated": {fields: apiKeyRevokedAtFields},
 		"api_key.revoked": {fields: apiKeyRevokedAtFields},
+	},
+	// Task 36: created = an export request (snapshot after).
+	"audit_export": {
+		"audit_export.created": {fields: auditExportFields, snapshot: true},
 	},
 	"notification_channel": {
 		"notification_channel.created":  {fields: notificationChannelCreatedFields, snapshot: true},

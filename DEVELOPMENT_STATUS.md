@@ -1,6 +1,6 @@
 # Feature Drift Detection Platform — Monorepo
 
-> **Build log.** This file is the task-by-task development record (Tasks 0–35),
+> **Build log.** This file is the task-by-task development record (Tasks 0–36),
 > kept as written during development. Some "not yet" items further down were
 > built in later tasks; the current overview is the top-level [README](README.md).
 
@@ -148,6 +148,16 @@ keeps the old key working for 24 hours (owner decision K1), which the auth
 middleware now honours. Migration `0035` gives the service exactly these
 rights. Not included: listing keys, key names or expiry reminders, a
 dashboard screen. **Complete** (owner, 2026-12-22); `0035` is approved for
+deployment.
+
+**Task 36** (Audit log API and export, ADR-0026): the audit service now
+serves the audit trail it has always recorded: the workspace owner lists
+and filters it, and requests an export (by default the last 12 months)
+that a background worker writes as a JSON Lines file; the owner checks its
+status and downloads it, for 7 days. Migration `0036` adds a read-only
+login for the API and a definer-functions-only login for the worker.
+Usage metering is split into Task 37. Not included: a dashboard screen,
+other formats. **Complete** (owner, 2026-12-23); `0036` is approved for
 deployment.
 
 What exists:

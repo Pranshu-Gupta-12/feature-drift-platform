@@ -98,7 +98,7 @@ func envoyCluster(t *testing.T, routes []envoyRoute, path string) string {
 // route sends a path to a service that does not own it.
 func TestEnvoyRoutes_MatchTheRouteTable(t *testing.T) {
 	_, routes := loadEnvoy(t)
-	fill := strings.NewReplacer("{id}", "6f1c", "{version_id}", "9a2b", "{baseline_id}", "b3", "{rule_id}", "r4", "{feature}", "age")
+	fill := strings.NewReplacer("{id}", "6f1c", "{version_id}", "9a2b", "{baseline_id}", "b3", "{rule_id}", "r4", "{feature}", "age", "{job_id}", "j5")
 	for _, op := range builtOperations {
 		path := fill.Replace(op.Pattern)
 		if got := envoyCluster(t, routes, path); got != op.Service {

@@ -424,15 +424,42 @@ export type ApiKeyCreated = {
 
 export type AuditLogEntry = {
     id?: string;
+    event_id?: string | null;
+    /**
+     * The event's object key in the audit bucket
+     */
     event_ref?: string;
     summary?: string;
-    actor_id?: string;
+    action?: string | null;
+    resource_type?: string | null;
+    resource_id?: string | null;
+    actor_id?: string | null;
+    actor_subject?: string | null;
+    /**
+     * oidc, api_key or system
+     */
+    actor_type?: string | null;
+    payload_sha256?: string | null;
+    occurred_at?: string | null;
     created_at?: string;
+};
+
+export type AuditLogExportRequest = {
+    action?: string;
+    resource_type?: string;
+    resource_id?: string;
+    from?: string;
+    to?: string;
 };
 
 export type ExportJob = {
     job_id?: string;
-    status?: 'pending' | 'running' | 'completed' | 'failed';
+    status?: 'pending' | 'running' | 'completed' | 'failed' | 'expired';
+    row_count?: number | null;
+    created_at?: string;
+    finished_at?: string | null;
+    expires_at?: string | null;
+    error?: string | null;
 };
 
 export type UsageSummary = {
@@ -1502,9 +1529,23 @@ export type ListAuditLogData = {
     query?: {
         page?: number;
         page_size?: number;
+        action?: string;
+        resource_type?: string;
+        resource_id?: string;
+        from?: string;
+        to?: string;
     };
     url: '/audit-log';
 };
+
+export type ListAuditLogErrors = {
+    /**
+     * Invalid parameter
+     */
+    400: ValidationError;
+};
+
+export type ListAuditLogError = ListAuditLogErrors[keyof ListAuditLogErrors];
 
 export type ListAuditLogResponses = {
     /**
@@ -1516,11 +1557,20 @@ export type ListAuditLogResponses = {
 export type ListAuditLogResponse = ListAuditLogResponses[keyof ListAuditLogResponses];
 
 export type ExportAuditLogData = {
-    body?: never;
+    body?: AuditLogExportRequest;
     path?: never;
     query?: never;
     url: '/export/audit-log';
 };
+
+export type ExportAuditLogErrors = {
+    /**
+     * Invalid body
+     */
+    400: ValidationError;
+};
+
+export type ExportAuditLogError = ExportAuditLogErrors[keyof ExportAuditLogErrors];
 
 export type ExportAuditLogResponses = {
     /**
@@ -1530,6 +1580,76 @@ export type ExportAuditLogResponses = {
 };
 
 export type ExportAuditLogResponse = ExportAuditLogResponses[keyof ExportAuditLogResponses];
+
+export type GetAuditLogExportData = {
+    body?: never;
+    path: {
+        job_id: string;
+    };
+    query?: never;
+    url: '/export/audit-log/{job_id}';
+};
+
+export type GetAuditLogExportErrors = {
+    /**
+     * Invalid id
+     */
+    400: ValidationError;
+    /**
+     * Export not found
+     */
+    404: Error;
+};
+
+export type GetAuditLogExportError = GetAuditLogExportErrors[keyof GetAuditLogExportErrors];
+
+export type GetAuditLogExportResponses = {
+    /**
+     * Export job
+     */
+    200: ExportJob;
+};
+
+export type GetAuditLogExportResponse = GetAuditLogExportResponses[keyof GetAuditLogExportResponses];
+
+export type DownloadAuditLogExportData = {
+    body?: never;
+    path: {
+        job_id: string;
+    };
+    query?: never;
+    url: '/export/audit-log/{job_id}/download';
+};
+
+export type DownloadAuditLogExportErrors = {
+    /**
+     * Invalid id
+     */
+    400: ValidationError;
+    /**
+     * Export not found
+     */
+    404: Error;
+    /**
+     * The export is not completed
+     */
+    409: Error;
+    /**
+     * The export has expired
+     */
+    410: Error;
+};
+
+export type DownloadAuditLogExportError = DownloadAuditLogExportErrors[keyof DownloadAuditLogExportErrors];
+
+export type DownloadAuditLogExportResponses = {
+    /**
+     * The export, one JSON object per line
+     */
+    200: string;
+};
+
+export type DownloadAuditLogExportResponse = DownloadAuditLogExportResponses[keyof DownloadAuditLogExportResponses];
 
 export type GetUsageData = {
     body?: never;

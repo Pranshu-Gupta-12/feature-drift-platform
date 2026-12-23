@@ -63,6 +63,7 @@ const (
 	resUsers        = "user/role_management" // rbac-service (Task 34)
 	resTenant       = "tenant"               // rbac-service (Task 35)
 	resAPIKey       = "api_key"              // rbac-service (Task 35)
+	resAuditLog     = "audit_log"            // audit-service (Task 36)
 	scopeIngest     = "ingest"               // ingestion-service
 	scopeQueryRead  = "query:read"           // query-service
 )
@@ -115,12 +116,16 @@ var builtOperations = []operation{
 	{Method: "POST", Pattern: "/v1/api-keys", Service: "rbac-service", Accept: acceptOIDC, Resource: resAPIKey, Action: "create"},
 	{Method: "POST", Pattern: "/v1/api-keys/{id}/rotate", Service: "rbac-service", Accept: acceptOIDC, Resource: resAPIKey, Action: "update"},
 	{Method: "DELETE", Pattern: "/v1/api-keys/{id}", Service: "rbac-service", Accept: acceptOIDC, Resource: resAPIKey, Action: "delete"},
+	// Task 36 (ADR-0026): the audit log and its export (audit service),
+	// owner only (resource audit_log), OIDC only.
+	{Method: "GET", Pattern: "/v1/audit-log", Service: "audit-service", Accept: acceptOIDC, Resource: resAuditLog, Action: "read"},
+	{Method: "POST", Pattern: "/v1/export/audit-log", Service: "audit-service", Accept: acceptOIDC, Resource: resAuditLog, Action: "create"},
+	{Method: "GET", Pattern: "/v1/export/audit-log/{job_id}", Service: "audit-service", Accept: acceptOIDC, Resource: resAuditLog, Action: "read"},
+	{Method: "GET", Pattern: "/v1/export/audit-log/{job_id}/download", Service: "audit-service", Accept: acceptOIDC, Resource: resAuditLog, Action: "read"},
 }
 
 var contractOnlyOperations = []contractOnly{
 	{"POST", "/v1/predictions/batch-upload"},
-	{"GET", "/v1/audit-log"},
-	{"POST", "/v1/export/audit-log"},
 	{"GET", "/v1/usage"},
 	{"GET", "/v1/invoices"},
 	{"GET", "/v1/internal/tenants/{id}/health"},

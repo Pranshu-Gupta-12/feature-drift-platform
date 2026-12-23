@@ -74,8 +74,9 @@ func TestRouteTable_MatchesContract(t *testing.T) {
 	// Task 33: listAlerts and updateAlert moved from contract-only to built.
 	// Task 34: the three user operations moved from contract-only to built.
 	// Task 35: the two tenant and three API-key operations moved to built.
-	if len(builtOperations) != 33 || len(contractOnlyOperations) != 7 {
-		t.Fatalf("built %d, contract-only %d; want 33 and 7", len(builtOperations), len(contractOnlyOperations))
+	// Task 36: the two audit-log operations moved to built, two were added.
+	if len(builtOperations) != 37 || len(contractOnlyOperations) != 5 {
+		t.Fatalf("built %d, contract-only %d; want 37 and 5", len(builtOperations), len(contractOnlyOperations))
 	}
 }
 
@@ -108,6 +109,11 @@ func TestMatchRoute(t *testing.T) {
 		{"GET", "/v1/api-keys", routeMethodNotAllowed, ""},
 		{"PATCH", "/v1/tenant", routeBuilt, "rbac-service"},
 		{"GET", "/v1/invoices", routeNotImplemented, ""},
+		{"GET", "/v1/audit-log", routeBuilt, "audit-service"}, // Task 36
+		{"POST", "/v1/export/audit-log", routeBuilt, "audit-service"},
+		{"GET", "/v1/export/audit-log/j1", routeBuilt, "audit-service"},
+		{"GET", "/v1/export/audit-log/j1/download", routeBuilt, "audit-service"},
+		{"DELETE", "/v1/export/audit-log/j1", routeMethodNotAllowed, ""},
 		{"GET", "/v1/internal/tenants/t1/health", routeNotImplemented, ""},
 		{"POST", "/v1/models/m1/versions/v1/reprocess", routeBuilt, "model-registry-service"}, // Task 28
 		{"POST", "/v1/reprocess-jobs/j1/cancel", routeBuilt, "model-registry-service"},

@@ -213,3 +213,20 @@ func TestAuthorize_Tenant_OwnerReadUpdateOnly(t *testing.T) {
 		}
 	}
 }
+
+// Task 36 (ADR-0026): the audit log: only the Owner may read it and
+// request an export; nobody may update or delete it.
+func TestAuthorize_AuditLog_OwnerReadCreateOnly(t *testing.T) {
+	p, err := Load()
+	if err != nil {
+		t.Fatalf("Load() returned an error: %v", err)
+	}
+	for _, role := range []string{"owner", "admin", "ml_engineer", "viewer", "billing_admin", ""} {
+		for _, a := range []string{"create", "read", "update", "delete"} {
+			want := role == "owner" && (a == "read" || a == "create")
+			if p.Authorize(role, "audit_log", a) != want {
+				t.Errorf("%q %s audit_log: got %v, want %v", role, a, !want, want)
+			}
+		}
+	}
+}

@@ -264,3 +264,13 @@ sequentially.
   keys (create, rotate with two working keys for the window, revoke); the
   auth middleware honours the window; migration `0035`; 33 built
   operations. Amends ADR-0012, ADR-0013 and ADR-0024.
+
+- [`ADR-0026-audit-log-api.md`](ADR-0026-audit-log-api.md)
+  — **Accepted** (owner, 2026-12-23; Task 36 **complete**; owner decisions
+  D1 split usage to Task 37, D2 status + download; the rest from earlier
+  decisions; migration approved for deployment): the audit service
+  serves the audit log (owner only, a new policy resource `audit_log`,
+  filters, paging) and an asynchronous export (JSON Lines, status,
+  download, kept 7 days) run by a worker with definer functions only;
+  migration `0036`; 37 built operations. Amends ADR-0006, ADR-0012 and
+  ADR-0013.

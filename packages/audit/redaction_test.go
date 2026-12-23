@@ -64,6 +64,9 @@ func validEvents() map[string]Event {
 			Before: []byte(`{"revoked_at":null}`), After: []byte(`{"revoked_at":"2026-12-23T12:00:00Z"}`)},
 		"api_key.revoked": {Action: "api_key.revoked", ResourceType: "api_key", ResourceID: keyID, Summary: "API key revoked",
 			Before: []byte(`{"revoked_at":null}`), After: []byte(`{"revoked_at":"2026-12-22T12:00:00Z"}`)},
+		// Task 36.
+		"audit_export.created": {Action: "audit_export.created", ResourceType: "audit_export", ResourceID: keyID, Summary: "Audit log export requested",
+			After: []byte(`{"id":"` + keyID + `","from":"2025-12-23T00:00:00Z","to":"2026-12-23T00:00:00Z","action":"alert_rule.updated","resource_type":null,"resource_id":null}`)},
 		"notification_channel.created": {Action: "notification_channel.created", ResourceType: "notification_channel", ResourceID: channelID, Summary: "Notification channel created",
 			After: []byte(`{"id":"` + channelID + `","type":"webhook","verified":false,"disabled":false,"created_at":"2026-10-17T12:00:00Z"}`)},
 		"notification_channel.verified": {Action: "notification_channel.verified", ResourceType: "notification_channel", ResourceID: channelID, Summary: "Notification channel verified",

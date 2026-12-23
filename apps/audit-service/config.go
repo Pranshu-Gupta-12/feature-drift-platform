@@ -29,6 +29,10 @@ const (
 	defaultPostgresSSLMode  = "disable"
 	defaultRelayUser        = "fddp_audit_relay"
 	defaultWriterUser       = "fddp_audit_writer"
+	defaultReaderUser       = "fddp_audit_reader"   // Task 36: the API
+	defaultExporterUser     = "fddp_audit_exporter" // Task 36: the export worker
+	defaultAPIPort          = "8080"
+	defaultExportPoll       = 2 * time.Second
 	defaultRelayBatchSize   = 100
 	defaultRelayPoll        = time.Second
 	maxRelayBatchSize       = 1000
@@ -63,9 +67,22 @@ func (d dbConfig) dsn() string {
 type config struct {
 	RelayEnabled bool
 	SinkEnabled  bool
+	// Task 36 (ADR-0026): the audit-log API and the export worker; both off
+	// by default, so an existing deployment runs exactly as before.
+	APIEnabled    bool
+	ExportEnabled bool
 
-	RelayDB dbConfig
-	SinkDB  dbConfig
+	RelayDB    dbConfig
+	SinkDB     dbConfig
+	APIDB      dbConfig
+	ExporterDB dbConfig
+
+	APIPort            string
+	OIDCIssuerURL      string
+	OIDCClientID       string
+	OIDCTenantClaim    string
+	OIDCRoleClaim      string
+	ExportPollInterval time.Duration
 
 	KafkaBootstrapServers []string
 	Topic                 string
@@ -163,8 +180,22 @@ func loadConfig(getenv func(string) string) (config, error) {
 		RelayBatchSize:    integer("AUDIT_RELAY_BATCH_SIZE", defaultRelayBatchSize, 1, maxRelayBatchSize),
 		RelayPollInterval: dur("AUDIT_RELAY_POLL_INTERVAL", defaultRelayPoll, minRelayPoll, maxRelayPoll),
 	}
-	if !c.RelayEnabled && !c.SinkEnabled {
-		errs = append(errs, errors.New("AUDIT_RELAY_ENABLED and AUDIT_SINK_ENABLED are both false: nothing to run"))
+	c.APIEnabled = boolean("AUDIT_API_ENABLED", false)
+	c.ExportEnabled = boolean("AUDIT_EXPORT_ENABLED", false)
+	c.APIPort = get("PORT", defaultAPIPort)
+	c.ExportPollInterval = dur("AUDIT_EXPORT_POLL_INTERVAL", defaultExportPoll, minRelayPoll, maxRelayPoll)
+	if !c.RelayEnabled && !c.SinkEnabled && !c.APIEnabled && !c.ExportEnabled {
+		errs = append(errs, errors.New("AUDIT_RELAY_ENABLED, AUDIT_SINK_ENABLED, AUDIT_API_ENABLED and AUDIT_EXPORT_ENABLED are all false: nothing to run"))
+	}
+	if c.APIEnabled {
+		if p, err := strconv.Atoi(c.APIPort); err != nil || p < 1 || p > 65535 {
+			errs = append(errs, fmt.Errorf("PORT: %q is not a valid port", c.APIPort))
+		}
+		c.OIDCIssuerURL, c.OIDCClientID = get("OIDC_ISSUER_URL", ""), get("OIDC_CLIENT_ID", "")
+		c.OIDCTenantClaim, c.OIDCRoleClaim = get("OIDC_TENANT_CLAIM", "tenant_id"), get("OIDC_ROLE_CLAIM", "role")
+		if c.OIDCIssuerURL == "" || c.OIDCClientID == "" {
+			errs = append(errs, errors.New("AUDIT_API_ENABLED: OIDC_ISSUER_URL and OIDC_CLIENT_ID are required"))
+		}
 	}
 
 	base := dbConfig{
@@ -197,6 +228,8 @@ func loadConfig(getenv func(string) string) (config, error) {
 	}
 	c.RelayDB = db(c.RelayEnabled, "AUDIT_RELAY_POSTGRES_USER", defaultRelayUser, "AUDIT_RELAY_POSTGRES_PASSWORD")
 	c.SinkDB = db(c.SinkEnabled, "AUDIT_SINK_POSTGRES_USER", defaultWriterUser, "AUDIT_SINK_POSTGRES_PASSWORD")
+	c.APIDB = db(c.APIEnabled, "AUDIT_API_POSTGRES_USER", defaultReaderUser, "AUDIT_API_POSTGRES_PASSWORD")
+	c.ExporterDB = db(c.ExportEnabled, "AUDIT_EXPORT_POSTGRES_USER", defaultExporterUser, "AUDIT_EXPORT_POSTGRES_PASSWORD")
 
 	for _, b := range strings.Split(get("KAFKA_BOOTSTRAP_SERVERS", defaultKafkaBootstrap), ",") {
 		if b = strings.TrimSpace(b); b != "" {
@@ -210,7 +243,9 @@ func loadConfig(getenv func(string) string) (config, error) {
 		errs = append(errs, fmt.Errorf("AUDIT_TOPIC: %q is not a valid Kafka topic name", c.Topic))
 	}
 
-	if c.RelayEnabled {
+	// Object storage: the relay writes events; the export worker writes
+	// export files and the API reads them back (download).
+	if c.RelayEnabled || c.APIEnabled || c.ExportEnabled {
 		if raw := get("S3_ENDPOINT", ""); raw != "" {
 			ep, err := validateEndpoint(raw)
 			if err != nil {
@@ -267,8 +302,8 @@ func (c config) summary() string {
 	if ep == "" {
 		ep = "(aws default)"
 	}
-	return fmt.Sprintf("relay=%t sink=%t topic=%s group=%s brokers=%s db=%s:%s/%s relay_user=%s sink_user=%s bucket=%s region=%s endpoint=%s path_style=%t batch=%d poll=%s",
-		c.RelayEnabled, c.SinkEnabled, c.Topic, ConsumerGroup, strings.Join(c.KafkaBootstrapServers, ","),
-		c.RelayDB.Host, c.RelayDB.Port, c.RelayDB.Database, c.RelayDB.User, c.SinkDB.User,
+	return fmt.Sprintf("relay=%t sink=%t api=%t export=%t topic=%s group=%s brokers=%s db=%s:%s/%s relay_user=%s sink_user=%s api_user=%s export_user=%s bucket=%s region=%s endpoint=%s path_style=%t batch=%d poll=%s",
+		c.RelayEnabled, c.SinkEnabled, c.APIEnabled, c.ExportEnabled, c.Topic, ConsumerGroup, strings.Join(c.KafkaBootstrapServers, ","),
+		c.RelayDB.Host, c.RelayDB.Port, c.RelayDB.Database, c.RelayDB.User, c.SinkDB.User, c.APIDB.User, c.ExporterDB.User,
 		c.Bucket, c.S3Region, ep, c.ForcePathStyle, c.RelayBatchSize, c.RelayPollInterval)
 }

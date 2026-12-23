@@ -219,7 +219,7 @@ func bodyFor(method string) []byte {
 // Path parameters that are not UUIDs: the services refuse them (400) after
 // authorization, so no request reaches a repository.
 var e2eFill = strings.NewReplacer("{id}", "not-a-uuid", "{version_id}", "not-a-uuid", "{baseline_id}", "not-a-uuid",
-	"{rule_id}", "not-a-uuid", "{feature}", "x")
+	"{rule_id}", "not-a-uuid", "{feature}", "x", "{job_id}", "not-a-uuid")
 
 // T23 (both checks, G3): for every built operation and every kind of
 // principal, the gateway's decision at the authentication/authorization
@@ -268,7 +268,7 @@ func TestGatewayE2E_RoutesEveryBuiltOperation(t *testing.T) {
 	e := setupE2E(t)
 	owner := e.bearer(t, "owner")
 	real := strings.NewReplacer("{id}", e.model, "{version_id}", e.version, "{baseline_id}", "00000000-0000-4000-8000-000000000000",
-		"{rule_id}", "00000000-0000-4000-8000-000000000000", "{feature}", "x")
+		"{rule_id}", "00000000-0000-4000-8000-000000000000", "{feature}", "x", "{job_id}", "00000000-0000-4000-8000-000000000000")
 	for _, op := range builtOperations {
 		c := owner
 		switch op.Service {
@@ -304,7 +304,7 @@ func TestGatewayE2E_UnbuiltAndUnknownPaths(t *testing.T) {
 		{"GET", "/v1/usage", viewer, 501},
 		{"GET", "/v1/invoices", e.apiKey("none"), 501}, // r58: API keys are built now (Task 35)
 		{"GET", "/v1/internal/tenants/" + e.tenant + "/health", viewer, 501},
-		{"GET", "/v1/audit-log", viewer, 501}, // r58: the tenant settings are built now (Task 35)
+		{"GET", "/v1/invoices", viewer, 501}, // r60: the audit log is built now (Task 36)
 		{"GET", "/v1/nope", cred{}, 401},
 		{"GET", "/v1/nope", viewer, 404},
 		{"PUT", "/v1/models", viewer, 405},

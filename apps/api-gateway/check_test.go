@@ -171,7 +171,7 @@ func TestCheck_EveryBuiltOperationFollowsTheServiceRule(t *testing.T) {
 	h := newServer(newTestChecker(nil))
 	policy := rbacpolicy.MustLoad()
 	for _, op := range builtOperations {
-		path := "/check" + strings.NewReplacer("{id}", "a", "{version_id}", "b", "{baseline_id}", "c", "{rule_id}", "d", "{feature}", "e").Replace(op.Pattern)
+		path := "/check" + strings.NewReplacer("{id}", "a", "{version_id}", "b", "{baseline_id}", "c", "{rule_id}", "d", "{feature}", "e", "{job_id}", "f").Replace(op.Pattern)
 		for _, role := range policy.Roles() {
 			want := 401
 			if op.Accept&acceptOIDC != 0 {

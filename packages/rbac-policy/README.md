@@ -23,10 +23,10 @@ work — see "What's deferred" below.
 
 ## What's here
 
-- **`policy.yaml`** — the 5 roles × 8 resource types × granted actions
+- **`policy.yaml`** — the 5 roles × 9 resource types × granted actions
   matrix: the six resource types exactly as EDD §23 draws them, plus
-  `notification_channel` (Task 20) and `tenant` (Task 35) — see "Recorded
-  deviation" below. Any `(role, resource)` pair not
+  `notification_channel` (Task 20), `tenant` (Task 35) and `audit_log`
+  (Task 36) — see "Recorded deviation" below. Any `(role, resource)` pair not
   listed is an implicit **deny** — there is no wildcard, and roles do
   **not** inherit from one another (Owner's grants are listed in full,
   independently, not as "Admin plus more").
@@ -146,3 +146,19 @@ there, so only the Owner gets them; the Tenant & RBAC service maps
 No create or delete (tenants are made at sign-up, Task 34). Grants on the
 other seven resources are unchanged; see
 [ADR-0025](../../docs/architecture/ADR-0025-tenant-settings-and-api-keys.md).
+
+## Recorded deviation: `audit_log` (Task 36, ADR-0026)
+
+The audit log (`GET /v1/audit-log`, the export `POST /v1/export/audit-log`
+and its status and download) has no node in EDD §23. Only the Owner has
+"CRUD all" there, so only the Owner gets it; the audit service maps the
+list, the status and the download → `read` and the export request →
+`create`:
+
+| Role | `audit_log` |
+|---|---|
+| owner | create, read |
+| admin, ml_engineer, viewer, billing_admin | none (implicit deny) |
+
+Audit entries are never changed or deleted (append-only, ADR-0006). See
+[ADR-0026](../../docs/architecture/ADR-0026-audit-log-api.md).

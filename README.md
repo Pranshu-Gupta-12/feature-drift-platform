@@ -6,9 +6,9 @@ predictions and delayed ground-truth labels, measures data drift and concept
 drift continuously and nightly, raises alerts, notifies people, and lets them
 acknowledge and resolve those alerts in a web dashboard.
 
-**Status:** Tasks 0–35 are complete and verified. Every run of the
+**Status:** Tasks 0–36 are complete and verified. Every run of the
 verification pipeline starts the real stack (PostgreSQL, TimescaleDB, Kafka,
-Redis, MinIO, Temporal, Keycloak, Envoy) and checks **500 requirements; the
+Redis, MinIO, Temporal, Keycloak, Envoy) and checks **513 requirements; the
 latest run passed with 0 failures** — see [How it is tested](#how-it-is-tested).
 It has not been deployed to a production environment.
 
@@ -36,7 +36,9 @@ It has not been deployed to a production environment.
   revoke the keys model services use (shown once, stored as a hash; a
   rotated key keeps working for 24 hours so nothing breaks mid-deploy);
   owners set the workspace name and how long raw data is kept.
-- **Audit** every change, from users and from the alert engine.
+- **Audit** every change, from users and from the alert engine; owners filter
+  the audit log through the API and export it (by default the last 12 months)
+  as a file for a compliance review.
 
 ## Architecture
 
@@ -68,7 +70,7 @@ flowchart LR
     STA[Baseline stats]
     ENG[Alert engine]
     DSP[Dispatch]
-    AUD[Audit sink]
+    AUD[Audit service<br/>relay · sink · log API<br/>exports]
   end
   PG[(PostgreSQL<br/>row-level security)]
   TS[(TimescaleDB<br/>drift metrics)]
@@ -95,6 +97,8 @@ flowchart LR
   K --> NOTIF -->|notifications.dispatch| K
   K --> DSP --> EXT
   K -->|audit.events| AUD --> PG
+  AUD -->|events · exports| S3
+  ENVOY --> AUD
   REG & BAS & ARS & NOTIF & QRY & RBAC --> PG
   QRY --> TS
 ```
@@ -102,7 +106,7 @@ flowchart LR
 The full design is in
 [`docs/architecture/Feature_Drift_Detection_Platform_EDD.md`](docs/architecture/Feature_Drift_Detection_Platform_EDD.md),
 and every significant decision is recorded as an ADR in
-[`docs/architecture/`](docs/architecture/README.md) (ADR-0001 to ADR-0023).
+[`docs/architecture/`](docs/architecture/README.md) (ADR-0001 to ADR-0026).
 
 ## Engineering highlights
 
@@ -164,7 +168,7 @@ verification pipeline,
 [`fddp-task20-verify`](https://github.com/Pranshu-Gupta-12/fddp-task20-verify)
 ([runs](https://github.com/Pranshu-Gupta-12/fddp-task20-verify/actions)),
 builds this code, starts the real infrastructure and evaluates a checklist of
-**500 requirements** across Tasks 0–35, including end-to-end scenarios such as:
+**513 requirements** across Tasks 0–36, including end-to-end scenarios such as:
 
 - a breach raises an alert, the webhook is notified, a user acknowledges and
   resolves it through the gateway, and the next breach opens a new alert;
@@ -176,7 +180,9 @@ builds this code, starts the real infrastructure and evaluates a checklist of
 - sign-up through Keycloak's own forms, a new workspace, an invite, a role
   change reaching the session, and removal ending it;
 - an API key created through the gateway, used to send predictions, rotated
-  (both keys work until the window ends, then only the new one) and revoked.
+  (both keys work until the window ends, then only the new one) and revoked;
+- changes made through the gateway reaching the audit log through real Kafka,
+  then exported by a background worker and downloaded, for the owner only.
 
 ## Running locally
 

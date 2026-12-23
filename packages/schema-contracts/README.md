@@ -95,6 +95,15 @@ evidence; `updateAlert` documents the transitions and its 400/404/409
 responses; both human credentials only. The operations were contract-only,
 so no client broke; the dashboard client was regenerated.
 
+**Audit log (Task 36,
+[ADR-0026](../../docs/architecture/ADR-0026-audit-log-api.md)).**
+`listAuditLog` gains filters (`action`, `resource_type`, `resource_id`,
+`from`, `to`) and an enriched `AuditLogEntry`; `exportAuditLog` takes an
+optional `AuditLogExportRequest` and returns an enriched `ExportJob`; two
+operations are **added**: `getAuditLogExport` (status) and
+`downloadAuditLogExport` (`application/x-ndjson`). All owner only, OIDC
+bearer only. The dashboard client was regenerated (it calls none of them).
+
 **Workspace settings and API keys (Task 35,
 [ADR-0025](../../docs/architecture/ADR-0025-tenant-settings-and-api-keys.md)).**
 `getTenant` and `updateTenant` (owner only; `Tenant` gains

@@ -13,10 +13,11 @@ built).
 What this checks:
   1. policy.yaml parses as valid YAML with the expected top-level shape.
   2. Exactly the 5 roles EDD §23 names exist (no more, no fewer).
-  3. Exactly the 8 resource types exist (no more, no fewer): the 6 EDD §23
+  3. Exactly the 9 resource types exist (no more, no fewer): the 6 EDD §23
      names, plus notification_channel (Task 20, ADR-0009, OD-4 = C — a
-     recorded deviation; Owner and Admin only) and tenant (Task 35,
-     ADR-0025 — workspace settings; Owner read and update only).
+     recorded deviation; Owner and Admin only), tenant (Task 35,
+     ADR-0025 — workspace settings; Owner read and update only) and
+     audit_log (Task 36, ADR-0026 — Owner read and create only).
   4. The full grant matrix matches an independent transcription of EDD
      §23's diagram (see EXPECTED_MATRIX below) — this is a second,
      independent restatement used ONLY to verify policy.yaml is correct
@@ -25,7 +26,7 @@ What this checks:
      would ever load instead of policy.yaml.
   5. Every (role, resource) pair NOT in EXPECTED_MATRIX is confirmed
      absent from policy.yaml's grants for that role — i.e. default-deny
-     holds for all 40 (5 roles x 8 resources) cells, not just the
+     holds for all 45 (5 roles x 9 resources) cells, not just the
      granted ones.
   6. policy.yaml's `roles` list matches, exactly, the role values
      allowed by the `users.role` CHECK constraint added in
@@ -70,6 +71,8 @@ EXPECTED_RESOURCES = [
     "notification_channel",
     # Task 35 (ADR-0025): workspace settings; Owner read and update only.
     "tenant",
+    # Task 36 (ADR-0026): the audit log; Owner read and create (export) only.
+    "audit_log",
 ]
 
 CRUD = ["create", "read", "update", "delete"]
@@ -89,6 +92,7 @@ EXPECTED_MATRIX = {
         "user/role_management": CRUD,
         "notification_channel": CRUD,
         "tenant": ["read", "update"],
+        "audit_log": ["create", "read"],
     },
     "admin": {
         "model/model_version": CRUD,
@@ -150,7 +154,7 @@ def main() -> int:
         failures,
     )
 
-    # --- 3. Exactly the 8 expected resource types ---
+    # --- 3. Exactly the 9 expected resource types ---
     actual_resources = policy["resources"]
     check(
         sorted(actual_resources) == sorted(EXPECTED_RESOURCES),
@@ -158,7 +162,7 @@ def main() -> int:
         failures,
     )
 
-    # --- 4 & 5. Full 5x8 matrix matches EDD §23 (plus the recorded Task 20 and Task 35 resources), including default-deny
+    # --- 4 & 5. Full 5x9 matrix matches EDD §23 (plus the recorded Task 20, 35 and 36 resources), including default-deny
     #            for every unlisted cell ---
     for role in EXPECTED_ROLES:
         for resource in EXPECTED_RESOURCES:

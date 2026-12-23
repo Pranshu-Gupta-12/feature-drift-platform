@@ -133,7 +133,7 @@ static_resources:
                     - name: public
                       domains: ["*"]
                       routes:
-                        # Most specific first; every pattern is one of the 33
+                        # Most specific first; every pattern is one of the 37
                         # built operations' paths (apps/api-gateway/routes.go).
                         - match:
                             safe_regex: {regex: "^/v1/models/[^/]+/versions/[^/]+/baselines(/[^/]+)?$"}
@@ -174,7 +174,11 @@ static_resources:
                         - match:
                             safe_regex: {regex: "^/v1/(tenant|api-keys(/[^/]+(/rotate)?)?)$"}
                           route: {cluster: rbac-service, timeout: 30s}
-                        # The 7 contract-only operations (7 paths): the auth
+                        # Task 36 (ADR-0026): the audit log and its export.
+                        - match:
+                            safe_regex: {regex: "^/v1/(audit-log|export/audit-log(/[^/]+(/download)?)?)$"}
+                          route: {cluster: audit-service, timeout: 120s}
+                        # The 5 contract-only operations (5 paths): the auth
                         # service authenticated the request and allowed it
                         # (a wrong method was already answered 405 there).
                         # Three routes, not one: Envoy refuses a regex whose RE2
@@ -190,7 +194,7 @@ static_resources:
                             - header: {key: cache-control, value: no-store}
                               append_action: OVERWRITE_IF_EXISTS_OR_ADD
                         - match:
-                            safe_regex: {regex: "^/v1/(usage|invoices|(export/)?audit-log)$"}
+                            safe_regex: {regex: "^/v1/(usage|invoices)$"}
                           direct_response:
                             status: 501
                             body: {inline_string: "{\"error\":\"not implemented in this phase\"}\n"}
@@ -336,6 +340,18 @@ static_resources:
               - endpoint:
                   address:
                     socket_address: {address: rbac-service, port_value: 8080}
+    # Task 36 (ADR-0026): the audit service's API.
+    - name: audit-service
+      type: STRICT_DNS
+      dns_lookup_family: V4_ONLY
+      connect_timeout: 2s
+      load_assignment:
+        cluster_name: audit-service
+        endpoints:
+          - lb_endpoints:
+              - endpoint:
+                  address:
+                    socket_address: {address: audit-service, port_value: 8080}
     # The dashboard's built static files (any static file server; Task 24).
     - name: web-dashboard
       type: STRICT_DNS

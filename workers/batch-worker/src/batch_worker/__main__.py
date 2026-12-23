@@ -82,7 +82,7 @@ async def run_worker(cfg: Config) -> int:
         worker = Worker(
             client, task_queue=cfg.task_queue, workflows=[NightlyBatch, TenantDay, Purge, ConceptDay],
             activities=[acts.list_targets, acts.recompute_day, acts.purge, acts.list_concept_targets,
-                        acts.concept_day],
+                        acts.concept_day, acts.refresh_rolling_baselines],
             activity_executor=pool, max_concurrent_activities=cfg.max_concurrent,
         )
         stop = asyncio.Event()

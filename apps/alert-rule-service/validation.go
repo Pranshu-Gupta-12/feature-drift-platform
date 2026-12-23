@@ -68,6 +68,9 @@ var metricDomains = map[string]thresholdDomain{
 	"label_count":    {0, math.Inf(1)},
 	"cusum_accuracy": {0, math.Inf(1)}, "cusum_f1": {0, math.Inf(1)}, "cusum_auc": {0, math.Inf(1)},
 	"cusum_brier": {0, math.Inf(1)}, "cusum_ece": {0, math.Inf(1)}, "cusum_macro_f1": {0, math.Inf(1)},
+	// Task 39B (ADR-0030): regression targets, in the label's own unit.
+	"mae": {0, math.Inf(1)}, "rmse": {0, math.Inf(1)}, "bias": {math.Inf(-1), math.Inf(1)},
+	"cusum_mae": {0, math.Inf(1)}, "cusum_rmse": {0, math.Inf(1)},
 }
 
 // conceptMetric reports whether m is a concept-drift metric (Task 29): its
@@ -172,10 +175,10 @@ const (
 	msgPageInvalid       = "page must be a decimal integer of at least 1, given at most once"
 	msgPageSizeInvalid   = "page_size must be a decimal integer between 1 and 200, given at most once"
 	msgFeatureNameLength = "feature_name must be 1-256 bytes without NUL characters"
-	msgMetricEnum        = "metric_type must be one of psi, ks, chi_squared, js_divergence, or a concept-drift metric (accuracy, f1, auc, brier, ece, macro_f1, label_count, cusum_<metric>)"
+	msgMetricEnum        = "metric_type must be one of psi, ks, chi_squared, js_divergence, or a concept-drift metric (accuracy, f1, auc, brier, ece, macro_f1, mae, rmse, bias, label_count, cusum_<metric>)"
 	// Task 29 (ADR-0019).
 	msgLabelNotTarget     = "feature_name must be a target label of the version's performance_spec for a concept-drift metric"
-	msgConceptUnsuited    = "metric_type does not suit the target (binary: accuracy, f1, label_count, and auc, brier, ece with a score; multiclass: accuracy, macro_f1, label_count; cusum_ of an allowed metric)"
+	msgConceptUnsuited    = "metric_type does not suit the target (binary: accuracy, f1, label_count, and auc, brier, ece with a score; multiclass: accuracy, macro_f1, label_count; regression: mae, rmse, bias, label_count; cusum_ of an allowed metric but label_count and bias)"
 	msgConceptSuppression = "suppression_window must be days such as 7d (1-30) for a concept-drift metric"
 	msgComparisonEnum     = "comparison must be one of gt, gte, lt, lte"
 	// Task 39A (ADR-0029).
@@ -409,11 +412,13 @@ func checkConceptTarget(performanceSpec []byte, label, metric string) *fieldErro
 			}
 		case "multiclass":
 			allowed["macro_f1"] = true
+		case "regression":
+			allowed = map[string]bool{"mae": true, "rmse": true, "bias": true, "label_count": true}
 		default:
 			return &fieldError{Field: "metric_type", Message: msgConceptUnsuited}
 		}
 		base := strings.TrimPrefix(metric, "cusum_")
-		if !allowed[base] || (base != metric && base == "label_count") {
+		if !allowed[base] || (base != metric && (base == "label_count" || base == "bias")) {
 			return &fieldError{Field: "metric_type", Message: msgConceptUnsuited}
 		}
 		return nil

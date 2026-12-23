@@ -121,7 +121,17 @@ class NightlyBatch:
             return failed
 
         failures = await asyncio.gather(*(one_tenant(k, ts) for k, ts in sorted(by_tenant.items())))
-        return NightlyResult(day=day, targets=len(targets), failed=sum(failures), concept_tenants=len(concept_tenants))
+        # Task 39B: last, so that `day` was compared with the days before it.
+        failed, due = sum(failures), 0
+        try:
+            due = await workflow.execute_activity(
+                "refresh_rolling_baselines", day, result_type=int,
+                start_to_close_timeout=timedelta(minutes=5), retry_policy=RETRY,
+            )
+        except Exception:  # noqa: BLE001 - the windows in use stay; the next night asks again
+            failed += 1
+        return NightlyResult(day=day, targets=len(targets), failed=failed, concept_tenants=len(concept_tenants),
+                             rolling_due=due)
 
 
 @workflow.defn(name="Purge")

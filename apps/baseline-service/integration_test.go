@@ -437,7 +437,7 @@ func TestIntegration_SecurityRejections(t *testing.T) {
 		{"traversal pointer", http.MethodPost, path, e.iss.token(t, e.iss.key, e.iss.claims(a.tenant, "owner")), staticBody("s3://tenant-a-datasets/../../etc/passwd"), nil, 400},
 		{"credentials pointer", http.MethodPost, path, e.iss.token(t, e.iss.key, e.iss.claims(a.tenant, "owner")), staticBody("s3://AKIAEXAMPLE:secret@bucket-x/k"), nil, 400},
 		{"malicious pointer", http.MethodPost, path, e.iss.token(t, e.iss.key, e.iss.claims(a.tenant, "owner")), staticBody("s3://bucket-x/k?x-amz-security-token=abc"), nil, 400},
-		{"rolling", http.MethodPost, path, e.iss.token(t, e.iss.key, e.iss.claims(a.tenant, "owner")), map[string]interface{}{"type": "rolling"}, nil, 501},
+		{"rolling without a window", http.MethodPost, path, e.iss.token(t, e.iss.key, e.iss.claims(a.tenant, "owner")), map[string]interface{}{"type": "rolling"}, nil, 400},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
@@ -509,7 +509,7 @@ func TestIntegration_Audit_BaselineCreated(t *testing.T) {
 	}{
 		{createPath(a.model, a.version), "", staticBody(pointerA), http.StatusUnauthorized},
 		{createPath(a.model, a.version), viewer, staticBody(pointerA), http.StatusForbidden},
-		{createPath(a.model, a.version), tok, map[string]interface{}{"type": "rolling"}, http.StatusNotImplemented},
+		{createPath(a.model, a.version), tok, map[string]interface{}{"type": "rolling"}, http.StatusBadRequest},
 		{createPath(a.model, a.version), tok, "not-an-object", http.StatusBadRequest},
 		{createPath(b.model, b.version), tok, staticBody(pointerA), http.StatusNotFound},
 	} {

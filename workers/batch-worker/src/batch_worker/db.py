@@ -75,6 +75,12 @@ class OLTPStore:
                                (tenant_id, model_version_id, label, day, doc)).fetchone()
         return bool(row[0])
 
+    def mark_rolling_due(self, day: str) -> int:
+        """Task 39B (0040): the rolling baselines whose window should now end
+        with ``day``; 0 when none is behind or the day is not over (UTC)."""
+        with self._connect() as conn:
+            return int(conn.execute("SELECT rolling_baselines_due(%s::date)", (day,)).fetchone()[0])
+
     def latest_baseline(self, tenant_id: str, model_version_id: str) -> tuple[str, Any] | None:
         with self._connect() as conn:
             with conn.transaction():

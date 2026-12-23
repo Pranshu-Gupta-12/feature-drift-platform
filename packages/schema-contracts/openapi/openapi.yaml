@@ -774,8 +774,8 @@ paths:
           description: >
             Metric types to include. Repeatable, at most 8 occurrences.
             Duplicates are ignored. The concept-drift metrics (Task 27,
-            ADR-0017: accuracy, f1, auc, brier, ece, macro_f1, label_count
-            and their cusum_ statistics) are daily values and are accepted
+            ADR-0017: accuracy, f1, auc, brier, ece, macro_f1, label_count;
+            Task 39B, ADR-0030: mae, rmse, bias; and the cusum_ statistics) are daily values and are accepted
             only with resolution=1d; for them feature_name is the label
             (prediction output) name.
           style: form
@@ -785,7 +785,7 @@ paths:
             maxItems: 8
             items:
               type: string
-              enum: [psi, ks, chi_squared, js_divergence, accuracy, f1, auc, brier, ece, macro_f1, label_count, cusum_accuracy, cusum_f1, cusum_auc, cusum_brier, cusum_ece, cusum_macro_f1]
+              enum: [psi, ks, chi_squared, js_divergence, accuracy, f1, auc, brier, ece, macro_f1, label_count, cusum_accuracy, cusum_f1, cusum_auc, cusum_brier, cusum_ece, mae, rmse, bias, cusum_mae, cusum_rmse, cusum_macro_f1]
         - name: resolution
           in: query
           description: >
@@ -1589,7 +1589,7 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/Error" }
         "409":
-          description: The baseline's statistics are not ready
+          description: The baseline's statistics are not ready, or it is a rolling baseline (Task 39B)
           content:
             application/json:
               schema: { $ref: "#/components/schemas/Error" }
@@ -1867,7 +1867,9 @@ components:
         positive-class probability (0–1), and class = score >= threshold;
         without score, the label field's own predicted value is the class.
         multiclass: label is a string output; the class is its predicted
-        value. Labels are unique across targets.
+        value. regression (Task 39B, ADR-0030): label is a number output,
+        compared with its predicted value; it takes only label and task.
+        Labels are unique across targets.
       properties:
         targets:
           type: array
@@ -1881,7 +1883,7 @@ components:
       required: [label, task]
       properties:
         label: { type: string, minLength: 1, maxLength: 256 }
-        task: { type: string, enum: [binary, multiclass] }
+        task: { type: string, enum: [binary, multiclass, regression] }
         score: { type: string, minLength: 1, maxLength: 256 }
         positive:
           oneOf:
@@ -1907,7 +1909,8 @@ components:
           description: >-
             pending until the statistics worker has processed the baseline;
             ready when computed_stats is filled; failed when it could not be
-            computed (see stats_error). Failed baselines are not retried.
+            computed (see stats_error). A failed static baseline is not
+            retried; a rolling one is tried again after the next nightly batch.
         stats_error:
           type: string
           readOnly: true
@@ -1917,6 +1920,38 @@ components:
           additionalProperties: { type: string }
           readOnly: true
           description: Features left out of computed_stats, mapped to the reason.
+        # Task 39B (migration 0040): rolling baselines only.
+        rolling_window_config: { $ref: "#/components/schemas/RollingWindowConfig" }
+        window:
+          type: object
+          readOnly: true
+          required: [from, to, days_with_data]
+          description: >-
+            The UTC days the statistics in use cover, both inclusive. Moves
+            forward by a day after each nightly batch.
+          properties:
+            from: { type: string, format: date }
+            to: { type: string, format: date }
+            days_with_data: { type: integer }
+        refreshed_at: { type: string, format: date-time, readOnly: true }
+        refresh_error:
+          type: string
+          readOnly: true
+          description: >-
+            Why the last refresh failed; the statistics of the window above
+            stay in use and the next nightly batch tries again.
+
+    # Task 39B (ADR-0030).
+    RollingWindowConfig:
+      type: object
+      additionalProperties: false
+      required: [days]
+      properties:
+        days:
+          type: integer
+          minimum: 7
+          maximum: 90
+          description: Length of the window in complete UTC days, up to the last day that is over.
 
     # Task 32: one entry of listBaselines (no computed_stats, which can be large).
     BaselineSummary:
@@ -1929,6 +1964,7 @@ components:
         stats_status: { type: string, enum: [pending, ready, failed] }
         stats_error: { type: string }
         created_at: { type: string, format: date-time }
+        rolling_window_config: { $ref: "#/components/schemas/RollingWindowConfig" }
 
     BaselineList:
       type: object
@@ -1948,9 +1984,9 @@ components:
           type: string
           description: Upload pointer, for type=static.
         rolling_window_config:
-          type: object
-          additionalProperties: true
-          description: Rolling-window config, for type=rolling.
+          description: Required for type=rolling (Task 39B, ADR-0030), refused for type=static.
+          allOf:
+            - $ref: "#/components/schemas/RollingWindowConfig"
 
     # ---- Ingestion (EDD §13.1, FR-2, FR-5) ----
     PredictionIngestRequest:
@@ -2077,7 +2113,7 @@ components:
         id: { type: string, format: uuid }
         model_version_id: { type: string, format: uuid }
         feature_name: { type: string }
-        metric_type: { type: string, enum: [psi, ks, chi_squared, js_divergence, accuracy, f1, auc, brier, ece, macro_f1, label_count, cusum_accuracy, cusum_f1, cusum_auc, cusum_brier, cusum_ece, cusum_macro_f1] }
+        metric_type: { type: string, enum: [psi, ks, chi_squared, js_divergence, accuracy, f1, auc, brier, ece, macro_f1, label_count, cusum_accuracy, cusum_f1, cusum_auc, cusum_brier, cusum_ece, mae, rmse, bias, cusum_mae, cusum_rmse, cusum_macro_f1] }
         threshold: { type: number }
         comparison: { type: string, enum: [gt, gte, lt, lte] }
         suppression_window: { type: string, nullable: true }
@@ -2100,9 +2136,10 @@ components:
         or cusum_<metric>, feature_name is a target label of the version's
         performance_spec and the metric must suit it (binary: accuracy, f1,
         label_count, and auc, brier, ece with a score; multiclass: accuracy,
-        macro_f1, label_count; cusum_ of an allowed metric); thresholds are
-        between 0 and 1 for the ratio metrics and ≥ 0 for label_count and
-        cusum_*; suppression_window is days (1d–30d), absent means 7 days.
+        macro_f1, label_count; regression: mae, rmse, bias, label_count;
+        cusum_ of an allowed metric but label_count and bias); thresholds are
+        between 0 and 1 for the ratio metrics, ≥ 0 for label_count, mae, rmse
+        and cusum_*, and any number for bias; suppression_window is days (1d–30d), absent means 7 days.
         Such a rule is evaluated on the nightly concept-drift values of each
         UTC day, including days revised by late labels within 30 days;
         cusum_<metric> gte 5 alerts on a change point. Critical alerts (Task
@@ -2116,7 +2153,7 @@ components:
       required: [feature_name, metric_type, threshold, comparison]
       properties:
         feature_name: { type: string, minLength: 1, maxLength: 256 }
-        metric_type: { type: string, enum: [psi, ks, chi_squared, js_divergence, accuracy, f1, auc, brier, ece, macro_f1, label_count, cusum_accuracy, cusum_f1, cusum_auc, cusum_brier, cusum_ece, cusum_macro_f1] }
+        metric_type: { type: string, enum: [psi, ks, chi_squared, js_divergence, accuracy, f1, auc, brier, ece, macro_f1, label_count, cusum_accuracy, cusum_f1, cusum_auc, cusum_brier, cusum_ece, mae, rmse, bias, cusum_mae, cusum_rmse, cusum_macro_f1] }
         threshold: { type: number }
         comparison: { type: string, enum: [gt, gte, lt, lte] }
         suppression_window:

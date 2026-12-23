@@ -84,11 +84,24 @@ predictions by `event_id` in the archive of D−lookback…D, merges every label
 of each affected prediction day (latest arrival wins; inline labels arrive
 with the prediction), writes per target and day `label_count` and, from 30
 labels on, `accuracy`, `f1`, `auc`, `brier`, `ece` (binary, the last three
-with a score) or `accuracy`, `macro_f1` (multiclass), then recomputes the
+with a score), `accuracy`, `macro_f1` (multiclass) or `mae`, `rmse`, `bias`
+(regression, Task 39B), then recomputes the
 CUSUM (`cusum_<metric>`) of each changed target over 90 days; all through
 `timeseries/0007` in one transaction per tenant. Unit tests cover the
 metrics against hand-computed values, the CUSUM and the join; `concept-e2e`
 runs it on the real stack.
+
+## Rolling baselines and regression targets (Task 39B)
+
+[ADR-0030](../../docs/architecture/ADR-0030-rolling-baselines-and-regression-metrics.md);
+complete, owner 2026-12-24. The last step of `NightlyBatch` for day D calls
+`rolling_baselines_due(D)` (migration `0040`): the rolling baselines' windows
+move to end with D, after D itself was compared. The baseline-stats worker
+computes them; `rolling_due` in the result counts them, and a failure counts
+in `failed` without failing the night. The day in progress never enters a
+window. Regression targets: `mae`, `rmse` and `bias` in the label's unit
+(`timeseries/0009`), `cusum_mae` and `cusum_rmse` with a smallest spread of 5%
+of the reference mean.
 
 ## Backfill (Task 28, ADR-0018; complete, owner 2026-12-19)
 

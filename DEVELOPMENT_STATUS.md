@@ -1,6 +1,6 @@
 # Feature Drift Detection Platform — Monorepo
 
-> **Build log.** This file is the task-by-task development record (Tasks 0–39A),
+> **Build log.** This file is the task-by-task development record (Tasks 0–39B),
 > kept as written during development. Some "not yet" items further down were
 > built in later tasks; the current overview is the top-level [README](README.md).
 
@@ -187,6 +187,15 @@ was acknowledged. E-mails about accuracy name the label and the day.
 Migration `0039`. Not included: a dashboard screen to edit rules, different
 channels per severity. **Complete** (owner, 2026-12-23); `0039` is approved
 for deployment.
+
+**Task 39B** (Rolling baselines and regression metrics, ADR-0030): a baseline
+may be the last 7 to 90 complete days instead of a fixed snapshot; it moves
+forward after every nightly batch, and the old statistics stay in use until
+the new ones are stored. Models that predict a number get a mean absolute
+error, a root mean squared error and a bias every day, with change points and
+alerts. Migrations `0040` and `timeseries/0009`. Not included: both
+comparisons at once, leaving out unusual days, a dashboard form. **Complete**
+(owner, 2026-12-24); `0040` and `timeseries/0009` are approved for deployment.
 
 What exists:
 

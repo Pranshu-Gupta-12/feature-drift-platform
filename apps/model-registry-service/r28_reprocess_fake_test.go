@@ -14,7 +14,7 @@ import (
 
 type fakeBaseline struct {
 	tenantID, versionID string
-	ready               bool
+	ready, rolling      bool
 }
 
 type fakeJob struct {
@@ -84,6 +84,9 @@ func (f *fakeRepository) CreateReprocessJob(ctx context.Context, tenantID, model
 	b, ok := s.baselines[in.BaselineID]
 	if !ok || b.tenantID != tenantID || b.versionID != versionID {
 		return nil, errBaselineNotFound
+	}
+	if b.rolling {
+		return nil, errBaselineRolling
 	}
 	if !b.ready {
 		return nil, errBaselineNotReady

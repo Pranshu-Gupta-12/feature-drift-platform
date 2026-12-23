@@ -112,7 +112,7 @@ Events: `model.created` (after = the created model), `model_version.created` (af
 ## Reprocess jobs (Task 28, ADR-0018; complete, owner 2026-12-19)
 
 `POST …/reprocess` takes `baseline_id` (a baseline of this version whose
-statistics are ready; else 404 / 409), `from` and `to` (UTC days, inclusive,
+statistics are ready; else 404 / 409; a rolling baseline is 409 too, Task 39B), `from` and `to` (UTC days, inclusive,
 not in the future, at most `REPROCESS_MAX_DAYS` = 92 days, not older than the
 tenant's raw-archive retention) and an optional `detector_version` (only the
 drift engine's, `0.1.0`), and answers 202 with a `pending` job (table
@@ -133,7 +133,8 @@ against the version's `prediction_schema` (binary: a boolean or string label, `p
 type, defaulting to `true` for a boolean label; a number `score`; `threshold` 0–1, default 0.5;
 multiclass: a string label; unique labels, 1–16 targets) and stored normalized
 (`model_versions.performance_spec`, migration `0028`). The nightly batch worker computes concept
-drift only for versions with a spec.
+drift only for versions with a spec. Task 39B (ADR-0030): `task` may also be `regression`: a number
+label compared with its predicted value; it takes only `label` and `task`.
 Every successful mutation writes one audit event to `audit_outbox` through
 [`packages/audit`](../../packages/audit/README.md), inside the same
 tenant transaction. The record commits if and only if the mutation does.

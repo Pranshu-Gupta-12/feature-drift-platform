@@ -38,6 +38,25 @@ type Baseline struct {
 	StatsStatus      string          `json:"stats_status,omitempty"`
 	StatsError       *string         `json:"stats_error,omitempty"`
 	StatsSkipped     json.RawMessage `json:"stats_skipped,omitempty"`
+
+	// Task 39B (migration 0040): rolling baselines only.
+	RollingWindowConfig *RollingWindowConfig `json:"rolling_window_config,omitempty"`
+	Window              *BaselineWindow      `json:"window,omitempty"`
+	RefreshedAt         *time.Time           `json:"refreshed_at,omitempty"`
+	RefreshError        *string              `json:"refresh_error,omitempty"`
+}
+
+// RollingWindowConfig is the window's length: the last Days complete UTC days.
+type RollingWindowConfig struct {
+	Days int `json:"days"`
+}
+
+// BaselineWindow is what the statistics in use cover: From to To (UTC days,
+// inclusive), of which DaysWithData held predictions of the version.
+type BaselineWindow struct {
+	From         string `json:"from"`
+	To           string `json:"to"`
+	DaysWithData int    `json:"days_with_data"`
 }
 
 // Repository is the PostgreSQL boundary. tenantID must be
@@ -47,6 +66,10 @@ type Repository interface {
 	// the tenant and belongs to modelID, then inserts a static baseline
 	// with tenant_id = tenantID and computed_stats = NULL.
 	CreateStaticBaseline(ctx context.Context, tenantID, modelID, versionID, referencePointer string) (*Baseline, error)
+
+	// CreateRollingBaseline (Task 39B) is the same for a rolling baseline
+	// over the last days complete UTC days.
+	CreateRollingBaseline(ctx context.Context, tenantID, modelID, versionID string, days int) (*Baseline, error)
 
 	// GetBaseline returns the baseline only if, under RLS, it belongs to
 	// versionID and that version belongs to modelID.
@@ -68,6 +91,9 @@ type BaselineSummary struct {
 	StatsStatus    string    `json:"stats_status"`
 	StatsError     *string   `json:"stats_error,omitempty"`
 	CreatedAt      time.Time `json:"created_at"`
+
+	// Task 39B: rolling baselines only.
+	RollingWindowConfig *RollingWindowConfig `json:"rolling_window_config,omitempty"`
 }
 
 // BaselineList is openapi.yaml's BaselineList.

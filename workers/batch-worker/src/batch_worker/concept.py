@@ -5,6 +5,8 @@ Pure functions, no I/O. Owner decisions C4 (metrics) and C5 (change points):
 - binary targets: ``accuracy``, ``f1`` (positive class), and with a score
   ``auc``, ``brier`` and ``ece`` (10 equal-width bins);
 - multiclass targets: ``accuracy``, ``macro_f1``;
+- regression targets (Task 39B, ADR-0030): ``mae``, ``rmse`` and ``bias``
+  (the mean of prediction minus truth), in the label's own unit;
 - ``label_count`` always;
 - a standardized one-sided CUSUM toward "worse" over the daily series:
   reference = the first 14 days of the window, slack k = 0.5; a change
@@ -15,12 +17,14 @@ Pure functions, no I/O. Owner decisions C4 (metrics) and C5 (change points):
 from __future__ import annotations
 
 import math
+import sys
 from collections.abc import Sequence
 
 import numpy as np
 
-METRIC_NAMES = ("accuracy", "f1", "auc", "brier", "ece", "macro_f1", "label_count")
-CUSUM_OF = {"accuracy": "down", "f1": "down", "auc": "down", "macro_f1": "down", "brier": "up", "ece": "up"}
+METRIC_NAMES = ("accuracy", "f1", "auc", "brier", "ece", "macro_f1", "mae", "rmse", "bias", "label_count")
+CUSUM_OF = {"accuracy": "down", "f1": "down", "auc": "down", "macro_f1": "down", "brier": "up", "ece": "up",
+            "mae": "up", "rmse": "up"}  # bias has no worse direction, so no CUSUM
 CUSUM_REFERENCE_DAYS = 14
 CUSUM_WINDOW_DAYS = 90
 CUSUM_K = 0.5
@@ -28,6 +32,12 @@ CUSUM_H = 5.0
 # Concept metrics lie in [0, 1]; a reference period with (almost) no spread
 # would make any change look huge, so the spread is floored at 0.01.
 CUSUM_MIN_SPREAD = 0.01
+# Errors of a regression target are in the label's unit, so no fixed floor
+# suits them: theirs is 5% of the reference mean (Task 39B). The statistic is
+# capped, because a reference without any error has no scale at all.
+CUSUM_RELATIVE = frozenset({"mae", "rmse"})
+CUSUM_RELATIVE_SPREAD = 0.05
+CUSUM_MAX = 1e6
 ECE_BINS = 10
 
 
@@ -111,12 +121,23 @@ def multiclass_metrics(y_true: Sequence[str], y_pred: Sequence[str]) -> dict[str
     return {"accuracy": correct / n, "macro_f1": float(np.mean(f1s))}
 
 
-def cusum(values: Sequence[float], direction: str,
-          reference_days: int = CUSUM_REFERENCE_DAYS, k: float = CUSUM_K) -> list[float] | None:
+def regression_metrics(y_true: Sequence[float], y_pred: Sequence[float]) -> dict[str, float]:
+    """Mean absolute error, root mean squared error and bias. A value too
+    large for a double is left out by the caller, which stores finite ones."""
+    if len(y_true) == 0:
+        return {}
+    with np.errstate(over="ignore", invalid="ignore"):
+        d = np.asarray(y_pred, dtype=float) - np.asarray(y_true, dtype=float)
+        return {"mae": float(np.mean(np.abs(d))), "rmse": float(np.sqrt(np.mean(d * d))), "bias": float(np.mean(d))}
+
+
+def cusum(values: Sequence[float], direction: str, reference_days: int = CUSUM_REFERENCE_DAYS,
+          k: float = CUSUM_K, relative: bool = False) -> list[float] | None:
     """The one-sided standardized CUSUM of a daily series (oldest first).
 
     The reference is the first ``reference_days`` values: mean and sample
-    standard deviation (floored at CUSUM_MIN_SPREAD). For each value z is its
+    standard deviation (floored at CUSUM_MIN_SPREAD, or with ``relative`` at
+    CUSUM_RELATIVE_SPREAD of the mean). For each value z is its
     standardized distance from the reference mean, signed so that "worse" is
     positive; S_t = max(0, S_{t-1} + z_t - k). Returns one statistic per
     value, or None with fewer than ``reference_days`` values.
@@ -129,13 +150,16 @@ def cusum(values: Sequence[float], direction: str,
     ref = x[:reference_days]
     mu = float(np.mean(ref))
     sd = float(np.std(ref, ddof=1)) if reference_days > 1 else 0.0
-    sd = max(sd, CUSUM_MIN_SPREAD)
+    if relative:
+        sd = max(sd, CUSUM_RELATIVE_SPREAD * abs(mu), sys.float_info.min)
+    else:
+        sd = max(sd, CUSUM_MIN_SPREAD)
     sign = -1.0 if direction == "down" else 1.0
     out = []
     s = 0.0
     for v in x:
         z = sign * (float(v) - mu) / sd
-        s = max(0.0, s + z - k)
+        s = min(max(0.0, s + z - k), CUSUM_MAX)
         out.append(s)
     return out
 

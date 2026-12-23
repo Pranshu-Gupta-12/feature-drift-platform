@@ -22,7 +22,7 @@ func TestR39A_EmailWording(t *testing.T) {
 	if drift != want {
 		t.Fatalf("data-drift text changed:\n%s", drift)
 	}
-	for _, metric := range []string{"accuracy", "macro_f1", "label_count", "cusum_accuracy"} {
+	for _, metric := range []string{"accuracy", "macro_f1", "label_count", "cusum_accuracy", "mae", "bias", "cusum_rmse"} {
 		got := body("is_fraud", metric, &at)
 		if !strings.Contains(got, "\nLabel: is_fraud\n") || !strings.Contains(got, "\nDay: 2026-12-18\n") ||
 			strings.Contains(got, "Feature:") || strings.Contains(got, "Occurred at:") {

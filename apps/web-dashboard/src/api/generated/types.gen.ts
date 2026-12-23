@@ -78,7 +78,7 @@ export type ModelVersionUpdateRequest = {
 };
 
 /**
- * Task 27 (ADR-0017): what the nightly job compares for concept drift. Requires prediction_schema; every named field must be declared there. binary: label is a boolean or string output, positive is the positive label value (default true for a boolean label, required for a string label); score, if given, is a number output holding the positive-class probability (0–1), and class = score >= threshold; without score, the label field's own predicted value is the class. multiclass: label is a string output; the class is its predicted value. Labels are unique across targets.
+ * Task 27 (ADR-0017): what the nightly job compares for concept drift. Requires prediction_schema; every named field must be declared there. binary: label is a boolean or string output, positive is the positive label value (default true for a boolean label, required for a string label); score, if given, is a number output holding the positive-class probability (0–1), and class = score >= threshold; without score, the label field's own predicted value is the class. multiclass: label is a string output; the class is its predicted value. regression (Task 39B, ADR-0030): label is a number output, compared with its predicted value; it takes only label and task. Labels are unique across targets.
  *
  */
 export type PerformanceSpec = {
@@ -87,7 +87,7 @@ export type PerformanceSpec = {
 
 export type PerformanceTarget = {
     label: string;
-    task: 'binary' | 'multiclass';
+    task: 'binary' | 'multiclass' | 'regression';
     score?: string;
     positive?: boolean | string;
     threshold?: number;
@@ -102,7 +102,7 @@ export type Baseline = {
         [key: string]: unknown;
     };
     /**
-     * pending until the statistics worker has processed the baseline; ready when computed_stats is filled; failed when it could not be computed (see stats_error). Failed baselines are not retried.
+     * pending until the statistics worker has processed the baseline; ready when computed_stats is filled; failed when it could not be computed (see stats_error). A failed static baseline is not retried; a rolling one is tried again after the next nightly batch.
      */
     readonly stats_status?: 'pending' | 'ready' | 'failed';
     /**
@@ -115,6 +115,27 @@ export type Baseline = {
     readonly stats_skipped?: {
         [key: string]: string;
     };
+    rolling_window_config?: RollingWindowConfig;
+    /**
+     * The UTC days the statistics in use cover, both inclusive. Moves forward by a day after each nightly batch.
+     */
+    readonly window?: {
+        from: string;
+        to: string;
+        days_with_data: number;
+    };
+    readonly refreshed_at?: string;
+    /**
+     * Why the last refresh failed; the statistics of the window above stay in use and the next nightly batch tries again.
+     */
+    readonly refresh_error?: string;
+};
+
+export type RollingWindowConfig = {
+    /**
+     * Length of the window in complete UTC days, up to the last day that is over.
+     */
+    days: number;
 };
 
 export type BaselineSummary = {
@@ -124,6 +145,7 @@ export type BaselineSummary = {
     stats_status: 'pending' | 'ready' | 'failed';
     stats_error?: string;
     created_at: string;
+    rolling_window_config?: RollingWindowConfig;
 };
 
 export type BaselineList = {
@@ -138,11 +160,9 @@ export type BaselineCreateRequest = {
      */
     reference_pointer?: string;
     /**
-     * Rolling-window config, for type=rolling.
+     * Required for type=rolling (Task 39B, ADR-0030), refused for type=static.
      */
-    rolling_window_config?: {
-        [key: string]: unknown;
-    };
+    rolling_window_config?: RollingWindowConfig;
 };
 
 export type PredictionIngestRequest = {
@@ -244,7 +264,7 @@ export type AlertRule = {
     id: string;
     model_version_id: string;
     feature_name: string;
-    metric_type: 'psi' | 'ks' | 'chi_squared' | 'js_divergence' | 'accuracy' | 'f1' | 'auc' | 'brier' | 'ece' | 'macro_f1' | 'label_count' | 'cusum_accuracy' | 'cusum_f1' | 'cusum_auc' | 'cusum_brier' | 'cusum_ece' | 'cusum_macro_f1';
+    metric_type: 'psi' | 'ks' | 'chi_squared' | 'js_divergence' | 'accuracy' | 'f1' | 'auc' | 'brier' | 'ece' | 'macro_f1' | 'label_count' | 'cusum_accuracy' | 'cusum_f1' | 'cusum_auc' | 'cusum_brier' | 'cusum_ece' | 'mae' | 'rmse' | 'bias' | 'cusum_mae' | 'cusum_rmse' | 'cusum_macro_f1';
     threshold: number;
     comparison: 'gt' | 'gte' | 'lt' | 'lte';
     suppression_window: string | null;
@@ -254,12 +274,12 @@ export type AlertRule = {
 };
 
 /**
- * feature_name must be a key of the model version's feature_schema and is at most 256 bytes of UTF-8 without NUL. metric_type must suit the feature type: number → psi or ks; string or boolean → chi_squared or js_divergence. Threshold domains: psi and chi_squared ≥ 0; ks and js_divergence between 0 and 1 inclusive. suppression_window is minutes (5–10080, a multiple of 5) or hours (1–168), without leading zeros; null or absent means none. Concept-drift rules (Task 29, ADR-0019): with accuracy, f1, auc, brier, ece, macro_f1, label_count or cusum_<metric>, feature_name is a target label of the version's performance_spec and the metric must suit it (binary: accuracy, f1, label_count, and auc, brier, ece with a score; multiclass: accuracy, macro_f1, label_count; cusum_ of an allowed metric); thresholds are between 0 and 1 for the ratio metrics and ≥ 0 for label_count and cusum_*; suppression_window is days (1d–30d), absent means 7 days. Such a rule is evaluated on the nightly concept-drift values of each UTC day, including days revised by late labels within 30 days; cusum_<metric> gte 5 alerts on a change point. Critical alerts (Task 39A, ADR-0029): an alert is a warning until a breach also passes critical_threshold (same domain; above threshold for gt and gte, below it for lt and lte) or is the critical_after-th breach in a row (measurements, or prediction days for concept-drift rules). It then becomes critical and escalated once, with one notification at once; an acknowledged alert has to be acknowledged again. null or absent means not set; with neither, the alert stays a warning.
+ * feature_name must be a key of the model version's feature_schema and is at most 256 bytes of UTF-8 without NUL. metric_type must suit the feature type: number → psi or ks; string or boolean → chi_squared or js_divergence. Threshold domains: psi and chi_squared ≥ 0; ks and js_divergence between 0 and 1 inclusive. suppression_window is minutes (5–10080, a multiple of 5) or hours (1–168), without leading zeros; null or absent means none. Concept-drift rules (Task 29, ADR-0019): with accuracy, f1, auc, brier, ece, macro_f1, label_count or cusum_<metric>, feature_name is a target label of the version's performance_spec and the metric must suit it (binary: accuracy, f1, label_count, and auc, brier, ece with a score; multiclass: accuracy, macro_f1, label_count; regression: mae, rmse, bias, label_count; cusum_ of an allowed metric but label_count and bias); thresholds are between 0 and 1 for the ratio metrics, ≥ 0 for label_count, mae, rmse and cusum_*, and any number for bias; suppression_window is days (1d–30d), absent means 7 days. Such a rule is evaluated on the nightly concept-drift values of each UTC day, including days revised by late labels within 30 days; cusum_<metric> gte 5 alerts on a change point. Critical alerts (Task 39A, ADR-0029): an alert is a warning until a breach also passes critical_threshold (same domain; above threshold for gt and gte, below it for lt and lte) or is the critical_after-th breach in a row (measurements, or prediction days for concept-drift rules). It then becomes critical and escalated once, with one notification at once; an acknowledged alert has to be acknowledged again. null or absent means not set; with neither, the alert stays a warning.
  *
  */
 export type AlertRuleCreateRequest = {
     feature_name: string;
-    metric_type: 'psi' | 'ks' | 'chi_squared' | 'js_divergence' | 'accuracy' | 'f1' | 'auc' | 'brier' | 'ece' | 'macro_f1' | 'label_count' | 'cusum_accuracy' | 'cusum_f1' | 'cusum_auc' | 'cusum_brier' | 'cusum_ece' | 'cusum_macro_f1';
+    metric_type: 'psi' | 'ks' | 'chi_squared' | 'js_divergence' | 'accuracy' | 'f1' | 'auc' | 'brier' | 'ece' | 'macro_f1' | 'label_count' | 'cusum_accuracy' | 'cusum_f1' | 'cusum_auc' | 'cusum_brier' | 'cusum_ece' | 'mae' | 'rmse' | 'bias' | 'cusum_mae' | 'cusum_rmse' | 'cusum_macro_f1';
     threshold: number;
     comparison: 'gt' | 'gte' | 'lt' | 'lte';
     suppression_window?: string | null;
@@ -607,6 +627,7 @@ export type BaselineWritable = {
     computed_stats?: {
         [key: string]: unknown;
     };
+    rolling_window_config?: RollingWindowConfig;
 };
 
 export type ModelId = string;
@@ -1240,10 +1261,10 @@ export type GetDriftTimeSeriesData = {
          */
         feature_name?: Array<string>;
         /**
-         * Metric types to include. Repeatable, at most 8 occurrences. Duplicates are ignored. The concept-drift metrics (Task 27, ADR-0017: accuracy, f1, auc, brier, ece, macro_f1, label_count and their cusum_ statistics) are daily values and are accepted only with resolution=1d; for them feature_name is the label (prediction output) name.
+         * Metric types to include. Repeatable, at most 8 occurrences. Duplicates are ignored. The concept-drift metrics (Task 27, ADR-0017: accuracy, f1, auc, brier, ece, macro_f1, label_count; Task 39B, ADR-0030: mae, rmse, bias; and the cusum_ statistics) are daily values and are accepted only with resolution=1d; for them feature_name is the label (prediction output) name.
          *
          */
-        metric_type?: Array<'psi' | 'ks' | 'chi_squared' | 'js_divergence' | 'accuracy' | 'f1' | 'auc' | 'brier' | 'ece' | 'macro_f1' | 'label_count' | 'cusum_accuracy' | 'cusum_f1' | 'cusum_auc' | 'cusum_brier' | 'cusum_ece' | 'cusum_macro_f1'>;
+        metric_type?: Array<'psi' | 'ks' | 'chi_squared' | 'js_divergence' | 'accuracy' | 'f1' | 'auc' | 'brier' | 'ece' | 'macro_f1' | 'label_count' | 'cusum_accuracy' | 'cusum_f1' | 'cusum_auc' | 'cusum_brier' | 'cusum_ece' | 'mae' | 'rmse' | 'bias' | 'cusum_mae' | 'cusum_rmse' | 'cusum_macro_f1'>;
         /**
          * `5m` (default): the 5-minute windows of the stream and the nightly batch. `1h` or `1d`: the batch rollups, exact hourly or daily windows recomputed from the raw archive (Task 26). May appear at most once.
          *
@@ -1897,7 +1918,7 @@ export type TriggerReprocessErrors = {
      */
     404: Error;
     /**
-     * The baseline's statistics are not ready
+     * The baseline's statistics are not ready, or it is a rolling baseline (Task 39B)
      */
     409: Error;
     /**

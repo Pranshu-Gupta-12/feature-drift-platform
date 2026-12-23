@@ -4,7 +4,7 @@
 [ADR-0010](../../docs/architecture/ADR-0010-baseline-stats-worker.md) for
 why this worker exists and the decisions behind it.
 
-**Purpose:** fills `baselines.computed_stats` for static baselines, so the
+**Purpose:** fills `baselines.computed_stats`, so the
 stream worker (ADR-0003 §7) can compute drift. Until r8 nothing filled it
 and every window was skipped with `no_baseline`.
 
@@ -46,6 +46,20 @@ The output is deterministic: the same archive gives byte-identical JSON
 (keys sorted, no whitespace). The tests pin a golden output and check the
 one-million-row cap with 1,000,001 rows.
 
+## Rolling baselines (Task 39B, ADR-0030; complete, owner 2026-12-24)
+
+Each pass then takes the due windows of rolling baselines
+(`rolling_baselines_pending`, migration `0040`): new ones at once, the others
+after the nightly batch has marked them due. The rows come from
+`tenant_id=<t>/date=<day>/` for exactly the window's days, this model version
+only. Over `STATS_MAX_ROWS` every day with data gets the same share, spread
+evenly over the day (`window.py`); the result depends only on the files. The
+statistics have the same format and rules as above. They replace the old ones
+in one update, and only if that window is still due. A failed refresh keeps
+the old statistics and is tried again after the next night; so is a failed
+first computation. A worker killed at any point leaves the old statistics
+whole and the window due.
+
 ## Outcomes
 
 | Situation | Result |
@@ -56,7 +70,7 @@ one-million-row cap with 1,000,001 rows.
 | A file is not a readable archive file | `failed` |
 | Object storage or database unreachable | stays `pending`, retried next poll |
 
-A failed baseline is never retried; create a new baseline after fixing the
+A failed static baseline is never retried; create a new baseline after fixing the
 cause. Logs name baselines by id only, never feature values or credentials.
 
 ## Database role
@@ -65,7 +79,9 @@ Runs as `fddp_baseline_stats` (migrations 0022, 0031): since Task 30
 (ADR-0020; complete, owner 2026-12-20) it has no table or column privilege and
 executes only `list_baselines_pending_stats`, `baseline_stats_schema`,
 `baseline_stats_done` and `baseline_stats_failed`, which act on one
-pending baseline of the given tenant. No password is set by the
+pending baseline of the given tenant, and (Task 39B, `0040`)
+`rolling_baselines_pending`, `rolling_baseline_schema`,
+`rolling_baseline_done` and `rolling_baseline_failed` for a due window. No password is set by the
 migration; set it out of band (`packages/db-schema/README.md`).
 
 ## Configuration

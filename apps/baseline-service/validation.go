@@ -20,8 +20,8 @@ var uuidPattern = regexp.MustCompile(`^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]
 func isValidUUID(s string) bool { return uuidPattern.MatchString(s) }
 
 // maxBodyBytes bounds a create request. A static registration is a type
-// plus a pointer of at most maxReferencePointerLen bytes; 64 KiB leaves
-// room for an (ignored-for-static) rolling_window_config object.
+// plus a pointer of at most maxReferencePointerLen bytes; 64 KiB is
+// ample for both types.
 const maxBodyBytes int64 = 64 << 10
 
 // ---------------------------------------------------------------------
@@ -42,48 +42,59 @@ type createRequest struct {
 type requestOutcome int
 
 const (
-	outcomeInvalid    requestOutcome = iota // 400 with the field errors
-	outcomeStatic                           // register a static baseline
-	outcomeRollingNYI                       // 501: rolling not implemented (D2)
+	outcomeInvalid requestOutcome = iota // 400 with the field errors
+	outcomeStatic                        // register a static baseline
+	outcomeRolling                       // register a rolling baseline (Task 39B)
 )
+
+// createInput is a valid request: the pointer of a static baseline or the
+// window of a rolling one.
+type createInput struct {
+	Pointer     string
+	RollingDays int
+}
 
 var serverManagedFields = map[string]bool{
 	"computed_stats": true, "id": true, "model_version_id": true, "tenant_id": true, "created_at": true,
 	// r8 (migration 0022): the statistics lifecycle is the stats worker's.
 	"stats_status": true, "stats_error": true, "stats_skipped": true,
+	// Task 39B (migration 0040): so is a rolling baseline's window.
+	"window": true, "refreshed_at": true, "refresh_error": true,
 }
 
 // decodeCreateRequest parses and validates a create body. Order:
 // well-formed single JSON object with only contract fields → type
-// present and valid → rolling ⇒ 501 → static ⇒ reference_pointer valid,
-// no rolling_window_config.
-func decodeCreateRequest(body io.Reader) (requestOutcome, string, []fieldError) {
+// present and valid → rolling ⇒ rolling_window_config valid, no
+// reference_pointer → static ⇒ reference_pointer valid, no
+// rolling_window_config.
+func decodeCreateRequest(body io.Reader) (requestOutcome, createInput, []fieldError) {
+	var none createInput
 	dec := json.NewDecoder(body)
 	dec.DisallowUnknownFields()
 	var req createRequest
 	if err := dec.Decode(&req); err != nil {
-		return outcomeInvalid, "", []fieldError{decodeErrorToFieldError(err)}
+		return outcomeInvalid, none, []fieldError{decodeErrorToFieldError(err)}
 	}
 	if dec.More() {
-		return outcomeInvalid, "", []fieldError{{Field: "body", Message: "request body must contain a single JSON object"}}
+		return outcomeInvalid, none, []fieldError{{Field: "body", Message: "request body must contain a single JSON object"}}
 	}
 	if _, err := dec.Token(); !errors.Is(err, io.EOF) {
 		var maxErr *http.MaxBytesError
 		if errors.As(err, &maxErr) {
-			return outcomeInvalid, "", []fieldError{decodeErrorToFieldError(err)}
+			return outcomeInvalid, none, []fieldError{decodeErrorToFieldError(err)}
 		}
-		return outcomeInvalid, "", []fieldError{{Field: "body", Message: "request body must contain a single JSON object"}}
+		return outcomeInvalid, none, []fieldError{{Field: "body", Message: "request body must contain a single JSON object"}}
 	}
 
 	if req.Type == nil {
-		return outcomeInvalid, "", []fieldError{{Field: "type", Message: "type is required"}}
+		return outcomeInvalid, none, []fieldError{{Field: "type", Message: "type is required"}}
 	}
 	switch *req.Type {
 	case "rolling":
-		return outcomeRollingNYI, "", nil
+		return decodeRolling(req)
 	case "static":
 	default:
-		return outcomeInvalid, "", []fieldError{{Field: "type", Message: `type must be "static" or "rolling"`}}
+		return outcomeInvalid, none, []fieldError{{Field: "type", Message: `type must be "static" or "rolling"`}}
 	}
 
 	var errs []fieldError
@@ -99,9 +110,42 @@ func decodeCreateRequest(body io.Reader) (requestOutcome, string, []fieldError) 
 		errs = append(errs, fieldError{Field: "reference_pointer", Message: err.Error()})
 	}
 	if len(errs) > 0 {
-		return outcomeInvalid, "", errs
+		return outcomeInvalid, none, errs
 	}
-	return outcomeStatic, *req.ReferencePointer, nil
+	return outcomeStatic, createInput{Pointer: *req.ReferencePointer}, nil
+}
+
+// A rolling window's length in whole UTC days (Task 39B, ADR-0030; the
+// CHECK of migration 0040).
+const (
+	minRollingDays = 7
+	maxRollingDays = 90
+)
+
+const msgRollingConfig = `rolling_window_config must be {"days": N}, N a whole number from 7 to 90`
+
+func decodeRolling(req createRequest) (requestOutcome, createInput, []fieldError) {
+	var errs []fieldError
+	if req.ReferencePointer != nil {
+		errs = append(errs, fieldError{Field: "reference_pointer", Message: "reference_pointer is only valid for type=static"})
+	}
+	var cfg struct {
+		Days *int `json:"days"`
+	}
+	raw := bytes.TrimSpace(req.RollingWindowConfig)
+	if len(raw) == 0 {
+		errs = append(errs, fieldError{Field: "rolling_window_config", Message: "rolling_window_config is required for type=rolling"})
+	} else {
+		dec := json.NewDecoder(bytes.NewReader(raw))
+		dec.DisallowUnknownFields()
+		if err := dec.Decode(&cfg); err != nil || cfg.Days == nil || *cfg.Days < minRollingDays || *cfg.Days > maxRollingDays {
+			errs = append(errs, fieldError{Field: "rolling_window_config", Message: msgRollingConfig})
+		}
+	}
+	if len(errs) > 0 {
+		return outcomeInvalid, createInput{}, errs
+	}
+	return outcomeRolling, createInput{RollingDays: *cfg.Days}, nil
 }
 
 func decodeErrorToFieldError(err error) fieldError {

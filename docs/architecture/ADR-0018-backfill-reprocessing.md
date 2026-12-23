@@ -18,6 +18,9 @@ allowlist of ADR-0006 (`reprocess_job.created`, `reprocess_job.cancelled`).
 **Related:** EDD FR-15, §14, §18, §19, §26, §27; ADR-0016 (batch worker);
 ADR-0015 (tenant assertions; workers stay on `app.tenant_id`).
 
+> **Amended by [ADR-0030](ADR-0030-rolling-baselines-and-regression-metrics.md)
+> (Task 39B):** a job takes static baselines only.
+
 ## Context
 
 FR-15 asks to reprocess historical predictions against a new baseline or

@@ -1,9 +1,11 @@
 import { describe, expect, it } from "vitest";
-import type { ReprocessJob } from "../api/client";
+import type { BaselineSummary, ReprocessJob } from "../api/client";
 import { buildDriftRequest, initialFormState } from "./query";
 import {
+  baselineLabel,
   canCancel,
   canEdit,
+  canReprocessWith,
   canViewResults,
   changeAnnouncement,
   createdText,
@@ -97,5 +99,14 @@ describe("Task 32 helpers", () => {
   it("a job's results: reprocess_job_id and resolution, never a window", () => {
     const r = buildDriftRequest({ ...initialFormState, modelId: "m", versionId: "v", metrics: ["psi"] }, "job-1");
     expect(r.query).toEqual({ reprocess_job_id: "job-1", resolution: "1d", metric_type: ["psi"] });
+  });
+
+  it("Task 39B: a job takes only a ready static baseline; a rolling one shows its window's length", () => {
+    const b = (over: Partial<BaselineSummary>): BaselineSummary => ({
+      id: B, model_version_id: "v", type: "static", stats_status: "ready", created_at: "2026-12-18T08:00:00Z", ...over });
+    const rolling = b({ type: "rolling", rolling_window_config: { days: 30 } });
+    expect([b({}), b({ stats_status: "pending" }), rolling].map(canReprocessWith)).toEqual([true, false, false]);
+    expect(baselineLabel(rolling)).toBe("bbbbbbbb… · rolling, last 30 days · ready · 2026-12-18");
+    expect(baselineLabel(b({}))).toBe("bbbbbbbb… · static · ready · 2026-12-18");
   });
 });

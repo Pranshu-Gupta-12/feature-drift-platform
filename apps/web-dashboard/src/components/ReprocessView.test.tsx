@@ -33,7 +33,9 @@ function job(over: Partial<ReprocessJob> = {}): ReprocessJob {
   };
 }
 
+const B_ROLLING = "99999999-9999-4999-8999-999999999999";
 const baselines: BaselineSummary[] = [
+  { id: B_ROLLING, model_version_id: VERSION, type: "rolling", stats_status: "ready", created_at: "2026-12-20T08:00:00Z", rolling_window_config: { days: 30 } },
   { id: B_PENDING, model_version_id: VERSION, type: "static", stats_status: "pending", created_at: "2026-12-19T08:00:00Z" },
   { id: B_READY, model_version_id: VERSION, type: "static", stats_status: "ready", created_at: "2026-12-18T08:00:00Z" },
 ];
@@ -149,7 +151,7 @@ describe("Reprocess jobs view (signed in)", () => {
     expect(container.querySelector("table caption")!.textContent).toBe("Reprocess jobs for this version, newest first");
   });
 
-  it("the baseline dropdown offers only ready baselines; Start's enable rules and the 92-day limit", async () => {
+  it("the baseline dropdown offers only ready static baselines; Start's enable rules and the 92-day limit", async () => {
     stub({ [`GET ${VPATH}/reprocess-jobs`]: () => json({ jobs: [] }), [`GET ${VPATH}/baselines`]: () => json({ baselines }) });
     render(<App />);
     await screen.findByTestId("session-bar");
@@ -161,6 +163,8 @@ describe("Reprocess jobs view (signed in)", () => {
     const opts = Array.from(select.options);
     expect(opts.find((o) => o.value === B_PENDING)!.disabled).toBe(true);
     expect(opts.find((o) => o.value === B_PENDING)!.textContent).toContain("statistics pending");
+    expect(opts.find((o) => o.value === B_ROLLING)!.disabled).toBe(true);
+    expect(opts.find((o) => o.value === B_ROLLING)!.textContent).toContain("rolling, last 30 days");
     const start = screen.getByRole("button", { name: "Start reprocess" }) as HTMLButtonElement;
     fireEvent.change(screen.getByLabelText("First day (UTC)"), { target: { value: "2026-01-01" } });
     fireEvent.change(screen.getByLabelText("Last day (UTC)"), { target: { value: "2026-04-05" } });
@@ -204,7 +208,7 @@ describe("Reprocess jobs view (signed in)", () => {
 
   it.each([
     [429, { error: "too many pending jobs" }, "This tenant already has 3 jobs waiting. Wait for one to start, or cancel one."],
-    [409, { error: "baseline statistics not ready" }, "This baseline's statistics are not ready yet."],
+    [409, { error: "baseline statistics not ready" }, "This baseline cannot be used: its statistics are not ready yet, or it is a rolling baseline."],
     [404, { error: "not found" }, "Model version or baseline not found."],
     [400, { errors: [{ field: "from", message: "from is older than the tenant's raw-archive retention" }] }, "from: from is older than the tenant's raw-archive retention"],
   ])("Start: %i shows its message as text", async (status, body, text) => {

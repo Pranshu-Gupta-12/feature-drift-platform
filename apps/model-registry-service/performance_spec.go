@@ -15,6 +15,7 @@ import (
 const (
 	taskBinary     = "binary"
 	taskMulticlass = "multiclass"
+	taskRegression = "regression" // Task 39B (ADR-0030)
 	maxSpecTargets = 16
 	maxSpecName    = 256
 )
@@ -133,8 +134,17 @@ func normalizePerformanceSpec(raw, predictionSchema json.RawMessage, field strin
 				bad("", "a multiclass target takes only label and task")
 				continue
 			}
+		case taskRegression:
+			if labelType != "number" {
+				bad(".label", "a regression target's label must be a number output")
+				continue
+			}
+			if tg.Score != "" || len(tg.Positive) > 0 || tg.Threshold != nil {
+				bad("", "a regression target takes only label and task")
+				continue
+			}
 		default:
-			bad(".task", "task must be one of: binary, multiclass")
+			bad(".task", "task must be one of: binary, multiclass, regression")
 		}
 	}
 	if len(errs) > 0 {

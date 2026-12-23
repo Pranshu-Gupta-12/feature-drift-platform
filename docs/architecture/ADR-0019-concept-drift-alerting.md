@@ -14,6 +14,9 @@ suppression), ADR-0008 (a second input to the engine; D3 is unchanged for
 batch data-drift rows) and ADR-0017 (closes C6, "alerting later").
 **Related:** EDD FR-6, FR-7, §20, §21; ADR-0016, ADR-0017, ADR-0018.
 
+> **Amended by [ADR-0030](ADR-0030-rolling-baselines-and-regression-metrics.md)
+> (Task 39B):** rules on the metrics of regression targets.
+
 ## Context
 
 Task 27 made concept drift visible through the API only: daily accuracy,

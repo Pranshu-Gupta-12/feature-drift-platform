@@ -296,3 +296,9 @@ sequentially.
   number of breaches in a row; its warning then becomes critical once, with
   one notification at once; accuracy e-mails say "Label" and "Day";
   migration `0039`. Amends ADR-0008, ADR-0019 and ADR-0023.
+- [`ADR-0030-rolling-baselines-and-regression-metrics.md`](ADR-0030-rolling-baselines-and-regression-metrics.md)
+  — **Accepted** (owner, 2026-12-24; Task 39B **complete**; from the EDD and
+  earlier decisions; migrations approved for deployment): a baseline may be the last 7 to 90 complete days, moved
+  forward after every nightly batch; regression targets get `mae`, `rmse` and
+  `bias` every day, with change points and alerts; migrations `0040` and
+  `timeseries/0009`. Amends ADR-0010 and ADR-0016 to ADR-0019.

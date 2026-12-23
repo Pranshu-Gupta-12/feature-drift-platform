@@ -80,7 +80,7 @@ func TestPerformanceSpec_CreateRejects(t *testing.T) {
 		{"multiclass on boolean", json.RawMessage(r27PredSchema), `{"targets":[{"label":"is_fraud","task":"multiclass"}]}`, "string output"},
 		{"multiclass extras", json.RawMessage(r27PredSchema), `{"targets":[{"label":"segment","task":"multiclass","threshold":0.3}]}`, "only label and task"},
 		{"duplicate label", json.RawMessage(r27PredSchema), `{"targets":[{"label":"segment","task":"multiclass"},{"label":"segment","task":"multiclass"}]}`, "unique"},
-		{"bad task", json.RawMessage(r27PredSchema), `{"targets":[{"label":"segment","task":"regression"}]}`, "binary, multiclass"},
+		{"bad task", json.RawMessage(r27PredSchema), `{"targets":[{"label":"segment","task":"ranking"}]}`, "binary, multiclass"},
 	}
 	for _, c := range cases {
 		code, _, body := createWithSpec(t, srv, modelID, c.pred, json.RawMessage(c.spec))

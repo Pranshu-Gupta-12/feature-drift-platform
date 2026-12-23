@@ -40,7 +40,7 @@ const (
 	// Task 26 (ADR-0016): the resolution parameter.
 	msgInvalidResolution = "must be 5m, 1h or 1d and appear at most once"
 	// Task 27 (ADR-0017): concept-drift metrics are daily values.
-	msgConceptNeedsDaily = "concept-drift metrics (accuracy, f1, auc, brier, ece, macro_f1, label_count, cusum_*) need resolution=1d"
+	msgConceptNeedsDaily = "concept-drift metrics (accuracy, f1, auc, brier, ece, macro_f1, mae, rmse, bias, label_count, cusum_*) need resolution=1d"
 	// Task 28 (ADR-0018).
 	msgInvalidReprocessJob = "must be a valid UUID and appear at most once"
 	msgWindowWithJob       = "window cannot be combined with reprocess_job_id (the job's days are the range)"

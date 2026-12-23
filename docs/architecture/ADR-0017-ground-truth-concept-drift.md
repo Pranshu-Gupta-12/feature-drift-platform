@@ -21,6 +21,9 @@ added in r34 after run #33).
 **Related:** EDD FR-5, §14, §19, §20; ADR-0016 (batch worker); ADR-0015
 (tenant assertions; workers stay on `app.tenant_id`).
 
+> **Amended by [ADR-0030](ADR-0030-rolling-baselines-and-regression-metrics.md)
+> (Task 39B):** regression targets with `mae`, `rmse` and `bias`.
+
 ## Context
 
 FR-5 asks for concept drift: performance metrics (accuracy, AUC, F1,

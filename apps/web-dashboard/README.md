@@ -15,7 +15,8 @@ drift time series of one model version, as a client of the public API
 [ADR-0022](../../docs/architecture/ADR-0022-reprocess-jobs-screen.md);
 complete, owner 2026-12-21).** A second view, **Reprocess jobs**, beside Drift
 (tabs; the model and version IDs are shared; React state only, no router).
-It starts a reprocess job against one of the version's baselines whose
+It starts a reprocess job against one of the version's static baselines (a
+rolling one is listed with its length but cannot be chosen, Task 39B) whose
 statistics are ready (dropdown from the new `listBaselines` operation), two
 UTC days at most 92 days apart; lists the version's jobs newest first (20
 per page, Load more) with each state as text, progress, the failure reason;

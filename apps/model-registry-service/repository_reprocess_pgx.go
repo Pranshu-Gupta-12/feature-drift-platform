@@ -69,14 +69,19 @@ func (r *pgxRepository) CreateReprocessJob(ctx context.Context, tenantID, modelI
 		if !exists {
 			return ErrNotFound
 		}
-		var statsStatus string
-		err := tx.QueryRow(ctx, `SELECT stats_status FROM baselines WHERE id = $1::uuid AND model_version_id = $2::uuid`,
-			in.BaselineID, versionID).Scan(&statsStatus)
+		var statsStatus, baselineType string
+		err := tx.QueryRow(ctx, `SELECT stats_status, type FROM baselines WHERE id = $1::uuid AND model_version_id = $2::uuid`,
+			in.BaselineID, versionID).Scan(&statsStatus, &baselineType)
 		if errors.Is(err, pgx.ErrNoRows) {
 			return errBaselineNotFound
 		}
 		if err != nil {
 			return err
+		}
+		// Task 39B: a rolling baseline changes every night, so a job's days
+		// would not share one reference.
+		if baselineType != "static" {
+			return errBaselineRolling
 		}
 		if statsStatus != "ready" {
 			return errBaselineNotReady

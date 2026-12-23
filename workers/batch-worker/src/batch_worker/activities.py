@@ -95,6 +95,17 @@ class Activities:
                  r.rows, r.enqueued)
         return ConceptOutcome(r.status, r.labels, r.matched, r.unmatched, r.no_spec, r.days, r.rows, r.enqueued)
 
+    @activity.defn(name="refresh_rolling_baselines")
+    def refresh_rolling_baselines(self, day: str) -> int:
+        """Task 39B: mark the rolling baselines due; the baseline-stats
+        worker computes them (ADR-0010, ADR-0030)."""
+        try:
+            n = self._oltp.mark_rolling_due(day)
+        except TransientDBError as e:
+            raise ApplicationError(str(e), type="Transient") from None
+        log.info("rolling baselines due: day=%s baselines=%d", day, n)
+        return n
+
     @activity.defn(name="purge")
     def purge(self, req: PurgeRequest) -> PurgeResult:
         try:

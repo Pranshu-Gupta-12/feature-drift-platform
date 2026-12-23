@@ -71,6 +71,7 @@ var (
 	baselineFields           = map[string]fieldSpec{
 		"id": uuidField, "model_version_id": uuidField, "type": stringField,
 		"reference_pointer": {kind: kindString, nullable: true},
+		"rolling_days":      {kind: kindNumber, nullable: true}, // Task 39B (ADR-0030)
 	}
 	// critical_threshold and critical_after: Task 39A (ADR-0029).
 	alertRuleFields = map[string]fieldSpec{

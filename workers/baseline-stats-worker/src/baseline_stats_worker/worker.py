@@ -5,6 +5,8 @@ Outcomes per baseline:
 * ready   - statistics written (``computed_stats``, ``stats_skipped``).
 * failed  - a permanent problem (bad pointer, no data, unreadable file,
   invalid feature schema); ``stats_error`` says which. Not retried.
+* rolling - (Task 39B) a due window: ready, or failed; a failed refresh
+  keeps the statistics in use, and the next nightly batch asks again.
 * pending - a transient problem (storage or database unreachable); left
   for the next poll.
 
@@ -16,10 +18,12 @@ from __future__ import annotations
 
 import logging
 import threading
+from collections.abc import Iterator
 from dataclasses import dataclass
 
+from . import window
 from .archive import ArchiveReader, TransientArchiveError
-from .db import Pending, Store, TransientDBError
+from .db import Pending, RollingWindow, Store, TransientDBError
 from .pointer import resolve
 from .stats import StatsError, compute
 
@@ -68,10 +72,43 @@ class Worker:
             log.warning("baseline %s: will retry: %s", p.baseline_id, e)
             return "retry"
 
+    def process_rolling(self, w: RollingWindow) -> str:
+        """Compute one due window; same results as ``process``."""
+        try:
+            try:
+                schema = self.store.rolling_schema(w)
+                if schema is None:
+                    return "gone"
+                days = window.scan(self.reader, self.bucket, w.tenant_id, w.model_version_id,
+                                   w.first, w.last)
+                if not days:
+                    raise StatsError("no archived predictions of this model version in the window")
+                rows = window.rows(self.reader, days, w.tenant_id, w.model_version_id, self.max_rows)
+                result = compute(schema, rows, w.tenant_id, w.model_version_id, self.max_rows)
+            except StatsError as e:
+                reason = str(e).replace("under reference_pointer", "in the window")
+                ok = self.store.rolling_failed(w, reason)
+                log.warning("rolling baseline %s: window to %s failed: %s",
+                            w.baseline_id, w.last, reason)
+                return "failed" if ok else "gone"
+            ok = self.store.rolling_done(w, len(days), result.stats_json, result.skipped)
+            log.info("rolling baseline %s: window %s to %s %s (days_with_data=%d rows=%d skipped=%d)",
+                     w.baseline_id, w.first, w.last, "ready" if ok else "no longer due", len(days),
+                     result.rows_used, len(result.skipped))
+            return "ready" if ok else "gone"
+        except (TransientArchiveError, TransientDBError) as e:
+            log.warning("rolling baseline %s: will retry: %s", w.baseline_id, e)
+            return "retry"
+
+    def _outcomes(self) -> Iterator[str]:
+        for p in self.store.list_pending(self.batch_size):
+            yield self.process(p)
+        for w in self.store.list_rolling(self.batch_size):
+            yield self.process_rolling(w)
+
     def run_once(self) -> PassResult:
         res = PassResult()
-        for p in self.store.list_pending(self.batch_size):
-            outcome = self.process(p)
+        for outcome in self._outcomes():
             if outcome == "ready":
                 res.ready += 1
             elif outcome == "failed":

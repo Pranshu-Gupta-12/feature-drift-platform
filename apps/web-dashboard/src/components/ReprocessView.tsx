@@ -7,6 +7,7 @@ import {
   POLL_MS,
   STATE_TEXT,
   baselineLabel,
+  canReprocessWith,
   canCancel,
   canEdit,
   canViewResults,
@@ -109,8 +110,8 @@ export function ReprocessView({ token, role, modelId, versionId, active, onViewR
       if (br.kind === "ok") {
         setBaselines(br.data.baselines);
         setBaselineMsg(br.data.baselines.length === 0 ? "This version has no baselines yet." : null);
-        const ready = br.data.baselines.find((b) => b.stats_status === "ready");
-        setBaselineId((cur) => (br.data.baselines.some((b) => b.id === cur && b.stats_status === "ready") ? cur : (ready?.id ?? "")));
+        const ready = br.data.baselines.find(canReprocessWith);
+        setBaselineId((cur) => (br.data.baselines.some((b) => b.id === cur && canReprocessWith(b)) ? cur : (ready?.id ?? "")));
       } else {
         setBaselines([]);
         setBaselineId("");
@@ -242,7 +243,7 @@ export function ReprocessView({ token, role, modelId, versionId, active, onViewR
               <select value={baselineId} onChange={(e) => setBaselineId(e.target.value)} disabled={starting}>
                 <option value="">Choose a baseline</option>
                 {baselines.map((b) => (
-                  <option key={b.id} value={b.id} disabled={b.stats_status !== "ready"}>
+                  <option key={b.id} value={b.id} disabled={!canReprocessWith(b)}>
                     {baselineLabel(b)}
                   </option>
                 ))}

@@ -132,7 +132,7 @@ export function startErrorText(status: number): string {
     case 404:
       return "Model version or baseline not found.";
     case 409:
-      return "This baseline's statistics are not ready yet.";
+      return "This baseline cannot be used: its statistics are not ready yet, or it is a rolling baseline.";
     case 429:
       return "This tenant already has 3 jobs waiting. Wait for one to start, or cancel one.";
     case 400:
@@ -142,10 +142,14 @@ export function startErrorText(status: number): string {
   }
 }
 
-/** The baseline dropdown's label: short id, status and day created. */
+/** A job's days share one reference, so only a static, ready baseline fits (Task 39B). */
+export const canReprocessWith = (b: BaselineSummary): boolean => b.type === "static" && b.stats_status === "ready";
+
+/** The baseline dropdown's label: short id, type (with a rolling window's length), status and day created. */
 export function baselineLabel(b: BaselineSummary): string {
   const status = b.stats_status === "ready" ? "ready" : b.stats_status === "pending" ? "statistics pending" : "statistics failed";
-  return `${b.id.slice(0, 8)}… · ${b.type} · ${status} · ${b.created_at.slice(0, 10)}`;
+  const type = b.rolling_window_config ? `rolling, last ${b.rolling_window_config.days} days` : b.type;
+  return `${b.id.slice(0, 8)}… · ${type} · ${status} · ${b.created_at.slice(0, 10)}`;
 }
 
 /** Roles that may start and cancel (RBAC update on model versions); undefined = development mode, the server decides. */

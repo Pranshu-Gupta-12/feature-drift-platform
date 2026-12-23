@@ -6,6 +6,10 @@ Proposed in r8 (2026-12-09).
 **Deciders:** Platform owner (decided the options below on 2026-12-09),
 Lead Architect (proposed options)
 
+> **Amended by [ADR-0030](ADR-0030-rolling-baselines-and-regression-metrics.md)
+> (Task 39B):** the worker also computes rolling baselines, and a
+> failed rolling one is tried again.
+
 ## Context
 
 Task 14 creates baselines with `computed_stats = NULL`, and nothing in

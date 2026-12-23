@@ -108,26 +108,6 @@ func TestCreate_StaticSucceeds_ComputedStatsOmitted_TenantFromPrincipal(t *testi
 	}
 }
 
-func TestCreate_RollingIs501_NothingStored(t *testing.T) {
-	for _, body := range []interface{}{
-		map[string]interface{}{"type": "rolling", "rolling_window_config": map[string]interface{}{"window": "7d"}},
-		map[string]interface{}{"type": "rolling"},
-		map[string]interface{}{"type": "rolling", "reference_pointer": "not-even-valid"},
-	} {
-		repo := newFakeRepo()
-		rec := do(t, newTestServer(repo, human(tenantA, "admin")), http.MethodPost, createPath(modelA, versionA), body)
-		if rec.Code != http.StatusNotImplemented {
-			t.Fatalf("status = %d %s, want 501", rec.Code, rec.Body)
-		}
-		if repo.calls != 0 {
-			t.Fatal("rolling request reached the database")
-		}
-		if !strings.Contains(rec.Body.String(), "not implemented") {
-			t.Fatalf("body = %s", rec.Body)
-		}
-	}
-}
-
 func TestCreate_ValidationErrors(t *testing.T) {
 	cases := []struct {
 		name  string

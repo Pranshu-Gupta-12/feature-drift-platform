@@ -1,8 +1,20 @@
 # apps/baseline-service
 
-**Status:** Implemented (Task 14, Phase 1 per EDD §33) — **static
-baseline registration and retrieval only.** No statistics are computed
-and rolling baselines are not implemented (see below).
+**Status:** Implemented (Task 14; rolling baselines since Task 39B):
+baseline registration and retrieval. No statistics are computed here (see
+below).
+
+**Rolling baselines (Task 39B,
+[ADR-0030](../../docs/architecture/ADR-0030-rolling-baselines-and-regression-metrics.md);
+complete, owner 2026-12-24):** `{"type": "rolling", "rolling_window_config":
+{"days": N}}`, N from 7 to 90, is a window of the last N complete UTC days
+that moves forward after every nightly batch. The response then carries
+`rolling_window_config` and, once computed, `window` (`from`, `to`,
+`days_with_data`), `refreshed_at` and, after a failed refresh, `refresh_error`
+(the statistics shown stay in use). A failed first computation is tried again
+after the next night. The newest baseline with statistics is the one in use,
+whatever its type. A rolling baseline can miss very slow drift, because it
+moves along with the data.
 
 **Task 22 (database hardening, migration `0024`, ADR-0012):** this service logs in as its own
 database login, `fddp_baseline`, with only the privileges its code uses (it no longer uses the
@@ -43,8 +55,8 @@ T32-12): this service and the gateway's route first, then the dashboard;
 no migration.
 
 **Request (`BaselineCreateRequest`):** `type` (required) and, for
-`static`, `reference_pointer` (required). `rolling_window_config` is
-accepted by the contract but is only meaningful for `rolling`. Any other
+`static`, `reference_pointer` (required), or, for `rolling`,
+`rolling_window_config` (required, exactly `days`). Any other
 field — including the server-managed `computed_stats`, `id`,
 `model_version_id`, `tenant_id`, `created_at`, and (r8) `stats_status`,
 `stats_error`, `stats_skipped` — is rejected with 400, so
@@ -70,11 +82,10 @@ tenant ids):
 
 | Status | When |
 |---|---|
-| 400 | malformed/oversized JSON, invalid path UUID, unknown or server-managed field, missing/invalid `type`, missing/invalid `reference_pointer`, `rolling_window_config` with `static` |
+| 400 | malformed/oversized JSON, invalid path UUID, unknown or server-managed field, missing/invalid `type`, missing/invalid `reference_pointer`, `rolling_window_config` with `static`, `reference_pointer` with `rolling`, missing/invalid `rolling_window_config` |
 | 401 | missing/invalid/expired JWT, or a JWT whose role claim is missing or not one of the 5 roles (Task 10's fail-closed rule) |
 | 403 | authenticated, but the role lacks the RBAC action |
 | 404 | model version or baseline not found — **one identical body** for nonexistent, another tenant's, wrong parent model, or wrong parent version |
-| 501 | `type: "rolling"` (not implemented in Phase 1) |
 | 500 | unexpected internal failure (generic message only) |
 
 ## Authentication and RBAC
@@ -175,8 +186,6 @@ in a feature schema, cannot be recorded safely, so the request fails with
 - **No statistics computed here:** `computed_stats` is always NULL on
   creation. Since r8 `workers/baseline-stats-worker` fills it later from
   the raw archive (ADR-0010); this service never reads object storage.
-- **No rolling baselines:** `type: "rolling"` returns **501** and stores
-  nothing (EDD §33: "static baselines only").
 - **No Kafka, no Redis, no object storage.**
 - No list/delete endpoints, active-baseline selection,
   backfill/reprocess, or rate limiting.
@@ -206,7 +215,7 @@ POSTGRES_PASSWORD=<fddp_baseline password> go test ./...   # + integration/E2E
 
 - Unit tests (`handlers_test.go`, `validation_test.go`): the full RBAC
   matrix against the **real** `policy.yaml`, authentication through the
-  real `Middleware`, validation, pointer rules, 501, identical 404s,
+  real `Middleware`, validation, pointer and window rules, identical 404s,
   error-message hygiene.
 - Integration/E2E (`integration_test.go`): **real PostgreSQL**
   (migrations 0001–0015, `fddp_baseline`, RLS) and a **simulated in-process

@@ -9,6 +9,7 @@ and the SECURITY DEFINER function are exercised for real.
 import json
 import os
 import uuid
+from datetime import timedelta
 
 import pytest
 
@@ -18,7 +19,7 @@ from helpers import BUCKET, FEATURE_SCHEMA, sample_rows, write_archive  # noqa: 
 from pyarrow import fs as pafs  # noqa: E402
 
 from baseline_stats_worker.archive import ArchiveReader  # noqa: E402
-from baseline_stats_worker.db import PgStore, TransientDBError  # noqa: E402
+from baseline_stats_worker.db import PgStore, RollingWindow, TransientDBError  # noqa: E402
 from baseline_stats_worker.worker import Worker  # noqa: E402
 
 DSN = os.environ.get("TEST_POSTGRES_OWNER_DSN")
@@ -81,7 +82,10 @@ def test_role_is_least_privilege(db):
     assert q(f"SELECT has_any_column_privilege({role},'baselines','SELECT, UPDATE')") is False
     assert q(f"SELECT has_any_column_privilege({role},'model_versions','SELECT')") is False
     for f in ("baseline_stats_schema(uuid, uuid)", "baseline_stats_done(uuid, uuid, jsonb, jsonb)",
-              "baseline_stats_failed(uuid, uuid, text)"):
+              "baseline_stats_failed(uuid, uuid, text)", "rolling_baselines_pending(integer)",
+              "rolling_baseline_schema(uuid, uuid)",
+              "rolling_baseline_done(uuid, uuid, date, integer, jsonb, jsonb)",
+              "rolling_baseline_failed(uuid, uuid, date, text)"):
         assert q(f"SELECT has_function_privilege({role},'{f}','EXECUTE')") is True
     fn = "'list_baselines_pending_stats(integer)'"
     assert q(f"SELECT has_function_privilege('fddp_app',{fn},'EXECUTE')") is False
@@ -121,6 +125,83 @@ def test_suspended_tenants_and_ready_rows_are_not_listed(db):
     try:
         ids = {p.baseline_id for p in s.list_pending(100)}
         assert b1 not in ids and b2 not in ids
+    finally:
+        s.close()
+
+
+def test_rolling_lifecycle(db, tmp_path):
+    """Task 39B (0040): first window, refresh in place, forward only, failures."""
+    conn, tenant, _, status = db
+    t, v = tenant()
+    today = conn.execute("SELECT (now() AT TIME ZONE 'UTC')::date").fetchone()[0]
+    ago = [today - timedelta(days=k) for k in range(12)]
+    for k in range(1, 12):
+        write_archive(str(tmp_path), f"tenant_id={t}/date={ago[k]}/a.parquet",
+                      [dict(r, tenant_id=t, model_version_id=v, kafka_offset=r["kafka_offset"] + 1000 * k)
+                       for r in sample_rows(50, seed=k)])
+    b = str(uuid.uuid4())
+    conn.execute("INSERT INTO baselines (id, model_version_id, tenant_id, type, rolling_days)"
+                 " VALUES (%s, %s, %s, 'rolling', 7)", (b, v, t))
+
+    def cols():
+        return conn.execute("SELECT stats_status, window_from, window_to, window_data_days, refresh_day,"
+                            " refresh_error, md5(computed_stats::text)"
+                            " FROM baselines WHERE id = %s", (b,)).fetchone()
+
+    def due_for(day):
+        conn.execute("SELECT rolling_baselines_due(%s)", (day,))
+        return next((w for w in s.list_rolling(100) if w.baseline_id == b), None)
+
+    s = make_store()
+    try:
+        assert b not in {p.baseline_id for p in s.list_pending(100)}
+        w = next(w for w in s.list_rolling(100) if w.baseline_id == b)
+        assert (w.first, w.last) == (ago[7], ago[1])
+        # refresh in place: store an earlier window first, as an earlier night would have
+        assert conn.execute("SELECT rolling_baseline_done(%s, %s, %s, 7, '{\"old\": {}}', NULL)",
+                            (t, b, ago[3])).fetchone()[0]
+        assert cols()[:5] == ("ready", ago[9], ago[3], 7, None)
+        old = cols()[6]
+        assert due_for(ago[3]) is None and due_for(today) is None  # nothing older, never today
+        w = due_for(ago[2])
+        assert (w.first, w.last) == (ago[8], ago[2]) and cols()[6] == old  # still in use while due
+        reader = ArchiveReader(pafs.SubTreeFileSystem(str(tmp_path), pafs.LocalFileSystem()))
+        worker = Worker(s, reader, BUCKET, batch_size=100, max_rows=1_000_000)
+        newer = due_for(ago[1])
+        assert worker.process_rolling(w) == "gone" and cols()[6] == old  # the older window lost its turn
+        assert worker.process_rolling(newer) == "ready"
+        assert cols()[:6] == ("ready", ago[7], ago[1], 7, None, None) and cols()[6] != old
+        # a failed refresh keeps the statistics
+        conn.execute("UPDATE baselines SET window_from = %s, window_to = %s WHERE id = %s",
+                     (ago[8], ago[2], b))
+        kept = cols()[6]
+        w = due_for(ago[1])
+        assert s.rolling_failed(w, "no data") is True
+        assert cols()[0] == "ready" and cols()[4:] == (None, "no data", kept)
+        # another tenant's id reaches nothing
+        other, _ = tenant()
+        forged = RollingWindow(other, b, v, w.first, w.last)
+        assert s.rolling_schema(forged) is None and s.rolling_failed(forged, "x") is False
+    finally:
+        s.close()
+
+
+def test_rolling_first_window_failure_is_tried_again(db):
+    conn, tenant, _, status = db
+    t, v = tenant()
+    yesterday = conn.execute("SELECT (now() AT TIME ZONE 'UTC')::date - 1").fetchone()[0]
+    b = str(uuid.uuid4())
+    conn.execute("INSERT INTO baselines (id, model_version_id, tenant_id, type, rolling_days)"
+                 " VALUES (%s, %s, %s, 'rolling', 30)", (b, v, t))
+    s = make_store()
+    try:
+        w = next(w for w in s.list_rolling(100) if w.baseline_id == b)
+        assert s.rolling_failed(w, "no data yet") is True
+        assert status(b)[:2] == ("failed", "no data yet")
+        assert b not in {w.baseline_id for w in s.list_rolling(100)}
+        conn.execute("SELECT rolling_baselines_due(%s)", (yesterday,))
+        assert status(b)[:2] == ("pending", None)
+        assert b in {w.baseline_id for w in s.list_rolling(100)}
     finally:
         s.close()
 

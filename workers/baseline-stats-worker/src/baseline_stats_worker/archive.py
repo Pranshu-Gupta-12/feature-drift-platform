@@ -60,7 +60,19 @@ class ArchiveReader:
         ]
         return sorted(files)
 
+    def count(self, files: list[str], tenant_id: str, model_version_id: str) -> int:
+        """Rows of one tenant's model version (ids in lower case)."""
+        n = 0
+        for batch in self._batches(files, ["tenant_id", "model_version_id"]):
+            for t, v in zip(batch.column(0).to_pylist(), batch.column(1).to_pylist(), strict=True):
+                n += str(t).lower() == tenant_id and str(v).lower() == model_version_id
+        return n
+
     def rows(self, files: list[str]) -> Iterator[dict[str, Any]]:
+        for batch in self._batches(files, COLUMNS):
+            yield from batch.to_pylist()
+
+    def _batches(self, files: list[str], columns: list[str]) -> Iterator[pa.RecordBatch]:
         for path in files:
             # One file at a time through ParquetFile, never pq.read_table(path):
             # read_table treats the path as a dataset and infers Hive partitions
@@ -70,14 +82,13 @@ class ArchiveReader:
                     pf = pq.ParquetFile(fh)
                     if any(c not in pf.schema_arrow.names for c in COLUMNS):
                         raise StatsError("an archive file under reference_pointer lacks required columns")
-                    table = pf.read(columns=COLUMNS)
+                    table = pf.read(columns=columns)
             except pa.ArrowInvalid:
                 raise StatsError(_UNREADABLE) from None
             except (OSError, pa.ArrowException) as e:
                 raise TransientArchiveError(f"reading the archive failed: {type(e).__name__}") from None
             # Batch-wise to bound peak memory to one record batch of one file.
-            for batch in table.to_batches(max_chunksize=8192):
-                yield from batch.to_pylist()
+            yield from table.select(columns).to_batches(max_chunksize=8192)
 
 
 def s3_filesystem(endpoint: str, region: str, access_key: str, secret_key: str) -> pafs.S3FileSystem:

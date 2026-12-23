@@ -119,6 +119,9 @@ ratio metrics, ≥ 0 for `label_count` and `cusum_*`. `suppression_window` is
 days, `1d`–`30d` (minutes or hours are `400`; PATCH is checked against the
 stored metric); empty means the engine's concept default, 7 days. The
 recommended concept-drift alert is `cusum_<metric> gte 5` (a change point).
+Task 39B ([ADR-0030](../../docs/architecture/ADR-0030-rolling-baselines-and-regression-metrics.md)):
+a regression target takes `mae`, `rmse`, `cusum_mae`, `cusum_rmse` (threshold
+≥ 0), `bias` (any number) and `label_count`, and nothing else.
 
 ## Authentication and RBAC
 

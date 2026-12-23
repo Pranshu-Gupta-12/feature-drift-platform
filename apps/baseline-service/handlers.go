@@ -14,7 +14,6 @@ import (
 const (
 	msgVersionNotFound  = "model version not found"
 	msgBaselineNotFound = "baseline not found"
-	msgRollingNYI       = "rolling baselines are not implemented; only type \"static\" is supported"
 )
 
 type handlers struct {
@@ -63,7 +62,7 @@ func validatePathUUIDs(w http.ResponseWriter, r *http.Request, names ...string) 
 
 // CreateBaseline handles POST /v1/models/{id}/versions/{version_id}/baselines.
 // Order: authenticate → RBAC (before any DB access) → path UUIDs →
-// bounded body → contract validation (rolling → 501) → one RLS
+// bounded body → contract validation → one RLS
 // transaction (parent check + insert) → 201.
 func (h *handlers) CreateBaseline(w http.ResponseWriter, r *http.Request) {
 	principal, ok := principalOrUnauthorized(w, r)
@@ -79,23 +78,25 @@ func (h *handlers) CreateBaseline(w http.ResponseWriter, r *http.Request) {
 	}
 
 	r.Body = http.MaxBytesReader(w, r.Body, maxBodyBytes)
-	outcome, pointer, errs := decodeCreateRequest(r.Body)
-	switch outcome {
-	case outcomeInvalid:
+	outcome, in, errs := decodeCreateRequest(r.Body)
+	if outcome == outcomeInvalid {
 		writeValidationError(w, errs...)
 		return
-	case outcomeRollingNYI:
-		writeError(w, http.StatusNotImplemented, msgRollingNYI)
-		return
 	}
-	if err := pointerTenantProblem(pointer, principal.TenantID); err != nil {
+	if err := pointerTenantProblem(in.Pointer, principal.TenantID); err != nil {
 		writeValidationError(w, fieldError{Field: "reference_pointer", Message: err.Error()})
 		return
 	}
 
 	// The tenant is Principal.TenantID — never a path, body, query or
 	// header value.
-	b, err := h.repo.CreateStaticBaseline(r.Context(), principal.TenantID, ids[0], ids[1], pointer)
+	var b *Baseline
+	var err error
+	if outcome == outcomeRolling {
+		b, err = h.repo.CreateRollingBaseline(r.Context(), principal.TenantID, ids[0], ids[1], in.RollingDays)
+	} else {
+		b, err = h.repo.CreateStaticBaseline(r.Context(), principal.TenantID, ids[0], ids[1], in.Pointer)
+	}
 	if errors.Is(err, ErrNotFound) {
 		writeError(w, http.StatusNotFound, msgVersionNotFound)
 		return

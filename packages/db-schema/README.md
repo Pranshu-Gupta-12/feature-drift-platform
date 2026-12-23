@@ -790,6 +790,28 @@ keeps working. No login or table grant changes; refused before `0032`;
 self-checked. Deploy: apply `0039`, then the alert engine and the dispatch
 worker, then the alert-rule service.
 
+## Rolling baselines and regression metrics (Task 39B, `0040`, `timeseries/0009`)
+
+`0040_rolling_baselines.sql` and `timeseries/0009_regression_metrics.sql`
+([ADR-0030](../../docs/architecture/ADR-0030-rolling-baselines-and-regression-metrics.md)):
+
+- **OLTP (`0040`):** `baselines` gains `rolling_days` (7–90, rolling only), the
+  window in use (`window_from`, `window_to`, `window_data_days`,
+  `refreshed_at`), `refresh_day` (the window end a refresh is due for) and
+  `refresh_error`, with CHECKs. `rolling_baselines_due(day)` for `fddp_batch`
+  marks active tenants' rolling baselines due, forward only and never for the
+  day in progress. `rolling_baselines_pending`, `rolling_baseline_schema`,
+  `rolling_baseline_done` and `rolling_baseline_failed` for
+  `fddp_baseline_stats` act only on the window that is due. `concept_enqueue`
+  also takes `mae`, `rmse`, `bias`, `cusum_mae` and `cusum_rmse`.
+- **Metrics (`timeseries/0009`):** `metrics_concept_replace` and
+  `metrics_concept_series` take the same names.
+
+No login, table grant or policy changes; older workers keep working; refused
+before `0031` and `timeseries/0007`; self-checked. Deploy: both migrations,
+then the baseline-stats and batch workers, then the registry, alert-rule,
+query and dispatch services, then the baseline service.
+
 ## Deployment approval
 
 Approval records the owner's permission to apply a migration to a
@@ -822,6 +844,8 @@ own headers keep their original status text; this list is authoritative.
 | `0031_worker_functions.sql` | **Approved for deployment**: deploy the notification service (with its router login), dispatch worker, stream worker, audit service and baseline-stats worker first (they fail their database calls until `0031` exists), then apply it as a superuser after `0024` and `0026` (it refuses a missing or unsafe login); the previous versions of those services stop working once it is applied, so both go out in one window. Removes every table, column and sequence privilege of the five logins and adds their definer functions; no table, column or policy change; no new login or password. Its header's "NOT APPROVED" text predates this approval | owner, 2026-12-20, Task 30 T30-12 |
 | `0032_alert_engine_functions.sql` | **Approved for deployment**: deploy the new alert engine first (it retries its database calls until `0032` exists), stop every previous engine, then apply it as a superuser after `0030` and `0031` (it refuses a missing or unsafe `fddp_app` or engine login); a previous engine still running would quarantine every event it reads, so both go out in one window. Removes every table and sequence privilege of `fddp_alert_engine` and adds its ten definer functions; no table, column or policy change; no new login or password. Its header's "NOT APPROVED" text predates this approval | owner, 2026-12-20, Task 31 T31-12 |
 | `0033_alerts_api.sql` | **Approved for deployment**: apply as a superuser after `0019` and `0026` (it refuses a missing or unsafe `fddp_alert_rules`); safe on its own, since nothing uses the new rights until the alert-rule service and the gateway are deployed next, then the dashboard (a service deployed before `0033` answers 500 on the two alert operations only). Grants `fddp_alert_rules` SELECT on `alerts` and UPDATE of `status` and `resolved_at`, adds one index; no table, column, policy or function change; no new login or password. Its header's "NOT APPROVED" text predates this approval | owner, 2026-12-21, Task 33 T33-14 |
+| `0040_rolling_baselines.sql` | **Approved for deployment**: apply as a superuser after `0031` (it refuses otherwise). Adds nullable columns with CHECKs and one partial index to `baselines` (a brief lock; existing rows stay valid), five definer functions, and five metric names in `concept_enqueue`. Its header's "NOT APPROVED" text predates this approval | owner, 2026-12-24, Task 39B T39B-14 |
+| `timeseries/0009_regression_metrics.sql` | **Approved for deployment**: apply as a superuser after `timeseries/0007` (it refuses otherwise). Replaces two functions with the same ones plus five metric names. Its header's "NOT APPROVED" text predates this approval | owner, 2026-12-24, Task 39B T39B-14 |
 | `0039_alert_escalation.sql` | **Approved for deployment**: apply as a superuser after `0032` (it refuses otherwise), then the alert engine and the dispatch worker, then the alert-rule service. Adds two nullable columns with CHECKs to `alert_rules` (a brief lock; existing rows stay valid), one outbox kind, four definer functions and one audit action. Its header's "NOT APPROVED" text predates this approval | owner, 2026-12-23, Task 39A T39A-12 |
 | `0038_batch_upload.sql` | **Approved for deployment**: apply as a superuser after `0024` and `0026` (it refuses an unsafe `fddp_batch_upload`), set its password, then the ingestion service with the batch API and worker, then the gateway and Envoy. Adds one login, table `batch_upload_jobs` with row-level security, two indexes, narrow SELECT and column INSERT for `fddp_ingestion` and four definer functions for the worker only. Its header's "NOT APPROVED" text predates this approval | owner, 2026-12-23, Task 38 T38-14 |
 | `0037_usage_metering.sql` | **Approved for deployment**: apply as a superuser after `0013` and `0026` (it refuses an unsafe `fddp_usage` or `fddp_usage_meter`), set the two passwords, then the billing service, then the gateway and Envoy. Adds the two logins, one column, table `usage_meter_offsets` with row-level security and four definer functions for the meter only. Its header's "NOT APPROVED" text predates this approval | owner, 2026-12-23, Task 37 T37-12 |
@@ -866,6 +890,7 @@ own migration sequence and runner in `timeseries/`:
 | `timeseries/0007_concept_metrics.sql` | Task 27 (ADR-0017): `metrics_concept_replace` and `metrics_concept_series`, the batch worker's concept rows |
 | `timeseries/0006_batch_rollups.sql` | Task 26 (ADR-0016): `drift_metrics_rollups` (1 h / 1 d), the batch worker's write and purge functions, the rollups reader view |
 | `timeseries/0008_reprocess_metrics.sql` | Task 28 (ADR-0018): `drift_metrics_reprocess`, the backfill pool's write and purge functions, its reader view |
+| `timeseries/0009_regression_metrics.sql` | Task 39B (ADR-0030): the concept functions also take `mae`, `rmse`, `bias`, `cusum_mae`, `cusum_rmse` |
 | `timeseries/migrate.sh` | Applies the files in order, recording them in that database's own `schema_migrations`; safe to re-run |
 
 Columns: `tenant_id UUID`, `model_version_id UUID`, `feature_name TEXT`,

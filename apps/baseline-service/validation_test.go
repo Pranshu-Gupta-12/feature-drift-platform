@@ -93,7 +93,8 @@ func TestDecodeCreateRequest_Outcomes(t *testing.T) {
 		{`{"type":"static","reference_pointer":"s3://abc/k","rolling_window_config":{}}`, outcomeInvalid},
 		{`{"type":"static","reference_pointer":"s3://abc/k","rolling_window_config":{"days":7}}`, outcomeInvalid},
 		{` {"type":"static","reference_pointer":"s3://abc/k"} ` + "\n", outcomeStatic},
-		{`{"type":"rolling"}`, outcomeRollingNYI},
+		{`{"type":"rolling"}`, outcomeInvalid},
+		{`{"type":"rolling","rolling_window_config":{"days":7}}`, outcomeRolling},
 		{`{"type":"rolling","computed_stats":{}}`, outcomeInvalid}, // forbidden fields are rejected first
 		{`{"type":"static"}`, outcomeInvalid},
 		{`{"type":"STATIC","reference_pointer":"s3://abc/k"}`, outcomeInvalid},

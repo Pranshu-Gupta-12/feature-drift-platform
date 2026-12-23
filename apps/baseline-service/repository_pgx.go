@@ -48,10 +48,15 @@ type baselineAudit struct {
 	ModelVersionID   string  `json:"model_version_id"`
 	Type             string  `json:"type"`
 	ReferencePointer *string `json:"reference_pointer,omitempty"`
+	RollingDays      *int    `json:"rolling_days,omitempty"` // Task 39B
 }
 
 func newBaselineAudit(b *Baseline) baselineAudit {
-	return baselineAudit{ID: b.ID, ModelVersionID: b.ModelVersionID, Type: b.Type, ReferencePointer: b.ReferencePointer}
+	a := baselineAudit{ID: b.ID, ModelVersionID: b.ModelVersionID, Type: b.Type, ReferencePointer: b.ReferencePointer}
+	if b.RollingWindowConfig != nil {
+		a.RollingDays = &b.RollingWindowConfig.Days
+	}
+	return a
 }
 
 // errNoAuditPrincipal: a mutation reached the repository without an
@@ -125,6 +130,17 @@ func withTenantTx(ctx context.Context, pool *pgxpool.Pool, tenantID string, read
 //     denormalized baselines.tenant_id matches its parent chain — the
 //     consistency migration 0013 leaves to this service.
 func (r *pgxRepository) CreateStaticBaseline(ctx context.Context, tenantID, modelID, versionID, referencePointer string) (*Baseline, error) {
+	return r.createBaseline(ctx, tenantID, modelID, versionID, "static", &referencePointer, nil, "Static baseline created")
+}
+
+// CreateRollingBaseline (Task 39B) stores the window's length; the
+// baseline-stats worker computes the first window right away and a new one
+// after every nightly batch (migration 0040).
+func (r *pgxRepository) CreateRollingBaseline(ctx context.Context, tenantID, modelID, versionID string, days int) (*Baseline, error) {
+	return r.createBaseline(ctx, tenantID, modelID, versionID, "rolling", nil, &days, "Rolling baseline created")
+}
+
+func (r *pgxRepository) createBaseline(ctx context.Context, tenantID, modelID, versionID, typ string, pointer *string, days *int, summary string) (*Baseline, error) {
 	var out *Baseline
 	err := withTenantTx(ctx, r.pool, tenantID, false, func(ctx context.Context, tx pgx.Tx) error {
 		var parentModelID string
@@ -144,11 +160,12 @@ func (r *pgxRepository) CreateStaticBaseline(ctx context.Context, tenantID, mode
 		}
 
 		b, err := scanBaseline(tx.QueryRow(ctx,
-			`INSERT INTO baselines (model_version_id, tenant_id, type, reference_pointer, computed_stats)
-			 VALUES ($1::uuid, $2::uuid, 'static', $3, NULL)
+			`INSERT INTO baselines (model_version_id, tenant_id, type, reference_pointer, rolling_days, computed_stats)
+			 VALUES ($1::uuid, $2::uuid, $3, $4, $5, NULL)
 			 RETURNING id::text, model_version_id::text, type, reference_pointer, computed_stats,
-			           stats_status, stats_error, stats_skipped`,
-			versionID, tenantID, referencePointer))
+			           stats_status, stats_error, stats_skipped, rolling_days, window_from::text, window_to::text,
+			           window_data_days, refreshed_at, refresh_error`,
+			versionID, tenantID, typ, pointer, days))
 		if err != nil {
 			return fmt.Errorf("baseline-service: insert baseline: %w", err)
 		}
@@ -157,7 +174,7 @@ func (r *pgxRepository) CreateStaticBaseline(ctx context.Context, tenantID, mode
 			return fmt.Errorf("baseline-service: audit payload: %w", err)
 		}
 		if err := r.recordAudit(ctx, tx, audit.Event{Action: "baseline.created", ResourceType: "baseline", ResourceID: b.ID,
-			Summary: "Static baseline created", After: after}); err != nil {
+			Summary: summary, After: after}); err != nil {
 			return err
 		}
 		out = b
@@ -177,7 +194,8 @@ func (r *pgxRepository) GetBaseline(ctx context.Context, tenantID, modelID, vers
 	err := withTenantTx(ctx, r.pool, tenantID, true, func(ctx context.Context, tx pgx.Tx) error {
 		b, err := scanBaseline(tx.QueryRow(ctx,
 			`SELECT b.id::text, b.model_version_id::text, b.type, b.reference_pointer, b.computed_stats,
-			        b.stats_status, b.stats_error, b.stats_skipped
+			        b.stats_status, b.stats_error, b.stats_skipped, b.rolling_days, b.window_from::text, b.window_to::text,
+			        b.window_data_days, b.refreshed_at, b.refresh_error
 			 FROM baselines b
 			 JOIN model_versions mv ON mv.id = b.model_version_id
 			 WHERE b.id = $1::uuid AND b.model_version_id = $2::uuid AND mv.model_id = $3::uuid`,
@@ -211,7 +229,7 @@ func (r *pgxRepository) ListBaselines(ctx context.Context, tenantID, modelID, ve
 		if !exists {
 			return ErrNotFound
 		}
-		const cols = `id::text, model_version_id::text, type, stats_status, stats_error, created_at`
+		const cols = `id::text, model_version_id::text, type, stats_status, stats_error, created_at, rolling_days`
 		var rows pgx.Rows
 		var err error
 		if after == nil {
@@ -228,8 +246,12 @@ func (r *pgxRepository) ListBaselines(ctx context.Context, tenantID, modelID, ve
 		defer rows.Close()
 		for rows.Next() {
 			var s BaselineSummary
-			if err := rows.Scan(&s.ID, &s.ModelVersionID, &s.Type, &s.StatsStatus, &s.StatsError, &s.CreatedAt); err != nil {
+			var days *int
+			if err := rows.Scan(&s.ID, &s.ModelVersionID, &s.Type, &s.StatsStatus, &s.StatsError, &s.CreatedAt, &days); err != nil {
 				return fmt.Errorf("baseline-service: scan baseline: %w", err)
+			}
+			if days != nil {
+				s.RollingWindowConfig = &RollingWindowConfig{Days: *days}
 			}
 			s.CreatedAt = s.CreatedAt.UTC()
 			items = append(items, s)
@@ -252,8 +274,21 @@ func scanBaseline(row pgx.Row) (*Baseline, error) {
 	var b Baseline
 	var pointer *string
 	var stats, skipped []byte
-	if err := row.Scan(&b.ID, &b.ModelVersionID, &b.Type, &pointer, &stats, &b.StatsStatus, &b.StatsError, &skipped); err != nil {
+	var days, dataDays *int
+	var from, to *string
+	if err := row.Scan(&b.ID, &b.ModelVersionID, &b.Type, &pointer, &stats, &b.StatsStatus, &b.StatsError, &skipped,
+		&days, &from, &to, &dataDays, &b.RefreshedAt, &b.RefreshError); err != nil {
 		return nil, err
+	}
+	if days != nil {
+		b.RollingWindowConfig = &RollingWindowConfig{Days: *days}
+	}
+	if from != nil && to != nil && dataDays != nil {
+		b.Window = &BaselineWindow{From: *from, To: *to, DaysWithData: *dataDays}
+	}
+	if b.RefreshedAt != nil {
+		u := b.RefreshedAt.UTC()
+		b.RefreshedAt = &u
 	}
 	if len(skipped) > 0 && string(skipped) != "null" {
 		b.StatsSkipped = json.RawMessage(skipped)

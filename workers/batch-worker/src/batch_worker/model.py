@@ -40,6 +40,7 @@ class NightlyResult:
     targets: int
     failed: int
     concept_tenants: int = 0  # Task 27: tenants whose ConceptDay ran
+    rolling_due: int = 0  # Task 39B: rolling baselines whose window moves to end with this day
 
 
 @dataclass(frozen=True)

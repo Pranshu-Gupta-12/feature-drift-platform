@@ -136,6 +136,9 @@ class FakeStore:
         self.failed[p.baseline_id] = error
         return True
 
+    def list_rolling(self, limit):
+        return []
+
 
 def pending(bid, pointer, tenant=TENANT):
     return Pending(tenant_id=tenant, baseline_id=bid, model_version_id=VERSION, reference_pointer=pointer)

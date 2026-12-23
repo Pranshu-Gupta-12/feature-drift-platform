@@ -350,7 +350,8 @@ func str(p *string) string {
 // conceptMetrics are the daily accuracy metrics of the batch worker (Task 29,
 // ADR-0019); each but label_count also has a cusum_ form. Their feature_name
 // is a label and their window is one prediction day.
-var conceptMetrics = map[string]bool{"accuracy": true, "f1": true, "auc": true, "brier": true, "ece": true, "macro_f1": true, "label_count": true}
+var conceptMetrics = map[string]bool{"accuracy": true, "f1": true, "auc": true, "brier": true, "ece": true, "macro_f1": true, "label_count": true,
+	"mae": true, "rmse": true, "bias": true} // Task 39B
 
 func isConceptMetric(m string) bool { return conceptMetrics[strings.TrimPrefix(m, "cusum_")] }
 

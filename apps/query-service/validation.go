@@ -37,6 +37,8 @@ var allowedMetricTypes = map[string]bool{"psi": true, "ks": true, "chi_squared":
 var conceptMetricTypes = map[string]bool{
 	"accuracy": true, "f1": true, "auc": true, "brier": true, "ece": true, "macro_f1": true, "label_count": true,
 	"cusum_accuracy": true, "cusum_f1": true, "cusum_auc": true, "cusum_brier": true, "cusum_ece": true, "cusum_macro_f1": true,
+	// Task 39B (ADR-0030): regression targets.
+	"mae": true, "rmse": true, "bias": true, "cusum_mae": true, "cusum_rmse": true,
 }
 
 const (

@@ -47,7 +47,7 @@ PREDICTION_COLUMNS = ["tenant_id", "event_id", "model_version_id", "occurred_at"
 @dataclass(frozen=True)
 class Target:
     label: str
-    task: str  # binary | multiclass
+    task: str  # binary | multiclass | regression
     score: str | None = None
     positive: Any = None
     threshold: float = 0.5
@@ -180,6 +180,14 @@ def compute_target(target: Target, merged: list[_Merged], min_labels: int) -> di
                 pred = pv[1] == target.positive
             y_true.append(truth)
             y_pred.append(pred)
+        elif target.task == "regression":
+            pv = m.prediction.get(target.label)
+            if kind != "numeric" or pv is None or pv[0] != "numeric":
+                continue
+            if not math.isfinite(value) or not math.isfinite(pv[1]):
+                continue
+            y_true.append(float(value))
+            y_pred.append(float(pv[1]))
         else:
             if kind != "categorical":
                 continue
@@ -196,6 +204,8 @@ def compute_target(target: Target, merged: list[_Merged], min_labels: int) -> di
         return out
     if target.task == "binary":
         vals = concept.binary_metrics(y_true, y_pred, scores if target.score else None)
+    elif target.task == "regression":
+        vals = concept.regression_metrics(y_true, y_pred)
     else:
         vals = concept.multiclass_metrics(y_true, y_pred)
     for name, v in vals.items():
@@ -316,7 +326,7 @@ def run_concept_day(deps: ConceptDeps, tenant_id: str, day: str,
             stats: dict[str, dict[str, tuple[float, int]]] = {}
             for metric, direction in concept.CUSUM_OF.items():
                 series = s.series(v, label, metric, window[0], window[-1])
-                cs = concept.cusum([x for _, x in series], direction)
+                cs = concept.cusum([x for _, x in series], direction, relative=metric in concept.CUSUM_RELATIVE)
                 if cs is None:
                     continue
                 for (sday, _), stat in zip(series, cs, strict=True):

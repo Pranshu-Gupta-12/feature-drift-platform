@@ -53,6 +53,14 @@ func newFakeRepo() *fakeRepo {
 }
 
 func (f *fakeRepo) CreateStaticBaseline(_ context.Context, tenantID, modelID, versionID, ptr string) (*Baseline, error) {
+	return f.create(tenantID, modelID, versionID, Baseline{Type: "static", ReferencePointer: &ptr})
+}
+
+func (f *fakeRepo) CreateRollingBaseline(_ context.Context, tenantID, modelID, versionID string, days int) (*Baseline, error) {
+	return f.create(tenantID, modelID, versionID, Baseline{Type: "rolling", RollingWindowConfig: &RollingWindowConfig{Days: days}})
+}
+
+func (f *fakeRepo) create(tenantID, modelID, versionID string, row Baseline) (*Baseline, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.calls++
@@ -64,8 +72,8 @@ func (f *fakeRepo) CreateStaticBaseline(_ context.Context, tenantID, modelID, ve
 		return nil, ErrNotFound
 	}
 	f.seq++
-	p := ptr
-	b := &Baseline{ID: "c0000000-0000-4000-8000-00000000000" + string(rune('0'+f.seq)), ModelVersionID: versionID, Type: "static", ReferencePointer: &p}
+	b := &row
+	b.ID, b.ModelVersionID = "c0000000-0000-4000-8000-00000000000"+string(rune('0'+f.seq)), versionID
 	f.baselines[tenantID][b.ID] = b
 	f.created[b.ID] = time.Date(2026, 12, 1, 0, 0, f.seq, 0, time.UTC)
 	return b, nil
@@ -109,7 +117,7 @@ func (f *fakeRepo) ListBaselines(_ context.Context, tenantID, modelID, versionID
 		if st == "" {
 			st = "pending"
 		}
-		all = append(all, BaselineSummary{ID: b.ID, ModelVersionID: b.ModelVersionID, Type: b.Type, StatsStatus: st, StatsError: b.StatsError, CreatedAt: f.created[b.ID]})
+		all = append(all, BaselineSummary{ID: b.ID, ModelVersionID: b.ModelVersionID, Type: b.Type, StatsStatus: st, StatsError: b.StatsError, CreatedAt: f.created[b.ID], RollingWindowConfig: b.RollingWindowConfig})
 	}
 	sort.Slice(all, func(i, j int) bool {
 		if !all[i].CreatedAt.Equal(all[j].CreatedAt) {

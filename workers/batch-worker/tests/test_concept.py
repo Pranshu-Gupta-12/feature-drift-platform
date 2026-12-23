@@ -304,3 +304,52 @@ def test_written_target_days_are_queued_once_per_values():
     assert again.enqueued == 0
     # without a queue nothing is queued (and nothing fails)
     assert run_concept_day(ConceptDeps(a, st, min_labels=30), T, "2025-12-15", SPEC).enqueued == 0
+
+
+# ---- Task 39B (ADR-0030): regression targets ----
+
+def test_regression_metrics_hand_computed():
+    m = concept.regression_metrics([10.0, 20.0, 30.0, 40.0], [12.0, 19.0, 33.0, 40.0])  # errors +2 -1 +3 0
+    assert m == {"mae": pytest.approx(1.5), "rmse": pytest.approx(math.sqrt(14 / 4)), "bias": pytest.approx(1.0)}
+    assert concept.regression_metrics([], []) == {}
+
+
+def _merged(truth, pred, kind="numeric"):
+    from batch_worker.concept_job import _Merged
+
+    m = _Merged(version=V, prediction={"price": ("numeric", pred)})
+    m.put((0, 0, 0), "price", (kind, truth))
+    return m
+
+
+def test_compute_target_regression():
+    t = parse_spec('{"targets":[{"label":"price","task":"regression"}]}')[0]
+    rows = [_merged(100.0 + i, 101.0 + i) for i in range(30)]
+    got = compute_target(t, rows, 30)
+    assert {k: v[0] for k, v in got.items()} == {"label_count": 30.0, "mae": 1.0, "rmse": 1.0, "bias": 1.0}
+    assert all(n == 30 for _, n in got.values())
+    assert set(compute_target(t, rows[:29], 30)) == {"label_count"}  # below the minimum
+    # a label or prediction that is not a finite number does not count
+    odd = [_merged("a", 1.0, "categorical"), _merged(1.0, math.inf), _merged(math.nan, 1.0)]
+    assert compute_target(t, rows + odd, 30) == got
+    # squares beyond a double: rmse is left out, the rest stays
+    assert "rmse" not in compute_target(t, [_merged(0.0, 1e200) for _ in range(30)], 30)
+
+
+@pytest.mark.parametrize("unit", [0.001, 1.0, 1e6])
+def test_regression_cusum_does_not_depend_on_the_unit(unit):
+    series = [10.0, 10.1, 9.9, 10.0, 10.2, 9.8, 10.0] * 2 + [10.1, 9.9]
+    steady = concept.cusum([v * unit for v in series], "up", relative=True)
+    worse = concept.cusum([v * unit for v in series + [14.0] * 3], "up", relative=True)
+    assert max(steady) < 1 and worse[-1] >= concept.CUSUM_H
+    assert worse == pytest.approx(concept.cusum(series + [14.0] * 3, "up", relative=True))
+    assert max(concept.cusum([v * unit for v in series + [6.0] * 3], "up", relative=True)) < 1  # better is not worse
+
+
+def test_regression_cusum_is_capped_without_reference_error():
+    s = concept.cusum([0.0] * 14 + [1.0, 1e300], "up", relative=True)
+    assert s[13] == 0.0 and s[14:] == [concept.CUSUM_MAX] * 2
+
+
+def test_bias_has_no_cusum():
+    assert "bias" not in concept.CUSUM_OF and concept.CUSUM_OF["mae"] == concept.CUSUM_OF["rmse"] == "up"

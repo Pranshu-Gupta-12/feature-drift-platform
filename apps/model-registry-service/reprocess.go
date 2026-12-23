@@ -213,6 +213,7 @@ func decodeJobCursor(s string) (*jobCursor, bool) {
 var (
 	errBaselineNotFound = errors.New("model-registry-service: baseline not found")
 	errBaselineNotReady = errors.New("model-registry-service: baseline statistics not ready")
+	errBaselineRolling  = errors.New("model-registry-service: a rolling baseline cannot be used by a reprocess job")
 	errTooManyWaiting   = errors.New("model-registry-service: too many waiting reprocess jobs")
 	errArchiveDeleted   = errors.New("model-registry-service: days no longer in the raw archive")
 	errJobFinished      = errors.New("model-registry-service: reprocess job already finished")
@@ -247,6 +248,8 @@ func (h *handlers) TriggerReprocess(w http.ResponseWriter, r *http.Request) {
 			writeError(w, http.StatusNotFound, "baseline not found")
 		case errors.Is(err, errBaselineNotReady):
 			writeError(w, http.StatusConflict, "the baseline's statistics are not ready")
+		case errors.Is(err, errBaselineRolling):
+			writeError(w, http.StatusConflict, "a reprocess job needs a static baseline: a rolling baseline changes every night")
 		case errors.Is(err, errTooManyWaiting):
 			writeError(w, http.StatusTooManyRequests, fmt.Sprintf("at most %d reprocess jobs may wait per tenant", h.limits.MaxWaiting))
 		case errors.Is(err, errArchiveDeleted):

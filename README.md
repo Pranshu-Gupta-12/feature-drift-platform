@@ -6,9 +6,9 @@ predictions and delayed ground-truth labels, measures data drift and concept
 drift continuously and nightly, raises alerts, notifies people, and lets them
 acknowledge and resolve those alerts in a web dashboard.
 
-**Status:** Tasks 0–39A are complete and verified. Every run of the
+**Status:** Tasks 0–39B are complete and verified. Every run of the
 verification pipeline starts the real stack (PostgreSQL, TimescaleDB, Kafka,
-Redis, MinIO, Temporal, Keycloak, Envoy) and checks **554 requirements; the
+Redis, MinIO, Temporal, Keycloak, Envoy) and checks **569 requirements; the
 latest run passed with 0 failures** — see [How it is tested](#how-it-is-tested).
 It has not been deployed to a production environment.
 
@@ -24,8 +24,11 @@ It has not been deployed to a production environment.
   numeric features, chi-squared and Jensen–Shannon divergence for categorical
   ones — in 5-minute streaming windows, and again exactly from the raw archive
   in a nightly batch (hourly and daily rollups).
-- **Detect concept drift** once labels arrive: accuracy, F1, AUC, Brier, ECE
-  and their CUSUM change statistics, per day.
+- **Choose the baseline:** a fixed snapshot, or a rolling window of the last 7
+  to 90 days that moves forward every night, for data that changes slowly.
+- **Detect concept drift** once labels arrive: accuracy, F1, AUC, Brier and
+  ECE for classifiers; mean absolute error, RMSE and bias for models that
+  predict a number; with CUSUM change statistics, per day.
 - **Reprocess history** against a new baseline as a durable background job,
   with results kept apart from the live series.
 - **Alert** on rules over drift and concept metrics, with suppression and
@@ -121,7 +124,7 @@ flowchart LR
 The full design is in
 [`docs/architecture/Feature_Drift_Detection_Platform_EDD.md`](docs/architecture/Feature_Drift_Detection_Platform_EDD.md),
 and every significant decision is recorded as an ADR in
-[`docs/architecture/`](docs/architecture/README.md) (ADR-0001 to ADR-0029).
+[`docs/architecture/`](docs/architecture/README.md) (ADR-0001 to ADR-0030).
 
 ## Engineering highlights
 
@@ -182,12 +185,15 @@ verification pipeline,
 [`fddp-task20-verify`](https://github.com/Pranshu-Gupta-12/fddp-task20-verify)
 ([runs](https://github.com/Pranshu-Gupta-12/fddp-task20-verify/actions)),
 builds this code, starts the real infrastructure and evaluates a checklist of
-**554 requirements** across Tasks 0–39A, including end-to-end scenarios such as:
+**569 requirements** across Tasks 0–39B, including end-to-end scenarios such as:
 
 - a breach raises an alert, the webhook is notified, a user acknowledges and
   resolves it through the gateway, and the next breach opens a new alert;
 - a warning becomes critical by value and by days in a row; the alert engine
   is killed right after, and still exactly one message goes out for each;
+- a rolling baseline that holds exactly its days and moves the next night,
+  with the worker killed while it stores the new window, and a regression
+  model's error metrics checked against a separate computation;
 - two tenants' data, alerts and notifications never cross;
 - the narrowed database logins are refused everything outside their job;
 - reprocessing jobs, the nightly batch and concept-drift alerting on real

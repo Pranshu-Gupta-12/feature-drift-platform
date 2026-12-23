@@ -16,6 +16,10 @@ library), §19 (background jobs, a workflow orchestrator), §27.3
 per worker); ADR-0015 (tenant assertions: the reader view pattern; workers
 stay on `app.tenant_id`).
 
+> **Amended by [ADR-0030](ADR-0030-rolling-baselines-and-regression-metrics.md)
+> (Task 39B):** the nightly batch ends by marking rolling
+> baselines due.
+
 ## Context
 
 The stream worker writes a fast, approximate 5-minute drift signal. The EDD

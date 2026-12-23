@@ -77,8 +77,9 @@ func TestRouteTable_MatchesContract(t *testing.T) {
 	// Task 36: the two audit-log operations moved to built, two were added.
 	// Task 37: getUsage moved from contract-only to built.
 	// Task 38: registerBatchUpload moved to built, two were added.
-	if len(builtOperations) != 41 || len(contractOnlyOperations) != 3 {
-		t.Fatalf("built %d, contract-only %d; want 41 and 3", len(builtOperations), len(contractOnlyOperations))
+	// Task 39C: the three drift export operations were added.
+	if len(builtOperations) != 44 || len(contractOnlyOperations) != 3 {
+		t.Fatalf("built %d, contract-only %d; want 44 and 3", len(builtOperations), len(contractOnlyOperations))
 	}
 }
 
@@ -121,6 +122,10 @@ func TestMatchRoute(t *testing.T) {
 		{"GET", "/v1/export/audit-log/j1", routeBuilt, "audit-service"},
 		{"GET", "/v1/export/audit-log/j1/download", routeBuilt, "audit-service"},
 		{"DELETE", "/v1/export/audit-log/j1", routeMethodNotAllowed, ""},
+		{"POST", "/v1/export/drift", routeBuilt, "query-service"}, // Task 39C
+		{"GET", "/v1/export/drift/j1", routeBuilt, "query-service"},
+		{"GET", "/v1/export/drift/j1/download", routeBuilt, "query-service"},
+		{"GET", "/v1/export/drift", routeMethodNotAllowed, ""},
 		{"GET", "/v1/internal/tenants/t1/health", routeNotImplemented, ""},
 		{"POST", "/v1/models/m1/versions/v1/reprocess", routeBuilt, "model-registry-service"}, // Task 28
 		{"POST", "/v1/reprocess-jobs/j1/cancel", routeBuilt, "model-registry-service"},

@@ -32,6 +32,10 @@ handling: local dashboard development goes through the Vite dev proxy
 | GET | `/v1/models/{id}/versions/{version_id}/drift` | 200 array of `DriftTimeSeries` |
 | GET | `/v1/models/{id}/versions/{version_id}/features/{feature}/distribution` | **501** — deferred: window and baseline histograms are not stored yet |
 
+| POST | `/v1/export/drift` | 202 `ExportJob` (Task 39C) |
+| GET | `/v1/export/drift/{job_id}` | 200 `ExportJob` |
+| GET | `/v1/export/drift/{job_id}/download` | 200 `text/csv` |
+
 `HEAD` is served for both (Go 1.22 method patterns).
 
 ### Drift query
@@ -87,6 +91,29 @@ handling: local dashboard development goes through the Vite dev proxy
 | 500 | `{"error":"internal error"}` | database failure or timeout (10 s per transaction), or a non-UUID tenant claim; never partial data |
 | 501 | `{"error":"feature distribution is not implemented"}` | distribution endpoint, after authentication and authorization |
 
+## Drift results export (Task 39C)
+
+[ADR-0031](../../docs/architecture/ADR-0031-drift-results-export.md);
+complete, owner 2026-12-24. A person who may read the results asks for a CSV
+file of one model version: `resolution` `1d` (default) or `1h`, `from` and
+`to` in UTC days (at most 366, both included), optionally `feature_names` and
+`metric_types`. Raw predictions, feature values and labels are never
+included. API keys get 401.
+
+- 400 invalid body, 404 unknown version or export (also another
+  workspace's), 429 with 3 exports already waiting or running, 409 download
+  before completion or after a failure, 410 after 7 days, 503 when exports are
+  not enabled.
+- Columns: `model_version_id`, `resolution`, `window_start`, `window_end`,
+  `feature_name`, `metric_type`, `value`, `sample_count`; ordered by window,
+  feature and metric. A name that a spreadsheet would run as a formula gets a
+  leading apostrophe.
+- An export with more than `DRIFT_EXPORT_MAX_ROWS` rows fails with
+  `too_many_rows`; a file is never cut.
+- The worker loop (`DRIFT_EXPORT_WORKER_ENABLED`) runs in the same binary,
+  beside the API or alone (`QUERY_API_ENABLED=false`), with its own two
+  logins. A job whose worker disappeared is taken again after the lease.
+
 ## Authentication and authorization
 
 - **Humans:** `Authorization: Bearer <OIDC ID token>` → frozen
@@ -113,6 +140,8 @@ handling: local dashboard development goes through the Vite dev proxy
 |---|---|---|
 | OLTP (`POSTGRES_*`) | `fddp_query` | `BEGIN READ ONLY`, `SET LOCAL app.tenant_id` — model/version check; API-key lookup |
 | Rollups (`resolution=1h\|1d`, Task 26) | **`fddp_metrics_reader`** (only `drift_metrics_rollups_reader_v`, `timeseries/0006`) | as below — `drift_metrics_rollups_reader_v`, filtered by `resolution` |
+| Export jobs (Task 39C) | `fddp_query` | read-write only here: `drift_exports` (create, read) and `audit_outbox` (write) |
+| Export worker (Task 39C) | `fddp_drift_exporter`, `fddp_metrics_exporter` | definer functions only (`0041`, `timeseries/0010`) |
 | Metrics (`TIMESCALE_*`) | **`fddp_metrics_reader`** (SELECT only, `timeseries/0003`; since `timeseries/0005` only on `drift_metrics_reader_v`) | `BEGIN`, `fddp_auth.begin_tenant` (Task 25), `READ ONLY`, `SET LOCAL app.tenant_id` — `drift_metrics_reader_v` once it exists, else `drift_metrics` |
 
 Every value is a bind parameter; the tenant id is interpolated into
@@ -154,6 +183,15 @@ remediation proposed in
 | `OIDC_ISSUER_URL`, `OIDC_CLIENT_ID` | — (required) |
 | `OIDC_TENANT_CLAIM` / `_ROLE_CLAIM` / `_SCOPE_CLAIM` | `tenant_id` / `role` / `scope` |
 | `PORT` | `8080` |
+| `QUERY_API_ENABLED` | `true`; `false` runs the export worker alone |
+| `DRIFT_EXPORT_ENABLED` / `DRIFT_EXPORT_WORKER_ENABLED` | `false` / `false` |
+| `DRIFT_EXPORT_BUCKET` | `fddp-exports` |
+| `S3_ENDPOINT`, `S3_REGION`, `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY`, `S3_FORCE_PATH_STYLE` | keys required when either is enabled |
+| `DRIFT_EXPORT_POSTGRES_USER` / `_PASSWORD` | `fddp_drift_exporter` / — (worker) |
+| `DRIFT_EXPORT_TIMESCALE_USER` / `_PASSWORD` | `fddp_metrics_exporter` / — (worker) |
+| `DRIFT_EXPORT_MAX_ROWS` | `250000` |
+| `DRIFT_EXPORT_LEASE` | `10m` (10s to 1h) |
+| `DRIFT_EXPORT_POLL_INTERVAL` | `2s` |
 
 Database pings and OIDC discovery are fatal at startup. Redis is not
 pinged (the API-key authenticator falls back to PostgreSQL when it is

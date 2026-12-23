@@ -11,6 +11,12 @@ nine services, the stream worker's metrics writer.
 **Related:** ADR-0004 (Security limitations), ADR-0005 (tenant identity
 hardening: candidate A chosen, implemented after the API Gateway).
 
+> **Amended by [ADR-0031](ADR-0031-drift-results-export.md)
+> (Task 39C):** `fddp_query` also
+> reads and creates `drift_exports` and writes `audit_outbox`; two new
+> logins, `fddp_drift_exporter` and `fddp_metrics_exporter`, may only call
+> functions.
+
 ## Context
 
 Until Task 22, nine services shared one OLTP login, `fddp_app`, with SELECT,

@@ -1,6 +1,6 @@
 # Feature Drift Detection Platform — Monorepo
 
-> **Build log.** This file is the task-by-task development record (Tasks 0–39B),
+> **Build log.** This file is the task-by-task development record (Tasks 0–39C),
 > kept as written during development. Some "not yet" items further down were
 > built in later tasks; the current overview is the top-level [README](README.md).
 
@@ -196,6 +196,15 @@ error, a root mean squared error and a bias every day, with change points and
 alerts. Migrations `0040` and `timeseries/0009`. Not included: both
 comparisons at once, leaving out unusual days, a dashboard form. **Complete**
 (owner, 2026-12-24); `0040` and `timeseries/0009` are approved for deployment.
+
+**Task 39C** (Drift results export, ADR-0031): `POST /v1/export/drift` starts
+a CSV file of one model version's stored results, daily or hourly, for up to
+366 days: drift scores and, for daily files, accuracy and regression metrics.
+A worker writes it in the background; it is downloaded through the gateway
+and deleted after 7 days. Migrations `0041` and `timeseries/0010`. Not
+included: raw predictions (the rest of FR-14), scheduled exports, a dashboard
+button. **Complete** (owner, 2026-12-24); `0041` and `timeseries/0010` are
+approved for deployment.
 
 What exists:
 

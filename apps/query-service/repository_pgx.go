@@ -24,6 +24,12 @@ var dbOperationTimeout = 10 * time.Second
 // COMMIT. SET does not accept bind parameters, so the tenant id is
 // interpolated — only after isValidUUID has proven it is hex and hyphens.
 func withReadOnlyTenantTx(ctx context.Context, pool *pgxpool.Pool, tenantID string, fn func(context.Context, pgx.Tx) error) error {
+	return withTenantTx(ctx, pool, tenantID, pgx.ReadOnly, fn)
+}
+
+// withTenantTx is the same transaction with the given access mode; only an
+// export request (Task 39C) writes.
+func withTenantTx(ctx context.Context, pool *pgxpool.Pool, tenantID string, mode pgx.TxAccessMode, fn func(context.Context, pgx.Tx) error) error {
 	if !isValidUUID(tenantID) {
 		return fmt.Errorf("query-service: invalid tenant id")
 	}
@@ -31,7 +37,7 @@ func withReadOnlyTenantTx(ctx context.Context, pool *pgxpool.Pool, tenantID stri
 	defer cancel()
 	// Task 25 (ADR-0015): with the gateway's assertion for this login, the
 	// database verifies it and binds the tenant first (authmiddleware.BeginTx).
-	tx, err := authmiddleware.BeginTx(ctx, pool, tenantID, pgx.TxOptions{AccessMode: pgx.ReadOnly})
+	tx, err := authmiddleware.BeginTx(ctx, pool, tenantID, pgx.TxOptions{AccessMode: mode})
 	if err != nil {
 		return fmt.Errorf("begin: %w", err)
 	}

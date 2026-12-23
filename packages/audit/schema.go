@@ -153,6 +153,13 @@ var (
 		"resource_type": {kind: kindString, nullable: true},
 		"resource_id":   {kind: kindString, nullable: true},
 	}
+	// Drift results export (Task 39C, ADR-0031): identifiers, the resolution
+	// and the UTC days, written by the query service with the user as actor.
+	// Never a feature name (tenant-defined).
+	driftExportFields = map[string]fieldSpec{
+		"id": uuidField, "model_version_id": uuidField, "resolution": stringField,
+		"from": stringField, "to": stringField,
+	}
 )
 
 // auditSchemas: resource type → action → allowlist. The single source of
@@ -209,6 +216,10 @@ var auditSchemas = map[string]map[string]actionSpec{
 	// Task 36: created = an export request (snapshot after).
 	"audit_export": {
 		"audit_export.created": {fields: auditExportFields, snapshot: true},
+	},
+	// Task 39C: created = an export request (snapshot after).
+	"drift_export": {
+		"drift_export.created": {fields: driftExportFields, snapshot: true},
 	},
 	"notification_channel": {
 		"notification_channel.created":  {fields: notificationChannelCreatedFields, snapshot: true},

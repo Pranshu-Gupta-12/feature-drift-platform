@@ -527,6 +527,21 @@ export type AuditLogExportRequest = {
     to?: string;
 };
 
+export type DriftExportRequest = {
+    model_version_id: string;
+    resolution?: '1d' | '1h';
+    /**
+     * First UTC day; default 364 days before to
+     */
+    from?: string;
+    /**
+     * Last UTC day, included; default today
+     */
+    to?: string;
+    feature_names?: Array<string>;
+    metric_types?: Array<string>;
+};
+
 export type ExportJob = {
     job_id?: string;
     status?: 'pending' | 'running' | 'completed' | 'failed' | 'expired';
@@ -1845,6 +1860,109 @@ export type DownloadAuditLogExportResponses = {
 };
 
 export type DownloadAuditLogExportResponse = DownloadAuditLogExportResponses[keyof DownloadAuditLogExportResponses];
+
+export type ExportDriftResultsData = {
+    body: DriftExportRequest;
+    path?: never;
+    query?: never;
+    url: '/export/drift';
+};
+
+export type ExportDriftResultsErrors = {
+    /**
+     * Invalid body
+     */
+    400: ValidationError;
+    /**
+     * Model version not found
+     */
+    404: Error;
+    /**
+     * The workspace already has 3 exports waiting or running
+     */
+    429: Error;
+};
+
+export type ExportDriftResultsError = ExportDriftResultsErrors[keyof ExportDriftResultsErrors];
+
+export type ExportDriftResultsResponses = {
+    /**
+     * Export job accepted
+     */
+    202: ExportJob;
+};
+
+export type ExportDriftResultsResponse = ExportDriftResultsResponses[keyof ExportDriftResultsResponses];
+
+export type GetDriftExportData = {
+    body?: never;
+    path: {
+        job_id: string;
+    };
+    query?: never;
+    url: '/export/drift/{job_id}';
+};
+
+export type GetDriftExportErrors = {
+    /**
+     * Invalid id
+     */
+    400: ValidationError;
+    /**
+     * Export not found
+     */
+    404: Error;
+};
+
+export type GetDriftExportError = GetDriftExportErrors[keyof GetDriftExportErrors];
+
+export type GetDriftExportResponses = {
+    /**
+     * Export job
+     */
+    200: ExportJob;
+};
+
+export type GetDriftExportResponse = GetDriftExportResponses[keyof GetDriftExportResponses];
+
+export type DownloadDriftExportData = {
+    body?: never;
+    path: {
+        job_id: string;
+    };
+    query?: never;
+    url: '/export/drift/{job_id}/download';
+};
+
+export type DownloadDriftExportErrors = {
+    /**
+     * Invalid id
+     */
+    400: ValidationError;
+    /**
+     * Export not found
+     */
+    404: Error;
+    /**
+     * The export is not completed
+     */
+    409: Error;
+    /**
+     * The export has expired
+     */
+    410: Error;
+};
+
+export type DownloadDriftExportError = DownloadDriftExportErrors[keyof DownloadDriftExportErrors];
+
+export type DownloadDriftExportResponses = {
+    /**
+     * The export
+     */
+    200: string;
+};
+
+export type DownloadDriftExportResponse = DownloadDriftExportResponses[keyof DownloadDriftExportResponses];
 
 export type GetUsageData = {
     body?: never;

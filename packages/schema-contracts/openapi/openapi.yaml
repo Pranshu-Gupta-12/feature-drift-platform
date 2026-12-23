@@ -1495,6 +1495,130 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/Error" }
 
+  # ---- Drift results export (EDD FR-14, Task 39C) ----
+  /export/drift:
+    post:
+      tags: [Metrics/Query]
+      summary: Trigger an async export of drift results
+      operationId: exportDriftResults
+      description: >
+        Starts a CSV export of one model version's stored results, one row per
+        window, feature and metric: drift scores and, for `1d`, the accuracy,
+        regression and change-point metrics. Raw predictions, feature values
+        and labels are never included. At most 366 UTC days; hourly results
+        are kept 90 days. Poll `getDriftExport`, then download with
+        `downloadDriftExport`; the file is kept 7 days. An export with more
+        than 250,000 rows fails with `too_many_rows` instead of being cut.
+        RBAC read on model/model_version; human credentials only; audited as
+        `drift_export.created` (Task 39C, ADR-0031).
+      security:
+        - BearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/DriftExportRequest" }
+      responses:
+        "202":
+          description: Export job accepted
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ExportJob" }
+        "400":
+          description: Invalid body
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ValidationError" }
+        "404":
+          description: Model version not found
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "429":
+          description: The workspace already has 3 exports waiting or running
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+
+  /export/drift/{job_id}:
+    get:
+      tags: [Metrics/Query]
+      summary: Get a drift results export job
+      operationId: getDriftExport
+      description: >
+        The export's status, its row count and when it finished and expires.
+        RBAC read on model/model_version; another workspace's or a missing job
+        is 404 (Task 39C).
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: job_id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        "200":
+          description: Export job
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ExportJob" }
+        "400":
+          description: Invalid id
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ValidationError" }
+        "404":
+          description: Export not found
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+
+  /export/drift/{job_id}/download:
+    get:
+      tags: [Metrics/Query]
+      summary: Download a completed drift results export
+      operationId: downloadDriftExport
+      description: >
+        The CSV file (UTF-8, header row), ordered by window_start,
+        feature_name and metric_type. Columns: model_version_id, resolution,
+        window_start, window_end, feature_name, metric_type, value,
+        sample_count. A feature name that a spreadsheet would run as a formula
+        has a leading apostrophe. 409 until the job is completed (or when it
+        failed); 410 after it expired (7 days) (Task 39C).
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: job_id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        "200":
+          description: The export
+          content:
+            text/csv:
+              schema: { type: string }
+        "400":
+          description: Invalid id
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ValidationError" }
+        "404":
+          description: Export not found
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "409":
+          description: The export is not completed
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "410":
+          description: The export has expired
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+
   # ---- Billing/Usage (EDD §24) ----
   /usage:
     get:
@@ -2488,6 +2612,26 @@ components:
         resource_id: { type: string }
         from: { type: string, format: date-time }
         to: { type: string, format: date-time }
+
+    # Task 39C (ADR-0031).
+    DriftExportRequest:
+      type: object
+      additionalProperties: false
+      required: [model_version_id]
+      properties:
+        model_version_id: { type: string, format: uuid }
+        resolution: { type: string, enum: ["1d", "1h"], default: "1d" }
+        from: { type: string, format: date, description: "First UTC day; default 364 days before to" }
+        to: { type: string, format: date, description: "Last UTC day, included; default today" }
+        feature_names:
+          type: array
+          minItems: 1
+          maxItems: 50
+          items: { type: string }
+        metric_types:
+          type: array
+          minItems: 1
+          items: { type: string }
 
     ExportJob:
       type: object

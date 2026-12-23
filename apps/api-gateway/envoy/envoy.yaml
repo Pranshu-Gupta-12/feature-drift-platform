@@ -183,6 +183,10 @@ static_resources:
                         - match:
                             safe_regex: {regex: "^/v1/(audit-log|export/audit-log(/[^/]+(/download)?)?)$"}
                           route: {cluster: audit-service, timeout: 120s}
+                        # Task 39C (ADR-0031): downloads of drift results.
+                        - match:
+                            safe_regex: {regex: "^/v1/export/drift(/[^/]+(/download)?)?$"}
+                          route: {cluster: query-service, timeout: 120s}
                         # Task 37 (ADR-0027): usage (the billing service).
                         - match:
                             path: /v1/usage

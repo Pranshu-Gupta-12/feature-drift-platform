@@ -275,7 +275,9 @@ func TestGatewayE2E_RoutesEveryBuiltOperation(t *testing.T) {
 		case "ingestion-service":
 			c = e.apiKey("ingest")
 		case "query-service":
-			c = e.apiKey("query")
+			if op.Accept&acceptAPIKey != 0 { // Task 39C: the export operations take people only
+				c = e.apiKey("query")
+			}
 		}
 		path := real.Replace(op.Pattern)
 		g := e.send(t, e.gw, op.Method, path, c, bodyFor(op.Method))

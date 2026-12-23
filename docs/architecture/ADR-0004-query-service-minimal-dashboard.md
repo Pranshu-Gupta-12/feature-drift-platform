@@ -12,6 +12,11 @@ required test and the regression suites pass, the scope diff is clean and a
 final review confirms the architecture below was implemented as specified.
 Only then may it be marked Accepted.
 
+> **Amended by [ADR-0031](ADR-0031-drift-results-export.md)
+> (Task 39C):** the service also
+> stores export jobs with their audit events, and an export worker runs in
+> the same binary with its own two logins.
+
 **Open security limitation.** The Task 17 security investigation confirmed
 that database-level tenant isolation does not protect tenants against
 anyone who can issue SQL with a service database credential, and that

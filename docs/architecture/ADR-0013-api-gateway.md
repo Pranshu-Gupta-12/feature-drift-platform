@@ -11,6 +11,10 @@ OLTP migration `0025_gateway_role.sql`.
 service authentication); ADR-0005 (tenant identity: candidate A, after the
 gateway); ADR-0012 (one database login per service).
 
+> **Amended by [ADR-0031](ADR-0031-drift-results-export.md)
+> (Task 39C):** the query service has
+> three export operations, making 44 built.
+
 ## Context
 
 The EDD makes the API Gateway the only public ingress (§11, §28.1), the

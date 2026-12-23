@@ -69,6 +69,9 @@ func validEvents() map[string]Event {
 		// Task 36.
 		"audit_export.created": {Action: "audit_export.created", ResourceType: "audit_export", ResourceID: keyID, Summary: "Audit log export requested",
 			After: []byte(`{"id":"` + keyID + `","from":"2025-12-23T00:00:00Z","to":"2026-12-23T00:00:00Z","action":"alert_rule.updated","resource_type":null,"resource_id":null}`)},
+		// Task 39C.
+		"drift_export.created": {Action: "drift_export.created", ResourceType: "drift_export", ResourceID: keyID, Summary: "Drift results export requested",
+			After: []byte(`{"id":"` + keyID + `","model_version_id":"` + keyID + `","resolution":"1d","from":"2025-12-25","to":"2026-12-24"}`)},
 		"notification_channel.created": {Action: "notification_channel.created", ResourceType: "notification_channel", ResourceID: channelID, Summary: "Notification channel created",
 			After: []byte(`{"id":"` + channelID + `","type":"webhook","verified":false,"disabled":false,"created_at":"2026-10-17T12:00:00Z"}`)},
 		"notification_channel.verified": {Action: "notification_channel.verified", ResourceType: "notification_channel", ResourceID: channelID, Summary: "Notification channel verified",

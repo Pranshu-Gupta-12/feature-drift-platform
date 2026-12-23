@@ -13,6 +13,7 @@ type handlers struct {
 	metrics  MetricsRepository
 	rbac     authorizer
 	now      func() time.Time
+	exports  *exportAPI // Task 39C; nil: the export operations answer 503
 }
 
 func newHandlers(versions VersionRepository, metrics MetricsRepository, rbac authorizer) *handlers {

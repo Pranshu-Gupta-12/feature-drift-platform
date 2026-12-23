@@ -36,6 +36,7 @@ func main() {
 //	Redis       REDIS_ADDR / REDIS_PASSWORD / REDIS_DB, API_KEY_CACHE_TTL
 //	OIDC        OIDC_ISSUER_URL, OIDC_CLIENT_ID, OIDC_*_CLAIM
 //	HTTP        PORT (default 8080)
+//	Exports     Task 39C: see exportConfigFromEnv in export_config.go
 //
 // Database pings and OIDC discovery are fatal at startup. Redis is only
 // the frozen API-key authenticator's cache: when it is unreachable that
@@ -46,6 +47,40 @@ func run() error {
 	defer stop()
 	sctx, cancel := context.WithTimeout(ctx, startupTimeout)
 	defer cancel()
+
+	exports, err := exportConfigFromEnv(os.Getenv)
+	if err != nil {
+		return fmt.Errorf("drift export settings: %w", err)
+	}
+	var store *s3Store
+	if exports.API || exports.Worker {
+		store = newS3Store(exports)
+		if err := store.EnsureBucket(sctx); err != nil {
+			return err
+		}
+	}
+	if exports.Worker {
+		jobs, err := newPool(sctx, exports.WorkerDB)
+		if err != nil {
+			return fmt.Errorf("export worker: %w", err)
+		}
+		defer jobs.Close()
+		results, err := newPool(sctx, exports.WorkerTSDB)
+		if err != nil {
+			return fmt.Errorf("export worker: %w", err)
+		}
+		defer results.Close()
+		w := &exportWorker{queue: &pgxExportQueue{pool: jobs}, results: &pgxResultReader{pool: results}, files: store, cfg: exports}
+		wctx, stopWorker := context.WithCancel(ctx)
+		done := make(chan struct{})
+		go func() { defer close(done); w.run(wctx) }()
+		defer func() { stopWorker(); <-done }()
+		log.Printf("query-service: export worker started")
+	}
+	if !exports.QueryAPI {
+		<-ctx.Done()
+		return nil
+	}
 
 	oltp, err := newPool(sctx, oltpConfigFromEnv())
 	if err != nil {
@@ -94,6 +129,9 @@ func run() error {
 	}
 
 	h := newHandlers(&pgxVersionRepository{pool: oltp}, &pgxMetricsRepository{pool: tsdb}, policy)
+	if exports.API {
+		h.exports = &exportAPI{repo: newPgxExportRepository(oltp), files: store}
+	}
 	srv := &http.Server{
 		Addr:              ":" + getEnvDefault("PORT", "8080"),
 		Handler:           newServer(h, authmiddleware.RequireActiveTenant(auth, oltp)), // r7: refuse principals whose tenant is missing or suspended (Task 6 status).

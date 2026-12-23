@@ -2,7 +2,7 @@
 
 import type { Client, ClientMeta, Options as Options2, RequestResult, TDataShape } from './client';
 import { client } from './client.gen';
-import type { CancelReprocessJobData, CancelReprocessJobErrors, CancelReprocessJobResponses, CreateAlertRuleData, CreateAlertRuleErrors, CreateAlertRuleResponses, CreateApiKeyData, CreateApiKeyErrors, CreateApiKeyResponses, CreateBaselineData, CreateBaselineResponses, CreateBatchUploadFileData, CreateBatchUploadFileErrors, CreateBatchUploadFileResponses, CreateModelData, CreateModelResponses, CreateModelVersionData, CreateModelVersionResponses, CreateNotificationChannelData, CreateNotificationChannelErrors, CreateNotificationChannelResponses, DeleteAlertRuleData, DeleteAlertRuleErrors, DeleteAlertRuleResponses, DeleteApiKeyData, DeleteApiKeyErrors, DeleteApiKeyResponses, DeleteUserData, DeleteUserErrors, DeleteUserResponses, DisableNotificationChannelData, DisableNotificationChannelErrors, DisableNotificationChannelResponses, DownloadAuditLogExportData, DownloadAuditLogExportErrors, DownloadAuditLogExportResponses, ExportAuditLogData, ExportAuditLogErrors, ExportAuditLogResponses, GetAuditLogExportData, GetAuditLogExportErrors, GetAuditLogExportResponses, GetBaselineData, GetBaselineResponses, GetBatchUploadData, GetBatchUploadErrors, GetBatchUploadResponses, GetDriftTimeSeriesData, GetDriftTimeSeriesErrors, GetDriftTimeSeriesResponses, GetFeatureDistributionData, GetFeatureDistributionErrors, GetModelData, GetModelResponses, GetReprocessJobData, GetReprocessJobErrors, GetReprocessJobResponses, GetTenantData, GetTenantHealthData, GetTenantHealthResponses, GetTenantResponses, GetUsageData, GetUsageErrors, GetUsageResponses, IngestPredictionsData, IngestPredictionsErrors, IngestPredictionsResponses, InviteUserData, InviteUserErrors, InviteUserResponses, ListAlertRulesData, ListAlertRulesErrors, ListAlertRulesResponses, ListAlertsData, ListAlertsErrors, ListAlertsResponses, ListAuditLogData, ListAuditLogErrors, ListAuditLogResponses, ListBaselinesData, ListBaselinesErrors, ListBaselinesResponses, ListInvoicesData, ListInvoicesResponses, ListModelsData, ListModelsResponses, ListReprocessJobsData, ListReprocessJobsErrors, ListReprocessJobsResponses, RegisterBatchUploadData, RegisterBatchUploadErrors, RegisterBatchUploadResponses, RotateApiKeyData, RotateApiKeyErrors, RotateApiKeyResponses, SubmitGroundTruthData, SubmitGroundTruthErrors, SubmitGroundTruthResponses, SuspendTenantData, SuspendTenantResponses, TriggerReprocessData, TriggerReprocessErrors, TriggerReprocessResponses, UpdateAlertData, UpdateAlertErrors, UpdateAlertResponses, UpdateAlertRuleData, UpdateAlertRuleErrors, UpdateAlertRuleResponses, UpdateModelVersionData, UpdateModelVersionResponses, UpdateTenantData, UpdateTenantErrors, UpdateTenantResponses, UpdateUserRoleData, UpdateUserRoleErrors, UpdateUserRoleResponses, VerifyNotificationChannelData, VerifyNotificationChannelErrors, VerifyNotificationChannelResponses } from './types.gen';
+import type { CancelReprocessJobData, CancelReprocessJobErrors, CancelReprocessJobResponses, CreateAlertRuleData, CreateAlertRuleErrors, CreateAlertRuleResponses, CreateApiKeyData, CreateApiKeyErrors, CreateApiKeyResponses, CreateBaselineData, CreateBaselineResponses, CreateBatchUploadFileData, CreateBatchUploadFileErrors, CreateBatchUploadFileResponses, CreateModelData, CreateModelResponses, CreateModelVersionData, CreateModelVersionResponses, CreateNotificationChannelData, CreateNotificationChannelErrors, CreateNotificationChannelResponses, DeleteAlertRuleData, DeleteAlertRuleErrors, DeleteAlertRuleResponses, DeleteApiKeyData, DeleteApiKeyErrors, DeleteApiKeyResponses, DeleteUserData, DeleteUserErrors, DeleteUserResponses, DisableNotificationChannelData, DisableNotificationChannelErrors, DisableNotificationChannelResponses, DownloadAuditLogExportData, DownloadAuditLogExportErrors, DownloadAuditLogExportResponses, DownloadDriftExportData, DownloadDriftExportErrors, DownloadDriftExportResponses, ExportAuditLogData, ExportAuditLogErrors, ExportAuditLogResponses, ExportDriftResultsData, ExportDriftResultsErrors, ExportDriftResultsResponses, GetAuditLogExportData, GetAuditLogExportErrors, GetAuditLogExportResponses, GetBaselineData, GetBaselineResponses, GetBatchUploadData, GetBatchUploadErrors, GetBatchUploadResponses, GetDriftExportData, GetDriftExportErrors, GetDriftExportResponses, GetDriftTimeSeriesData, GetDriftTimeSeriesErrors, GetDriftTimeSeriesResponses, GetFeatureDistributionData, GetFeatureDistributionErrors, GetModelData, GetModelResponses, GetReprocessJobData, GetReprocessJobErrors, GetReprocessJobResponses, GetTenantData, GetTenantHealthData, GetTenantHealthResponses, GetTenantResponses, GetUsageData, GetUsageErrors, GetUsageResponses, IngestPredictionsData, IngestPredictionsErrors, IngestPredictionsResponses, InviteUserData, InviteUserErrors, InviteUserResponses, ListAlertRulesData, ListAlertRulesErrors, ListAlertRulesResponses, ListAlertsData, ListAlertsErrors, ListAlertsResponses, ListAuditLogData, ListAuditLogErrors, ListAuditLogResponses, ListBaselinesData, ListBaselinesErrors, ListBaselinesResponses, ListInvoicesData, ListInvoicesResponses, ListModelsData, ListModelsResponses, ListReprocessJobsData, ListReprocessJobsErrors, ListReprocessJobsResponses, RegisterBatchUploadData, RegisterBatchUploadErrors, RegisterBatchUploadResponses, RotateApiKeyData, RotateApiKeyErrors, RotateApiKeyResponses, SubmitGroundTruthData, SubmitGroundTruthErrors, SubmitGroundTruthResponses, SuspendTenantData, SuspendTenantResponses, TriggerReprocessData, TriggerReprocessErrors, TriggerReprocessResponses, UpdateAlertData, UpdateAlertErrors, UpdateAlertResponses, UpdateAlertRuleData, UpdateAlertRuleErrors, UpdateAlertRuleResponses, UpdateModelVersionData, UpdateModelVersionResponses, UpdateTenantData, UpdateTenantErrors, UpdateTenantResponses, UpdateUserRoleData, UpdateUserRoleErrors, UpdateUserRoleResponses, VerifyNotificationChannelData, VerifyNotificationChannelErrors, VerifyNotificationChannelResponses } from './types.gen';
 
 export type Options<TData extends TDataShape = TDataShape, ThrowOnError extends boolean = boolean, TResponse = unknown> = Options2<TData, ThrowOnError, TResponse> & {
     /**
@@ -498,6 +498,46 @@ export const getAuditLogExport = <ThrowOnError extends boolean = false>(options:
 export const downloadAuditLogExport = <ThrowOnError extends boolean = false>(options: Options<DownloadAuditLogExportData, ThrowOnError>): RequestResult<DownloadAuditLogExportResponses, DownloadAuditLogExportErrors, ThrowOnError> => (options.client ?? client).get<DownloadAuditLogExportResponses, DownloadAuditLogExportErrors, ThrowOnError>({
     security: [{ scheme: 'bearer', type: 'http' }],
     url: '/export/audit-log/{job_id}/download',
+    ...options
+});
+
+/**
+ * Trigger an async export of drift results
+ *
+ * Starts a CSV export of one model version's stored results, one row per window, feature and metric: drift scores and, for `1d`, the accuracy, regression and change-point metrics. Raw predictions, feature values and labels are never included. At most 366 UTC days; hourly results are kept 90 days. Poll `getDriftExport`, then download with `downloadDriftExport`; the file is kept 7 days. An export with more than 250,000 rows fails with `too_many_rows` instead of being cut. RBAC read on model/model_version; human credentials only; audited as `drift_export.created` (Task 39C, ADR-0031).
+ *
+ */
+export const exportDriftResults = <ThrowOnError extends boolean = false>(options: Options<ExportDriftResultsData, ThrowOnError>): RequestResult<ExportDriftResultsResponses, ExportDriftResultsErrors, ThrowOnError> => (options.client ?? client).post<ExportDriftResultsResponses, ExportDriftResultsErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/export/drift',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
+});
+
+/**
+ * Get a drift results export job
+ *
+ * The export's status, its row count and when it finished and expires. RBAC read on model/model_version; another workspace's or a missing job is 404 (Task 39C).
+ *
+ */
+export const getDriftExport = <ThrowOnError extends boolean = false>(options: Options<GetDriftExportData, ThrowOnError>): RequestResult<GetDriftExportResponses, GetDriftExportErrors, ThrowOnError> => (options.client ?? client).get<GetDriftExportResponses, GetDriftExportErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/export/drift/{job_id}',
+    ...options
+});
+
+/**
+ * Download a completed drift results export
+ *
+ * The CSV file (UTF-8, header row), ordered by window_start, feature_name and metric_type. Columns: model_version_id, resolution, window_start, window_end, feature_name, metric_type, value, sample_count. A feature name that a spreadsheet would run as a formula has a leading apostrophe. 409 until the job is completed (or when it failed); 410 after it expired (7 days) (Task 39C).
+ *
+ */
+export const downloadDriftExport = <ThrowOnError extends boolean = false>(options: Options<DownloadDriftExportData, ThrowOnError>): RequestResult<DownloadDriftExportResponses, DownloadDriftExportErrors, ThrowOnError> => (options.client ?? client).get<DownloadDriftExportResponses, DownloadDriftExportErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/export/drift/{job_id}/download',
     ...options
 });
 

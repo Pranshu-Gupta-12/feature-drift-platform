@@ -105,6 +105,11 @@ var builtOperations = []operation{
 	// query-service: OIDC (RBAC read) or API key (scope "query:read").
 	{Method: "GET", Pattern: "/v1/models/{id}/versions/{version_id}/drift", Service: "query-service", Accept: acceptOIDC | acceptAPIKey, Resource: resModelVersion, Action: "read", Scope: scopeQueryRead},
 	{Method: "GET", Pattern: "/v1/models/{id}/versions/{version_id}/features/{feature}/distribution", Service: "query-service", Accept: acceptOIDC | acceptAPIKey, Resource: resModelVersion, Action: "read", Scope: scopeQueryRead},
+	// Task 39C (ADR-0031): downloads of drift results, OIDC only (a key reads
+	// the drift endpoint); whoever may read the results may download them.
+	{Method: "POST", Pattern: "/v1/export/drift", Service: "query-service", Accept: acceptOIDC, Resource: resModelVersion, Action: "read"},
+	{Method: "GET", Pattern: "/v1/export/drift/{job_id}", Service: "query-service", Accept: acceptOIDC, Resource: resModelVersion, Action: "read"},
+	{Method: "GET", Pattern: "/v1/export/drift/{job_id}/download", Service: "query-service", Accept: acceptOIDC, Resource: resModelVersion, Action: "read"},
 	// notification-service: OIDC only (handlers.go begin).
 	{Method: "POST", Pattern: "/v1/notification-channels", Service: "notification-service", Accept: acceptOIDC, Resource: resChannel, Action: "create"},
 	{Method: "POST", Pattern: "/v1/notification-channels/{id}/verify", Service: "notification-service", Accept: acceptOIDC, Resource: resChannel, Action: "update"},

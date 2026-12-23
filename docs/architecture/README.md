@@ -302,3 +302,10 @@ sequentially.
   forward after every nightly batch; regression targets get `mae`, `rmse` and
   `bias` every day, with change points and alerts; migrations `0040` and
   `timeseries/0009`. Amends ADR-0010 and ADR-0016 to ADR-0019.
+- [`ADR-0031-drift-results-export.md`](ADR-0031-drift-results-export.md)
+  — **Accepted** (owner, 2026-12-24; Task 39C **complete**; owner decision G3
+  "Results only"; the rest from the EDD and earlier decisions; migrations
+  approved for deployment): a model
+  version's stored results, daily or hourly, as a CSV file written in the
+  background and kept 7 days; no raw data; migrations `0041` and
+  `timeseries/0010`. Amends ADR-0004, ADR-0012 and ADR-0013.

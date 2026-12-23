@@ -6,9 +6,9 @@ predictions and delayed ground-truth labels, measures data drift and concept
 drift continuously and nightly, raises alerts, notifies people, and lets them
 acknowledge and resolve those alerts in a web dashboard.
 
-**Status:** Tasks 0–39B are complete and verified. Every run of the
+**Status:** Tasks 0–39C are complete and verified. Every run of the
 verification pipeline starts the real stack (PostgreSQL, TimescaleDB, Kafka,
-Redis, MinIO, Temporal, Keycloak, Envoy) and checks **569 requirements; the
+Redis, MinIO, Temporal, Keycloak, Envoy) and checks **583 requirements; the
 latest run passed with 0 failures** — see [How it is tested](#how-it-is-tested).
 It has not been deployed to a production environment.
 
@@ -31,6 +31,9 @@ It has not been deployed to a production environment.
   predict a number; with CUSUM change statistics, per day.
 - **Reprocess history** against a new baseline as a durable background job,
   with results kept apart from the live series.
+- **Download the results:** up to a year of drift scores and accuracy metrics
+  of a model version as a CSV file, written by a background worker, never cut
+  short, and deleted after 7 days.
 - **Alert** on rules over drift and concept metrics, with suppression and
   reminders, and **notify** by email, signed webhook, Slack or PagerDuty.
 - **Escalate:** each rule can say when its warning becomes critical — at a
@@ -70,7 +73,7 @@ flowchart LR
     ING[Ingestion<br/>+ batch upload worker]
     REG[Model registry<br/>+ reprocess jobs]
     BAS[Baseline]
-    QRY[Query]
+    QRY[Query<br/>+ results export worker]
     ARS[Alert rules<br/>+ alerts inbox]
     NOTIF[Notification]
     RBAC[Accounts<br/>users · roles · sign-up<br/>API keys · settings]
@@ -119,12 +122,13 @@ flowchart LR
   S3 -. daily size .-> USE
   REG & BAS & ARS & NOTIF & QRY & RBAC --> PG
   QRY --> TS
+  QRY -->|CSV exports| S3
 ```
 
 The full design is in
 [`docs/architecture/Feature_Drift_Detection_Platform_EDD.md`](docs/architecture/Feature_Drift_Detection_Platform_EDD.md),
 and every significant decision is recorded as an ADR in
-[`docs/architecture/`](docs/architecture/README.md) (ADR-0001 to ADR-0030).
+[`docs/architecture/`](docs/architecture/README.md) (ADR-0001 to ADR-0031).
 
 ## Engineering highlights
 
@@ -185,7 +189,7 @@ verification pipeline,
 [`fddp-task20-verify`](https://github.com/Pranshu-Gupta-12/fddp-task20-verify)
 ([runs](https://github.com/Pranshu-Gupta-12/fddp-task20-verify/actions)),
 builds this code, starts the real infrastructure and evaluates a checklist of
-**569 requirements** across Tasks 0–39B, including end-to-end scenarios such as:
+**583 requirements** across Tasks 0–39C, including end-to-end scenarios such as:
 
 - a breach raises an alert, the webhook is notified, a user acknowledges and
   resolves it through the gateway, and the next breach opens a new alert;
@@ -194,6 +198,8 @@ builds this code, starts the real infrastructure and evaluates a checklist of
 - a rolling baseline that holds exactly its days and moves the next night,
   with the worker killed while it stores the new window, and a regression
   model's error metrics checked against a separate computation;
+- a results export compared with the database line by line, with the worker
+  killed while it reads: no partial file, and the next attempt writes it whole;
 - two tenants' data, alerts and notifications never cross;
 - the narrowed database logins are refused everything outside their job;
 - reprocessing jobs, the nightly batch and concept-drift alerting on real

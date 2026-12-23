@@ -281,3 +281,11 @@ sequentially.
   the event stream, each once, measures stored raw data daily and serves
   `GET /v1/usage`; migration `0037`; 38 built operations. Amends ADR-0012
   and ADR-0013.
+- [`ADR-0028-batch-upload.md`](ADR-0028-batch-upload.md)
+  — **Accepted** (owner, 2026-12-23; Task 38 **complete**; owner decision
+  B1 "Our own storage"; the rest from earlier decisions; migration approved
+  for deployment): the ingestion service takes CSV and Parquet
+  files through temporary upload links; a worker with definer functions
+  only checks every row and sends the good ones, resuming after a crash;
+  migration `0038`; 41 built operations. Amends ADR-0012, ADR-0013 and
+  ADR-0018.

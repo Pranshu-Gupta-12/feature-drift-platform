@@ -175,3 +175,20 @@ func (p *kafkaPublisher) Publish(ctx context.Context, key, value []byte, headers
 	}
 	return nil
 }
+
+// PublishBlock publishes values in order under one key and returns after
+// the broker acknowledged all of them (Task 38). On an error some may have
+// been written; the caller sends the whole block again.
+func (p *kafkaPublisher) PublishBlock(ctx context.Context, key []byte, values [][]byte, headers map[string]string) error {
+	recs := make([]*kgo.Record, len(values))
+	for i, v := range values {
+		recs[i] = &kgo.Record{Topic: p.topic, Key: key, Value: v}
+		for _, k := range sortedKeys(headers) {
+			recs[i].Headers = append(recs[i].Headers, kgo.RecordHeader{Key: k, Value: []byte(headers[k])})
+		}
+	}
+	if err := p.client.ProduceSync(ctx, recs...).FirstErr(); err != nil {
+		return fmt.Errorf("ingestion-service: produce %d records to %s: %w", len(recs), p.topic, err)
+	}
+	return nil
+}

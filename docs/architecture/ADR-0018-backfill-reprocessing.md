@@ -85,7 +85,8 @@ first in cursor pages of at most 100. A job shows its request, status
 `error` {`code`, `day`} without tenant data.
 
 **F7 — batch upload is its own later task** (tenant bucket access, egress,
-parsing): `POST /v1/predictions/batch-upload` stays 501.
+parsing): `POST /v1/predictions/batch-upload` stays 501 (built later in
+Task 38, ADR-0028).
 
 **F8 — naming.** Task 28, this ADR, migrations `0029_backfill.sql` and
 `timeseries/0008_reprocess_metrics.sql`, package revision r37, checklist

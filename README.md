@@ -6,9 +6,9 @@ predictions and delayed ground-truth labels, measures data drift and concept
 drift continuously and nightly, raises alerts, notifies people, and lets them
 acknowledge and resolve those alerts in a web dashboard.
 
-**Status:** Tasks 0–37 are complete and verified. Every run of the
+**Status:** Tasks 0–38 are complete and verified. Every run of the
 verification pipeline starts the real stack (PostgreSQL, TimescaleDB, Kafka,
-Redis, MinIO, Temporal, Keycloak, Envoy) and checks **526 requirements; the
+Redis, MinIO, Temporal, Keycloak, Envoy) and checks **541 requirements; the
 latest run passed with 0 failures** — see [How it is tested](#how-it-is-tested).
 It has not been deployed to a production environment.
 
@@ -16,6 +16,10 @@ It has not been deployed to a production environment.
 
 - **Ingest** prediction events and delayed ground-truth labels through an API
   (machine API keys), with per-tenant rate limits.
+- **Upload files in bulk:** a whole CSV or Parquet file of predictions goes
+  to object storage through a temporary link; a background worker checks every
+  row, sends the good ones on, reports how many were rejected and why, and
+  carries on where it stopped after a crash.
 - **Detect data drift** per feature against a baseline — PSI and KS for
   numeric features, chi-squared and Jensen–Shannon divergence for categorical
   ones — in 5-minute streaming windows, and again exactly from the raw archive
@@ -57,7 +61,7 @@ flowchart LR
   end
   KC[(Keycloak<br/>OIDC)]
   subgraph Services
-    ING[Ingestion]
+    ING[Ingestion<br/>+ batch upload worker]
     REG[Model registry<br/>+ reprocess jobs]
     BAS[Baseline]
     QRY[Query]
@@ -89,6 +93,8 @@ flowchart LR
   AUTH -. sign-in lookup .-> RBAC
   RBAC -. tenant and role .-> KC
   ING -->|predictions.raw<br/>ground_truth.raw| K
+  SDK -->|CSV · Parquet files<br/>temporary link| S3
+  S3 -. uploaded files .-> ING
   K --> ARC --> S3
   K --> STR --> TS
   STR -->|drift.metrics.computed| K
@@ -112,7 +118,7 @@ flowchart LR
 The full design is in
 [`docs/architecture/Feature_Drift_Detection_Platform_EDD.md`](docs/architecture/Feature_Drift_Detection_Platform_EDD.md),
 and every significant decision is recorded as an ADR in
-[`docs/architecture/`](docs/architecture/README.md) (ADR-0001 to ADR-0027).
+[`docs/architecture/`](docs/architecture/README.md) (ADR-0001 to ADR-0028).
 
 ## Engineering highlights
 
@@ -173,7 +179,7 @@ verification pipeline,
 [`fddp-task20-verify`](https://github.com/Pranshu-Gupta-12/fddp-task20-verify)
 ([runs](https://github.com/Pranshu-Gupta-12/fddp-task20-verify/actions)),
 builds this code, starts the real infrastructure and evaluates a checklist of
-**526 requirements** across Tasks 0–37, including end-to-end scenarios such as:
+**541 requirements** across Tasks 0–38, including end-to-end scenarios such as:
 
 - a breach raises an alert, the webhook is notified, a user acknowledges and
   resolves it through the gateway, and the next breach opens a new alert;
@@ -189,7 +195,9 @@ builds this code, starts the real infrastructure and evaluates a checklist of
 - changes made through the gateway reaching the audit log through real Kafka,
   then exported by a background worker and downloaded, for the owner only;
 - the usage meter killed mid-run and every event delivered again, with the
-  counts still exact and the measured storage equal to the real file sizes.
+  counts still exact and the measured storage equal to the real file sizes;
+- a 200,000-row file uploaded and the worker killed in the middle of it: every
+  row arrives, with at most one small block sent twice.
 
 ## Running locally
 

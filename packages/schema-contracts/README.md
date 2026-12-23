@@ -95,6 +95,15 @@ evidence; `updateAlert` documents the transitions and its 400/404/409
 responses; both human credentials only. The operations were contract-only,
 so no client broke; the dashboard client was regenerated.
 
+**Batch upload (Task 38,
+[ADR-0028](../../docs/architecture/ADR-0028-batch-upload.md)).**
+`registerBatchUpload` describes the implemented API; two operations are
+**added**: `createBatchUploadFile` (a temporary upload link) and
+`getBatchUpload` (progress and result). `pointer` is now only what
+`createBatchUploadFile` returned. API key only, scope `ingest`. It was
+contract-only, so no client broke; the dashboard client was regenerated (it
+calls none of them).
+
 **Usage (Task 37,
 [ADR-0027](../../docs/architecture/ADR-0027-usage-metering.md)).**
 `getUsage` describes the implemented API (owner, admin and billing admin;

@@ -39,15 +39,19 @@ func newPgxRepository(pool *pgxpool.Pool) *pgxRepository {
 // SET LOCAL app.tenant_id inside it (so the setting is bound to this
 // transaction on this pooled connection and discarded at COMMIT or
 // ROLLBACK), run fn on the same tx, commit. The transaction is
-// read-only here because ingestion never writes to PostgreSQL.
+// read-only; only registering a batch upload (Task 38) writes.
 func withTenantTx(ctx context.Context, pool *pgxpool.Pool, tenantID string, fn func(ctx context.Context, tx pgx.Tx) error) error {
+	return withTenantTxMode(ctx, pool, tenantID, pgx.ReadOnly, fn)
+}
+
+func withTenantTxMode(ctx context.Context, pool *pgxpool.Pool, tenantID string, mode pgx.TxAccessMode, fn func(ctx context.Context, tx pgx.Tx) error) error {
 	if !isValidUUID(tenantID) {
 		return fmt.Errorf("ingestion-service: invalid tenant id: %w", errInvalidTenantID)
 	}
 
 	// Task 25 (ADR-0015): with the gateway's assertion for this login, the
 	// database verifies it and binds the tenant first (authmiddleware.BeginTx).
-	tx, err := authmiddleware.BeginTx(ctx, pool, tenantID, pgx.TxOptions{AccessMode: pgx.ReadOnly})
+	tx, err := authmiddleware.BeginTx(ctx, pool, tenantID, pgx.TxOptions{AccessMode: mode})
 	if err != nil {
 		return fmt.Errorf("ingestion-service: begin transaction: %w", err)
 	}

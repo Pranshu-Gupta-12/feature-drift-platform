@@ -43,6 +43,7 @@ type handlers struct {
 	schemas      *schemaResolver
 	publisher    EventPublisher
 	labels       EventPublisher // ground_truth.raw (Task 27); nil → 503 on /v1/ground-truth
+	batch        *batchAPI      // Task 38; nil → 503 on /v1/predictions/batch-upload
 	maxBodyBytes int64
 	now          func() time.Time
 	newEventID   func() string

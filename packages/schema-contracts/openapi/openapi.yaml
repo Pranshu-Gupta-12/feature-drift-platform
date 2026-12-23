@@ -223,8 +223,18 @@ paths:
   /predictions/batch-upload:
     post:
       tags: [Ingestion]
-      summary: Register a batch file (S3/GCS pointer) for async processing
+      summary: Register an uploaded batch file for async processing
       operationId: registerBatchUpload
+      description: >
+        Task 38 (ADR-0028). Queues a file that was uploaded with a link from
+        `createBatchUploadFile`. One row is one prediction; columns are named
+        `features.<name>`, `prediction.<name>` and, optionally,
+        `ground_truth.<name>`, and must match the model version's schemas.
+        Every row is checked with the rules of `ingestPredictions`: good rows
+        are accepted, bad rows are counted and skipped. If the file as a
+        whole cannot be used, no row is sent. Rows get the time they are
+        processed. Registering the same file again returns the same job.
+        Poll `getBatchUpload` for the result.
       requestBody:
         required: true
         content:
@@ -236,6 +246,108 @@ paths:
           content:
             application/json:
               schema: { $ref: "#/components/schemas/BatchUploadAccepted" }
+        "400":
+          description: Invalid body, unknown pointer, nothing uploaded, or a deprecated version
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ValidationError" }
+        "401":
+          description: Missing, unknown or revoked API key
+        "403":
+          description: The key does not carry the `ingest` scope
+        "404":
+          description: The model version is not one of the caller's
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "409":
+          description: The file is already registered for another model version
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "429":
+          description: Too many files are still being processed
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "503":
+          description: Batch upload is not enabled or temporarily unavailable
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+
+  /predictions/batch-upload/files:
+    post:
+      tags: [Ingestion]
+      summary: Get a temporary link to upload a batch file
+      operationId: createBatchUploadFile
+      description: >
+        Task 38 (ADR-0028). Returns a link to PUT one CSV or Parquet file of
+        exactly `size_bytes` bytes to the platform's own object storage, and
+        the pointer to register it with. The link expires after 15 minutes
+        and is a credential for that one file: do not log or share it.
+        Uploaded files are deleted after processing, and after 7 days at the
+        latest.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/BatchUploadFileRequest" }
+      responses:
+        "201":
+          description: Upload link created
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/BatchUploadFile" }
+        "400":
+          description: Unknown format, or a size outside the limits
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ValidationError" }
+        "401":
+          description: Missing, unknown or revoked API key
+        "403":
+          description: The key does not carry the `ingest` scope
+        "503":
+          description: Batch upload is not enabled or temporarily unavailable
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+
+  /predictions/batch-upload/{batch_job_id}:
+    get:
+      tags: [Ingestion]
+      summary: Get a batch upload's progress and result
+      operationId: getBatchUpload
+      description: >
+        Task 38 (ADR-0028). The job's status, how many rows were accepted and
+        rejected so far, and the first 20 problems. Another workspace's or a
+        missing job is 404.
+      parameters:
+        - name: batch_job_id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        "200":
+          description: Batch upload job
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/BatchUploadJob" }
+        "401":
+          description: Missing, unknown or revoked API key
+        "403":
+          description: The key does not carry the `ingest` scope
+        "404":
+          description: No such job in the caller's workspace
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "503":
+          description: Batch upload is not enabled or temporarily unavailable
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
 
   /ground-truth:
     post:
@@ -1875,12 +1987,70 @@ components:
         model_version_id: { type: string, format: uuid }
         pointer:
           type: string
-          description: S3/GCS pointer to the batch file (CSV/Parquet).
+          description: >
+            The `pointer` that `createBatchUploadFile` returned. No other
+            location is read (Task 38).
 
     BatchUploadAccepted:
       type: object
       properties:
         batch_job_id: { type: string, format: uuid }
+
+    BatchUploadFileRequest:
+      type: object
+      required: [format, size_bytes]
+      properties:
+        format: { type: string, enum: [csv, parquet] }
+        size_bytes:
+          type: integer
+          format: int64
+          minimum: 1
+          description: The file's exact size; at most 100 MiB unless configured otherwise.
+
+    BatchUploadFile:
+      type: object
+      required: [pointer, upload_url, expires_at]
+      properties:
+        pointer: { type: string, description: Pass this to `registerBatchUpload`. }
+        upload_url: { type: string, description: PUT the file here; no other credential is needed. }
+        expires_at: { type: string, format: date-time }
+
+    BatchUploadJob:
+      type: object
+      required: [batch_job_id, model_id, model_version_id, status, rows_accepted, rows_rejected, errors, error_code, created_at, started_at, finished_at]
+      properties:
+        batch_job_id: { type: string, format: uuid }
+        model_id: { type: string, format: uuid }
+        model_version_id: { type: string, format: uuid }
+        status: { type: string, enum: [pending, running, completed, failed] }
+        rows_accepted: { type: integer, format: int64 }
+        rows_rejected: { type: integer, format: int64 }
+        errors:
+          type: array
+          maxItems: 20
+          description: The first problems found; column names and reasons, never values.
+          items:
+            type: object
+            required: [row, field, message]
+            properties:
+              row:
+                type: integer
+                format: int64
+                nullable: true
+                description: Counts from 1, without the header; null for the file as a whole.
+              field: { type: string }
+              message: { type: string }
+        error_code:
+          type: string
+          nullable: true
+          description: >
+            Why the job failed: unreadable_file, invalid_columns,
+            too_many_rows, file_missing, file_changed,
+            model_version_unavailable or worker_lost. Null otherwise. Rows
+            already accepted before a failure stay accepted.
+        created_at: { type: string, format: date-time }
+        started_at: { type: string, format: date-time, nullable: true }
+        finished_at: { type: string, format: date-time, nullable: true }
 
     GroundTruthSubmission:
       type: object

@@ -62,8 +62,10 @@ OIDC only, making 33 built; Task 36 built the audit service's
 `listAuditLog`, `exportAuditLog` and the two new `getAuditLogExport` and
 `downloadAuditLogExport`, OIDC only, owner only on `audit_log`, making
 37 built; Task 37 built the billing service's `getUsage`, OIDC only, read on
-`billing/invoice` (owner, admin, billing admin), making 38 built), and the 4
-contract-only operations; tests keep it equal to
+`billing/invoice` (owner, admin, billing admin), making 38 built; Task 38 built the
+ingestion service's `registerBatchUpload` and the two new
+`createBatchUploadFile` and `getBatchUpload`, API key only, scope `ingest`,
+making 41 built), and the 3 contract-only operations; tests keep it equal to
 `packages/schema-contracts/openapi/openapi.yaml` and to Envoy's routes.
 
 ## Configuration (auth service)

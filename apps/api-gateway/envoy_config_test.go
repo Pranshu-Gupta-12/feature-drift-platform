@@ -98,7 +98,7 @@ func envoyCluster(t *testing.T, routes []envoyRoute, path string) string {
 // route sends a path to a service that does not own it.
 func TestEnvoyRoutes_MatchTheRouteTable(t *testing.T) {
 	_, routes := loadEnvoy(t)
-	fill := strings.NewReplacer("{id}", "6f1c", "{version_id}", "9a2b", "{baseline_id}", "b3", "{rule_id}", "r4", "{feature}", "age", "{job_id}", "j5")
+	fill := strings.NewReplacer("{id}", "6f1c", "{version_id}", "9a2b", "{baseline_id}", "b3", "{rule_id}", "r4", "{feature}", "age", "{job_id}", "j5", "{batch_job_id}", "j6")
 	for _, op := range builtOperations {
 		path := fill.Replace(op.Pattern)
 		if got := envoyCluster(t, routes, path); got != op.Service {
@@ -116,7 +116,7 @@ func TestEnvoyRoutes_MatchTheRouteTable(t *testing.T) {
 			t.Errorf("%s %s: Envoy routes to %q, want the direct 501", c.Method, path, got)
 		}
 	}
-	for _, p := range []string{"/v1/nope", "/v1", "/v1/", "/v1/models/a/b", "/v1/predictions/x", "/v1/alerts/a/b", "/v1/api-keys/a/b",
+	for _, p := range []string{"/v1/nope", "/v1", "/v1/", "/v1/models/a/b", "/v1/predictions/x", "/v1/predictions/batch-upload/x/y", "/v1/alerts/a/b", "/v1/api-keys/a/b",
 		"/v1/users", "/v1/reprocess-jobs", "/v1/export", "/v1/internal/tenants/x", "/v1/models/a/versions/b/reprocess/x"} {
 		if got := envoyCluster(t, routes, p); got != "direct:404" {
 			t.Errorf("%s: Envoy routes to %q, want the direct 404", p, got)

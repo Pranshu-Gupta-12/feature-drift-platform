@@ -2,6 +2,10 @@
 
 **Status:** Implemented (Task 12) — ingestion **producer** only.
 
+**Task 38 (batch upload, migration `0038`,
+[ADR-0028](../../docs/architecture/ADR-0028-batch-upload.md), Accepted):** also takes whole files of
+predictions, with a background worker in the same program (see below). Off unless enabled.
+
 **Task 22 (database hardening, migration `0024`, ADR-0012):** this service logs in as its own
 database login, `fddp_ingestion`, with only the privileges its code uses (it no longer uses the
 shared `fddp_app`, which stays only for the pinned verification kits). The tenant identity
@@ -15,6 +19,46 @@ computation. No consumers live here.
 
 **Task 27 (ADR-0017 Accepted; complete, owner 2026-12-19):** also serves `POST /v1/ground-truth`, delayed
 labels for concept drift, and produces them to `ground_truth.raw` (see below).
+
+## Batch upload (Task 38)
+
+API key, scope `ingest`, as for predictions; the tenant is always the key's.
+
+1. `POST /v1/predictions/batch-upload/files` `{format: csv|parquet, size_bytes}` → 201 with a
+   `pointer`, an `upload_url` and `expires_at`. The link takes one PUT target of exactly that size
+   for 15 minutes. The file goes straight to object storage, not through the gateway.
+2. PUT the file to `upload_url`.
+3. `POST /v1/predictions/batch-upload` `{model_id, model_version_id, pointer}` → 202 with a
+   `batch_job_id`. Only a pointer inside the caller's own upload area is accepted. The same file again
+   returns the same job. At most 10 unfinished files per workspace (429).
+4. `GET /v1/predictions/batch-upload/{batch_job_id}` → status, accepted and rejected rows, the first
+   20 problems (row, column, reason; never a value).
+
+**File format:** one row is one prediction. Columns: `features.<name>`, `prediction.<name>`, optional
+`ground_truth.<name>`; every declared column must be there and no other. An empty CSV cell or a Parquet
+null is a missing value. CSV is UTF-8 with a header line; number arrays are written `[1, 2]`. Parquet
+takes numbers, text, booleans and lists of numbers (write pandas frames with `index=False`), not
+dates, times or decimals. Rows get the time they are processed.
+
+**The worker** (login `fddp_batch_upload`, definer functions only) checks the columns and the row
+count before it sends anything; then each row with the rules of `POST /v1/predictions`. It sends rows
+in blocks and saves its progress after each. After a crash another worker takes over once the lease
+has passed; at most the block in flight is sent twice, with the same `event_id`s (the usage count then
+includes that block twice). A file is deleted when its job ends, and any upload after 7 days.
+
+| Variable | Default |
+|---|---|
+| `INGEST_API_ENABLED` | `true`; `false` runs only the worker |
+| `BATCH_UPLOAD_ENABLED` / `BATCH_UPLOAD_WORKER_ENABLED` | `false` / `false` (off: the operations answer 503) |
+| `BATCH_UPLOAD_BUCKET` | `fddp-batch-uploads` (created if missing; its own bucket) |
+| `S3_ENDPOINT`, `S3_REGION`, `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY`, `S3_FORCE_PATH_STYLE` | —, `us-east-1`, required, required, `true` with an endpoint |
+| `BATCH_UPLOAD_S3_PUBLIC_ENDPOINT` | `S3_ENDPOINT`; the address customers reach the store at |
+| `BATCH_UPLOAD_LINK_TTL` | `15m` |
+| `BATCH_UPLOAD_MAX_BYTES` / `BATCH_UPLOAD_MAX_ROWS` / `BATCH_UPLOAD_MAX_OPEN_JOBS` | 100 MiB / `1000000` / `10` |
+| `BATCH_UPLOAD_POSTGRES_USER` / `_PASSWORD` | `fddp_batch_upload` / — |
+| `BATCH_UPLOAD_LEASE` / `BATCH_UPLOAD_BLOCK_ROWS` / `BATCH_UPLOAD_POLL_INTERVAL` | `2m` / `500` / `2s` |
+
+Not included: bulk labels, a dashboard screen, own timestamps, files in a customer's own bucket.
 
 ## API — `POST /v1/ground-truth` (Task 27)
 

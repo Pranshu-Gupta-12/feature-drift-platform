@@ -154,6 +154,11 @@ static_resources:
                         - match:
                             path: /v1/predictions
                           route: {cluster: ingestion-service, timeout: 30s}
+                        # Task 38 (ADR-0028): batch upload; the file itself goes
+                        # straight to object storage, never through Envoy.
+                        - match:
+                            safe_regex: {regex: "^/v1/predictions/batch-upload(/[^/]+)?$"}
+                          route: {cluster: ingestion-service, timeout: 30s}
                         - match:
                             path: /v1/ground-truth
                           route: {cluster: ingestion-service, timeout: 30s}
@@ -182,21 +187,11 @@ static_resources:
                         - match:
                             path: /v1/usage
                           route: {cluster: billing-service, timeout: 30s}
-                        # The 4 contract-only operations (4 paths): the auth
+                        # The 3 contract-only operations (3 paths): the auth
                         # service authenticated the request and allowed it
                         # (a wrong method was already answered 405 there).
-                        # Three routes, not one: Envoy refuses a regex whose RE2
+                        # Two routes, not one: Envoy refuses a regex whose RE2
                         # program is larger than 100 (r21; TestEnvoyConfig_RegexSize).
-                        - match:
-                            path: /v1/predictions/batch-upload
-                          direct_response:
-                            status: 501
-                            body: {inline_string: "{\"error\":\"not implemented in this phase\"}\n"}
-                          response_headers_to_add:
-                            - header: {key: content-type, value: application/json}
-                              append_action: OVERWRITE_IF_EXISTS_OR_ADD
-                            - header: {key: cache-control, value: no-store}
-                              append_action: OVERWRITE_IF_EXISTS_OR_ADD
                         - match:
                             path: /v1/invoices
                           direct_response:

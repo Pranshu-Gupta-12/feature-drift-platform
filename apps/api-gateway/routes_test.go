@@ -76,8 +76,9 @@ func TestRouteTable_MatchesContract(t *testing.T) {
 	// Task 35: the two tenant and three API-key operations moved to built.
 	// Task 36: the two audit-log operations moved to built, two were added.
 	// Task 37: getUsage moved from contract-only to built.
-	if len(builtOperations) != 38 || len(contractOnlyOperations) != 4 {
-		t.Fatalf("built %d, contract-only %d; want 38 and 4", len(builtOperations), len(contractOnlyOperations))
+	// Task 38: registerBatchUpload moved to built, two were added.
+	if len(builtOperations) != 41 || len(contractOnlyOperations) != 3 {
+		t.Fatalf("built %d, contract-only %d; want 41 and 3", len(builtOperations), len(contractOnlyOperations))
 	}
 }
 
@@ -96,7 +97,11 @@ func TestMatchRoute(t *testing.T) {
 		{"GET", "/v1/models/m1/versions/v1/features/age/distribution", routeBuilt, "query-service"},
 		{"POST", "/v1/predictions", routeBuilt, "ingestion-service"},
 		{"DELETE", "/v1/notification-channels/c1", routeBuilt, "notification-service"},
-		{"POST", "/v1/predictions/batch-upload", routeNotImplemented, ""},
+		{"POST", "/v1/predictions/batch-upload", routeBuilt, "ingestion-service"}, // Task 38
+		{"POST", "/v1/predictions/batch-upload/files", routeBuilt, "ingestion-service"},
+		{"GET", "/v1/predictions/batch-upload/j1", routeBuilt, "ingestion-service"},
+		{"GET", "/v1/predictions/batch-upload", routeMethodNotAllowed, ""},
+		{"POST", "/v1/predictions/batch-upload/j1", routeMethodNotAllowed, ""},
 		{"GET", "/v1/alerts", routeBuilt, "alert-rule-service"}, // Task 33
 		{"PATCH", "/v1/alerts/a1", routeBuilt, "alert-rule-service"},
 		{"GET", "/v1/usage", routeBuilt, "billing-service"}, // Task 37

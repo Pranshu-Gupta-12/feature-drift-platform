@@ -380,6 +380,21 @@ func validateAgainstSchema(values map[string]featureValue, spec schemaSpec, path
 // interpret (the registry accepts any JSON object).
 var errUnsupportedSchema = errors.New("unsupported registered schema")
 
+// parseVersionSchemas returns a version's feature and prediction schemas
+// (the latter nil when the version declares none).
+func parseVersionSchemas(s *ModelVersionSchema) (feat, pred schemaSpec, err error) {
+	if feat, err = parseSchemaSpec(s.FeatureSchema); err != nil {
+		return nil, nil, fmt.Errorf("%w: feature_schema: %v", errUnsupportedSchema, err)
+	}
+	if feat == nil {
+		return nil, nil, fmt.Errorf("%w: feature_schema is missing", errUnsupportedSchema)
+	}
+	if pred, err = parseSchemaSpec(s.PredictionSchema); err != nil {
+		return nil, nil, fmt.Errorf("%w: prediction_schema: %v", errUnsupportedSchema, err)
+	}
+	return feat, pred, nil
+}
+
 // validateEvent applies the resolved model-version schema:
 //
 //   - features: validated against feature_schema (declared names only,
@@ -392,16 +407,9 @@ var errUnsupportedSchema = errors.New("unsupported registered schema")
 //     must be a declared prediction field with the same type; partial
 //     labels are allowed (required-ness is not enforced).
 func validateEvent(req *ingestRequest, s *ModelVersionSchema) ([]fieldError, error) {
-	featSpec, err := parseSchemaSpec(s.FeatureSchema)
+	featSpec, predSpec, err := parseVersionSchemas(s)
 	if err != nil {
-		return nil, fmt.Errorf("%w: feature_schema: %v", errUnsupportedSchema, err)
-	}
-	if featSpec == nil {
-		return nil, fmt.Errorf("%w: feature_schema is missing", errUnsupportedSchema)
-	}
-	predSpec, err := parseSchemaSpec(s.PredictionSchema)
-	if err != nil {
-		return nil, fmt.Errorf("%w: prediction_schema: %v", errUnsupportedSchema, err)
+		return nil, err
 	}
 
 	var errs []fieldError

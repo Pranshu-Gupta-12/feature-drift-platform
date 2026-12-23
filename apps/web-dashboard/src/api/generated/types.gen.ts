@@ -169,13 +169,62 @@ export type BatchUploadRequest = {
     model_id: string;
     model_version_id: string;
     /**
-     * S3/GCS pointer to the batch file (CSV/Parquet).
+     * The `pointer` that `createBatchUploadFile` returned. No other location is read (Task 38).
+     *
      */
     pointer: string;
 };
 
 export type BatchUploadAccepted = {
     batch_job_id?: string;
+};
+
+export type BatchUploadFileRequest = {
+    format: 'csv' | 'parquet';
+    /**
+     * The file's exact size; at most 100 MiB unless configured otherwise.
+     */
+    size_bytes: number;
+};
+
+export type BatchUploadFile = {
+    /**
+     * Pass this to `registerBatchUpload`.
+     */
+    pointer: string;
+    /**
+     * PUT the file here; no other credential is needed.
+     */
+    upload_url: string;
+    expires_at: string;
+};
+
+export type BatchUploadJob = {
+    batch_job_id: string;
+    model_id: string;
+    model_version_id: string;
+    status: 'pending' | 'running' | 'completed' | 'failed';
+    rows_accepted: number;
+    rows_rejected: number;
+    /**
+     * The first problems found; column names and reasons, never values.
+     */
+    errors: Array<{
+        /**
+         * Counts from 1, without the header; null for the file as a whole.
+         */
+        row: number | null;
+        field: string;
+        message: string;
+    }>;
+    /**
+     * Why the job failed: unreadable_file, invalid_columns, too_many_rows, file_missing, file_changed, model_version_unavailable or worker_lost. Null otherwise. Rows already accepted before a failure stay accepted.
+     *
+     */
+    error_code: string | null;
+    created_at: string;
+    started_at: string | null;
+    finished_at: string | null;
 };
 
 export type GroundTruthSubmission = {
@@ -752,6 +801,39 @@ export type RegisterBatchUploadData = {
     url: '/predictions/batch-upload';
 };
 
+export type RegisterBatchUploadErrors = {
+    /**
+     * Invalid body, unknown pointer, nothing uploaded, or a deprecated version
+     */
+    400: ValidationError;
+    /**
+     * Missing, unknown or revoked API key
+     */
+    401: unknown;
+    /**
+     * The key does not carry the `ingest` scope
+     */
+    403: unknown;
+    /**
+     * The model version is not one of the caller's
+     */
+    404: Error;
+    /**
+     * The file is already registered for another model version
+     */
+    409: Error;
+    /**
+     * Too many files are still being processed
+     */
+    429: Error;
+    /**
+     * Batch upload is not enabled or temporarily unavailable
+     */
+    503: Error;
+};
+
+export type RegisterBatchUploadError = RegisterBatchUploadErrors[keyof RegisterBatchUploadErrors];
+
 export type RegisterBatchUploadResponses = {
     /**
      * Batch upload registered for async processing
@@ -760,6 +842,82 @@ export type RegisterBatchUploadResponses = {
 };
 
 export type RegisterBatchUploadResponse = RegisterBatchUploadResponses[keyof RegisterBatchUploadResponses];
+
+export type CreateBatchUploadFileData = {
+    body: BatchUploadFileRequest;
+    path?: never;
+    query?: never;
+    url: '/predictions/batch-upload/files';
+};
+
+export type CreateBatchUploadFileErrors = {
+    /**
+     * Unknown format, or a size outside the limits
+     */
+    400: ValidationError;
+    /**
+     * Missing, unknown or revoked API key
+     */
+    401: unknown;
+    /**
+     * The key does not carry the `ingest` scope
+     */
+    403: unknown;
+    /**
+     * Batch upload is not enabled or temporarily unavailable
+     */
+    503: Error;
+};
+
+export type CreateBatchUploadFileError = CreateBatchUploadFileErrors[keyof CreateBatchUploadFileErrors];
+
+export type CreateBatchUploadFileResponses = {
+    /**
+     * Upload link created
+     */
+    201: BatchUploadFile;
+};
+
+export type CreateBatchUploadFileResponse = CreateBatchUploadFileResponses[keyof CreateBatchUploadFileResponses];
+
+export type GetBatchUploadData = {
+    body?: never;
+    path: {
+        batch_job_id: string;
+    };
+    query?: never;
+    url: '/predictions/batch-upload/{batch_job_id}';
+};
+
+export type GetBatchUploadErrors = {
+    /**
+     * Missing, unknown or revoked API key
+     */
+    401: unknown;
+    /**
+     * The key does not carry the `ingest` scope
+     */
+    403: unknown;
+    /**
+     * No such job in the caller's workspace
+     */
+    404: Error;
+    /**
+     * Batch upload is not enabled or temporarily unavailable
+     */
+    503: Error;
+};
+
+export type GetBatchUploadError = GetBatchUploadErrors[keyof GetBatchUploadErrors];
+
+export type GetBatchUploadResponses = {
+    /**
+     * Batch upload job
+     */
+    200: BatchUploadJob;
+};
+
+export type GetBatchUploadResponse = GetBatchUploadResponses[keyof GetBatchUploadResponses];
 
 export type SubmitGroundTruthData = {
     body: GroundTruthSubmission;

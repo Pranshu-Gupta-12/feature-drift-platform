@@ -1,6 +1,6 @@
 # Feature Drift Detection Platform — Monorepo
 
-> **Build log.** This file is the task-by-task development record (Tasks 0–37),
+> **Build log.** This file is the task-by-task development record (Tasks 0–38),
 > kept as written during development. Some "not yet" items further down were
 > built in later tasks; the current overview is the top-level [README](README.md).
 
@@ -168,6 +168,17 @@ billing admin). Migration `0037` adds a read-only login for the API and a
 definer-functions-only login for the meter. Not included: invoices, prices,
 quotas, past months, a dashboard screen. **Complete** (owner, 2026-12-23);
 `0037` is approved for deployment.
+
+**Task 38** (Batch upload, ADR-0028): model services can send a whole CSV
+or Parquet file of predictions: they get a temporary upload link to the
+platform's own storage (owner decision B1), register the file and read the
+result. A background worker checks every row with the rules of single
+predictions, sends the good ones into the same stream and counts the bad
+ones; after a crash it carries on where it stopped (at most one block of
+rows is sent twice). Migration `0038` adds the jobs table and a
+definer-functions-only login for the worker. Not included: labels in bulk,
+own timestamps, a dashboard screen, customers' own buckets. **Complete**
+(owner, 2026-12-23); `0038` is approved for deployment.
 
 What exists:
 

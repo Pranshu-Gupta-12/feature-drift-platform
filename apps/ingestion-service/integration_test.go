@@ -104,7 +104,7 @@ func seedTenant(t *testing.T, pool *pgxpool.Pool, predictionSchema interface{}) 
 }
 
 // withTenantTxRW is a test-only read-write variant of withTenantTx
-// (the service itself never writes to PostgreSQL).
+// (the service itself writes only batch_upload_jobs, Task 38).
 func withTenantTxRW(ctx context.Context, pool *pgxpool.Pool, tenantID string, fn func(context.Context, pgx.Tx) error) error {
 	tx, err := pool.Begin(ctx)
 	if err != nil {

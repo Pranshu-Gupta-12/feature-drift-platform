@@ -2,7 +2,7 @@
 
 import type { Client, ClientMeta, Options as Options2, RequestResult, TDataShape } from './client';
 import { client } from './client.gen';
-import type { CancelReprocessJobData, CancelReprocessJobErrors, CancelReprocessJobResponses, CreateAlertRuleData, CreateAlertRuleErrors, CreateAlertRuleResponses, CreateApiKeyData, CreateApiKeyErrors, CreateApiKeyResponses, CreateBaselineData, CreateBaselineResponses, CreateModelData, CreateModelResponses, CreateModelVersionData, CreateModelVersionResponses, CreateNotificationChannelData, CreateNotificationChannelErrors, CreateNotificationChannelResponses, DeleteAlertRuleData, DeleteAlertRuleErrors, DeleteAlertRuleResponses, DeleteApiKeyData, DeleteApiKeyErrors, DeleteApiKeyResponses, DeleteUserData, DeleteUserErrors, DeleteUserResponses, DisableNotificationChannelData, DisableNotificationChannelErrors, DisableNotificationChannelResponses, DownloadAuditLogExportData, DownloadAuditLogExportErrors, DownloadAuditLogExportResponses, ExportAuditLogData, ExportAuditLogErrors, ExportAuditLogResponses, GetAuditLogExportData, GetAuditLogExportErrors, GetAuditLogExportResponses, GetBaselineData, GetBaselineResponses, GetDriftTimeSeriesData, GetDriftTimeSeriesErrors, GetDriftTimeSeriesResponses, GetFeatureDistributionData, GetFeatureDistributionErrors, GetModelData, GetModelResponses, GetReprocessJobData, GetReprocessJobErrors, GetReprocessJobResponses, GetTenantData, GetTenantHealthData, GetTenantHealthResponses, GetTenantResponses, GetUsageData, GetUsageErrors, GetUsageResponses, IngestPredictionsData, IngestPredictionsErrors, IngestPredictionsResponses, InviteUserData, InviteUserErrors, InviteUserResponses, ListAlertRulesData, ListAlertRulesErrors, ListAlertRulesResponses, ListAlertsData, ListAlertsErrors, ListAlertsResponses, ListAuditLogData, ListAuditLogErrors, ListAuditLogResponses, ListBaselinesData, ListBaselinesErrors, ListBaselinesResponses, ListInvoicesData, ListInvoicesResponses, ListModelsData, ListModelsResponses, ListReprocessJobsData, ListReprocessJobsErrors, ListReprocessJobsResponses, RegisterBatchUploadData, RegisterBatchUploadResponses, RotateApiKeyData, RotateApiKeyErrors, RotateApiKeyResponses, SubmitGroundTruthData, SubmitGroundTruthErrors, SubmitGroundTruthResponses, SuspendTenantData, SuspendTenantResponses, TriggerReprocessData, TriggerReprocessErrors, TriggerReprocessResponses, UpdateAlertData, UpdateAlertErrors, UpdateAlertResponses, UpdateAlertRuleData, UpdateAlertRuleErrors, UpdateAlertRuleResponses, UpdateModelVersionData, UpdateModelVersionResponses, UpdateTenantData, UpdateTenantErrors, UpdateTenantResponses, UpdateUserRoleData, UpdateUserRoleErrors, UpdateUserRoleResponses, VerifyNotificationChannelData, VerifyNotificationChannelErrors, VerifyNotificationChannelResponses } from './types.gen';
+import type { CancelReprocessJobData, CancelReprocessJobErrors, CancelReprocessJobResponses, CreateAlertRuleData, CreateAlertRuleErrors, CreateAlertRuleResponses, CreateApiKeyData, CreateApiKeyErrors, CreateApiKeyResponses, CreateBaselineData, CreateBaselineResponses, CreateBatchUploadFileData, CreateBatchUploadFileErrors, CreateBatchUploadFileResponses, CreateModelData, CreateModelResponses, CreateModelVersionData, CreateModelVersionResponses, CreateNotificationChannelData, CreateNotificationChannelErrors, CreateNotificationChannelResponses, DeleteAlertRuleData, DeleteAlertRuleErrors, DeleteAlertRuleResponses, DeleteApiKeyData, DeleteApiKeyErrors, DeleteApiKeyResponses, DeleteUserData, DeleteUserErrors, DeleteUserResponses, DisableNotificationChannelData, DisableNotificationChannelErrors, DisableNotificationChannelResponses, DownloadAuditLogExportData, DownloadAuditLogExportErrors, DownloadAuditLogExportResponses, ExportAuditLogData, ExportAuditLogErrors, ExportAuditLogResponses, GetAuditLogExportData, GetAuditLogExportErrors, GetAuditLogExportResponses, GetBaselineData, GetBaselineResponses, GetBatchUploadData, GetBatchUploadErrors, GetBatchUploadResponses, GetDriftTimeSeriesData, GetDriftTimeSeriesErrors, GetDriftTimeSeriesResponses, GetFeatureDistributionData, GetFeatureDistributionErrors, GetModelData, GetModelResponses, GetReprocessJobData, GetReprocessJobErrors, GetReprocessJobResponses, GetTenantData, GetTenantHealthData, GetTenantHealthResponses, GetTenantResponses, GetUsageData, GetUsageErrors, GetUsageResponses, IngestPredictionsData, IngestPredictionsErrors, IngestPredictionsResponses, InviteUserData, InviteUserErrors, InviteUserResponses, ListAlertRulesData, ListAlertRulesErrors, ListAlertRulesResponses, ListAlertsData, ListAlertsErrors, ListAlertsResponses, ListAuditLogData, ListAuditLogErrors, ListAuditLogResponses, ListBaselinesData, ListBaselinesErrors, ListBaselinesResponses, ListInvoicesData, ListInvoicesResponses, ListModelsData, ListModelsResponses, ListReprocessJobsData, ListReprocessJobsErrors, ListReprocessJobsResponses, RegisterBatchUploadData, RegisterBatchUploadErrors, RegisterBatchUploadResponses, RotateApiKeyData, RotateApiKeyErrors, RotateApiKeyResponses, SubmitGroundTruthData, SubmitGroundTruthErrors, SubmitGroundTruthResponses, SuspendTenantData, SuspendTenantResponses, TriggerReprocessData, TriggerReprocessErrors, TriggerReprocessResponses, UpdateAlertData, UpdateAlertErrors, UpdateAlertResponses, UpdateAlertRuleData, UpdateAlertRuleErrors, UpdateAlertRuleResponses, UpdateModelVersionData, UpdateModelVersionResponses, UpdateTenantData, UpdateTenantErrors, UpdateTenantResponses, UpdateUserRoleData, UpdateUserRoleErrors, UpdateUserRoleResponses, VerifyNotificationChannelData, VerifyNotificationChannelErrors, VerifyNotificationChannelResponses } from './types.gen';
 
 export type Options<TData extends TDataShape = TDataShape, ThrowOnError extends boolean = boolean, TResponse = unknown> = Options2<TData, ThrowOnError, TResponse> & {
     /**
@@ -126,9 +126,12 @@ export const ingestPredictions = <ThrowOnError extends boolean = false>(options:
 });
 
 /**
- * Register a batch file (S3/GCS pointer) for async processing
+ * Register an uploaded batch file for async processing
+ *
+ * Task 38 (ADR-0028). Queues a file that was uploaded with a link from `createBatchUploadFile`. One row is one prediction; columns are named `features.<name>`, `prediction.<name>` and, optionally, `ground_truth.<name>`, and must match the model version's schemas. Every row is checked with the rules of `ingestPredictions`: good rows are accepted, bad rows are counted and skipped. If the file as a whole cannot be used, no row is sent. Rows get the time they are processed. Registering the same file again returns the same job. Poll `getBatchUpload` for the result.
+ *
  */
-export const registerBatchUpload = <ThrowOnError extends boolean = false>(options: Options<RegisterBatchUploadData, ThrowOnError>): RequestResult<RegisterBatchUploadResponses, unknown, ThrowOnError> => (options.client ?? client).post<RegisterBatchUploadResponses, unknown, ThrowOnError>({
+export const registerBatchUpload = <ThrowOnError extends boolean = false>(options: Options<RegisterBatchUploadData, ThrowOnError>): RequestResult<RegisterBatchUploadResponses, RegisterBatchUploadErrors, ThrowOnError> => (options.client ?? client).post<RegisterBatchUploadResponses, RegisterBatchUploadErrors, ThrowOnError>({
     security: [{ name: 'X-Api-Key', type: 'apiKey' }],
     url: '/predictions/batch-upload',
     ...options,
@@ -136,6 +139,34 @@ export const registerBatchUpload = <ThrowOnError extends boolean = false>(option
         'Content-Type': 'application/json',
         ...options.headers
     }
+});
+
+/**
+ * Get a temporary link to upload a batch file
+ *
+ * Task 38 (ADR-0028). Returns a link to PUT one CSV or Parquet file of exactly `size_bytes` bytes to the platform's own object storage, and the pointer to register it with. The link expires after 15 minutes and is a credential for that one file: do not log or share it. Uploaded files are deleted after processing, and after 7 days at the latest.
+ *
+ */
+export const createBatchUploadFile = <ThrowOnError extends boolean = false>(options: Options<CreateBatchUploadFileData, ThrowOnError>): RequestResult<CreateBatchUploadFileResponses, CreateBatchUploadFileErrors, ThrowOnError> => (options.client ?? client).post<CreateBatchUploadFileResponses, CreateBatchUploadFileErrors, ThrowOnError>({
+    security: [{ name: 'X-Api-Key', type: 'apiKey' }],
+    url: '/predictions/batch-upload/files',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
+});
+
+/**
+ * Get a batch upload's progress and result
+ *
+ * Task 38 (ADR-0028). The job's status, how many rows were accepted and rejected so far, and the first 20 problems. Another workspace's or a missing job is 404.
+ *
+ */
+export const getBatchUpload = <ThrowOnError extends boolean = false>(options: Options<GetBatchUploadData, ThrowOnError>): RequestResult<GetBatchUploadResponses, GetBatchUploadErrors, ThrowOnError> => (options.client ?? client).get<GetBatchUploadResponses, GetBatchUploadErrors, ThrowOnError>({
+    security: [{ name: 'X-Api-Key', type: 'apiKey' }],
+    url: '/predictions/batch-upload/{batch_job_id}',
+    ...options
 });
 
 /**

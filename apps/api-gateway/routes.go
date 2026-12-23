@@ -90,6 +90,10 @@ var builtOperations = []operation{
 	{Method: "POST", Pattern: "/v1/predictions", Service: "ingestion-service", Accept: acceptAPIKey, Scope: scopeIngest},
 	// Task 27 (ADR-0017): delayed labels, same credentials as predictions.
 	{Method: "POST", Pattern: "/v1/ground-truth", Service: "ingestion-service", Accept: acceptAPIKey, Scope: scopeIngest},
+	// Task 38 (ADR-0028): batch upload, same credentials as predictions.
+	{Method: "POST", Pattern: "/v1/predictions/batch-upload/files", Service: "ingestion-service", Accept: acceptAPIKey, Scope: scopeIngest},
+	{Method: "POST", Pattern: "/v1/predictions/batch-upload", Service: "ingestion-service", Accept: acceptAPIKey, Scope: scopeIngest},
+	{Method: "GET", Pattern: "/v1/predictions/batch-upload/{batch_job_id}", Service: "ingestion-service", Accept: acceptAPIKey, Scope: scopeIngest},
 	// alert-rule-service: OIDC only.
 	{Method: "POST", Pattern: "/v1/models/{id}/versions/{version_id}/alert-rules", Service: "alert-rule-service", Accept: acceptOIDC, Resource: resAlertRule, Action: "create"},
 	{Method: "GET", Pattern: "/v1/models/{id}/versions/{version_id}/alert-rules", Service: "alert-rule-service", Accept: acceptOIDC, Resource: resAlertRule, Action: "read"},
@@ -129,7 +133,6 @@ var builtOperations = []operation{
 }
 
 var contractOnlyOperations = []contractOnly{
-	{"POST", "/v1/predictions/batch-upload"},
 	{"GET", "/v1/invoices"},
 	{"GET", "/v1/internal/tenants/{id}/health"},
 	{"POST", "/v1/internal/tenants/{id}/suspend"},

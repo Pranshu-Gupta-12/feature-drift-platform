@@ -34,6 +34,7 @@ var defaultAssertionLogins = map[string][]string{
 	"notification-service":   {"fddp_notification"},
 	"rbac-service":           {"fddp_rbac"},         // Task 34 (migration 0034)
 	"audit-service":          {"fddp_audit_reader"}, // Task 36 (migration 0036)
+	"billing-service":        {"fddp_usage"},        // Task 37 (migration 0037)
 }
 
 var loginName = regexp.MustCompile(`^[a-z_][a-z0-9_]{0,62}$`)

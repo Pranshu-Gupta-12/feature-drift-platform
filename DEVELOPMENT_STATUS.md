@@ -1,6 +1,6 @@
 # Feature Drift Detection Platform — Monorepo
 
-> **Build log.** This file is the task-by-task development record (Tasks 0–36),
+> **Build log.** This file is the task-by-task development record (Tasks 0–37),
 > kept as written during development. Some "not yet" items further down were
 > built in later tasks; the current overview is the top-level [README](README.md).
 
@@ -160,6 +160,15 @@ Usage metering is split into Task 37. Not included: a dashboard screen,
 other formats. **Complete** (owner, 2026-12-23); `0036` is approved for
 deployment.
 
+**Task 37** (Usage metering, ADR-0027): the billing service counts each
+workspace's predictions for the current month from the event stream, each
+event once even across crashes and redeliveries, measures the space its raw
+data uses once a day, and serves both at `GET /v1/usage` (owner, admin,
+billing admin). Migration `0037` adds a read-only login for the API and a
+definer-functions-only login for the meter. Not included: invoices, prices,
+quotas, past months, a dashboard screen. **Complete** (owner, 2026-12-23);
+`0037` is approved for deployment.
+
 What exists:
 
 - **Foundations:** CI workflows (`.github/workflows/`), the local dev stack
@@ -238,8 +247,7 @@ and phases and must not be inferred from this repository:
   baselines and baseline recomputation, alerting on batch and concept-drift
   results, regression metrics, and data export (FR-14 export)
 - Tenant assertions for the workers' logins (ADR-0015) and API-key
-  management (ADR-0013: G-P5); the RBAC and billing services
-  (`apps/rbac-service`, `apps/billing-service`) and the shared
+  management (ADR-0013: G-P5); invoices and billing, and the shared
   `packages/common-types` and `packages/observability-sdk`
 - The public client SDKs (`sdks/*`, Phase 7)
 - The parts of the public API that no task has built yet (for example the

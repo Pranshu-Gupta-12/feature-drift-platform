@@ -75,8 +75,9 @@ func TestRouteTable_MatchesContract(t *testing.T) {
 	// Task 34: the three user operations moved from contract-only to built.
 	// Task 35: the two tenant and three API-key operations moved to built.
 	// Task 36: the two audit-log operations moved to built, two were added.
-	if len(builtOperations) != 37 || len(contractOnlyOperations) != 5 {
-		t.Fatalf("built %d, contract-only %d; want 37 and 5", len(builtOperations), len(contractOnlyOperations))
+	// Task 37: getUsage moved from contract-only to built.
+	if len(builtOperations) != 38 || len(contractOnlyOperations) != 4 {
+		t.Fatalf("built %d, contract-only %d; want 38 and 4", len(builtOperations), len(contractOnlyOperations))
 	}
 }
 
@@ -98,7 +99,8 @@ func TestMatchRoute(t *testing.T) {
 		{"POST", "/v1/predictions/batch-upload", routeNotImplemented, ""},
 		{"GET", "/v1/alerts", routeBuilt, "alert-rule-service"}, // Task 33
 		{"PATCH", "/v1/alerts/a1", routeBuilt, "alert-rule-service"},
-		{"GET", "/v1/usage", routeNotImplemented, ""},
+		{"GET", "/v1/usage", routeBuilt, "billing-service"}, // Task 37
+		{"POST", "/v1/usage", routeMethodNotAllowed, ""},
 		{"POST", "/v1/users/invite", routeBuilt, "rbac-service"}, // Task 34
 		{"PATCH", "/v1/users/u1/role", routeBuilt, "rbac-service"},
 		{"DELETE", "/v1/users/u1", routeBuilt, "rbac-service"},

@@ -61,7 +61,9 @@ and update on `alert_rule`, making 25 built; Task 34 built the RBAC service's
 OIDC only, making 33 built; Task 36 built the audit service's
 `listAuditLog`, `exportAuditLog` and the two new `getAuditLogExport` and
 `downloadAuditLogExport`, OIDC only, owner only on `audit_log`, making
-37 built), and the 5 contract-only operations; tests keep it equal to
+37 built; Task 37 built the billing service's `getUsage`, OIDC only, read on
+`billing/invoice` (owner, admin, billing admin), making 38 built), and the 4
+contract-only operations; tests keep it equal to
 `packages/schema-contracts/openapi/openapi.yaml` and to Envoy's routes.
 
 ## Configuration (auth service)
@@ -83,7 +85,7 @@ OIDC only, making 33 built; Task 36 built the audit service's
 | `SESSION_IDLE_TIMEOUT` / `SESSION_ABSOLUTE_TIMEOUT` / `SESSION_REFRESH_MARGIN` | `30m` / `12h` / `60s` | session limits; refresh when less than the margin is left |
 | `ASSERTION_KEYS` | — | tenant assertions off when unset (Task 25): `kid:base64(at least 32 bytes)[,...]`, the first one signs; the same key is loaded into both databases (out of band) |
 | `ASSERTION_TTL` | `60s` | an assertion's lifetime, at most `120s` |
-| `ASSERTION_LOGINS` | the `0024` logins, `rbac-service=fddp_rbac` (Task 34) and `audit-service=fddp_audit_reader` (Task 36) | `service=login[+login][;...]`: the database logins each service uses, one assertion each |
+| `ASSERTION_LOGINS` | the `0024` logins, `rbac-service=fddp_rbac` (Task 34) , `audit-service=fddp_audit_reader` (Task 36) and `billing-service=fddp_usage` (Task 37) | `service=login[+login][;...]`: the database logins each service uses, one assertion each |
 | `ACCOUNTS_URL` / `ACCOUNTS_TOKEN` | — (off) | Task 34 (ADR-0024): at `/auth/callback` ask the RBAC service (`POST /internal/v1/sign-in`, the token is its `INTERNAL_TOKEN`, at least 32 characters) which tenant and role this person has; it links an invite, picks the membership used last or creates a new workspace, and sets the Keycloak attributes; the token is refreshed once when its claims differ. An unverified e-mail goes back to `/?signin=verify-email`, no membership to `/?signin=no-access`, both without a session. Off: tenant and role only from the provider, as in Task 24 |
 
 **Tenant assertions (Task 25, ADR-0015).** With `ASSERTION_KEYS`, an allowed

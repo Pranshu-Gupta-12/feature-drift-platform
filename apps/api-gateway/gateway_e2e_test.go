@@ -300,8 +300,8 @@ func TestGatewayE2E_UnbuiltAndUnknownPaths(t *testing.T) {
 		cred         cred
 		want         int
 	}{
-		{"GET", "/v1/usage", cred{}, 401}, // r51: alerts are built now (Task 33)
-		{"GET", "/v1/usage", viewer, 501},
+		{"GET", "/v1/invoices", cred{}, 401},
+		{"GET", "/v1/usage", viewer, 403},              // r61: usage is built now (Task 37); not for viewers
 		{"GET", "/v1/invoices", e.apiKey("none"), 501}, // r58: API keys are built now (Task 35)
 		{"GET", "/v1/internal/tenants/" + e.tenant + "/health", viewer, 501},
 		{"GET", "/v1/invoices", viewer, 501}, // r60: the audit log is built now (Task 36)
@@ -334,9 +334,9 @@ func TestGatewayE2E_PathAndHeaderSafety(t *testing.T) {
 	}{
 		{"GET", "/v1/models/a%2Fb", []int{400}},                        // escaped slash: rejected by Envoy
 		{"GET", "/v1/models/a%5Cb", []int{400}},                        // escaped backslash
-		{"POST", "/v1/models/../usage", []int{405}},                    // normalized to /v1/usage (GET only; r58)
-		{"GET", "/v1/models/../usage", []int{501}},                     // normalized, contract-only
-		{"POST", "/v1/models/%2e%2e/usage", []int{405, 400}},           // encoded dots: normalized or refused
+		{"POST", "/v1/models/../invoices", []int{405}},                 // normalized to /v1/invoices (GET only; r61)
+		{"GET", "/v1/models/../invoices", []int{501}},                  // normalized, contract-only
+		{"POST", "/v1/models/%2e%2e/invoices", []int{405, 400}},        // encoded dots: normalized or refused
 		{"GET", "/v1/notification-channels/../models", nil},            // normalized to /v1/models (r20: one level up)
 		{"GET", "/v1/notification-channels/../../models", []int{-404}}, // normalized to /models: the dashboard's 404 (Task 24)
 		{"GET", "//v1//models", nil},                                   // slashes merged: /v1/models

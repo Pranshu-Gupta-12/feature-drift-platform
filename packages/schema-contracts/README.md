@@ -95,6 +95,12 @@ evidence; `updateAlert` documents the transitions and its 400/404/409
 responses; both human credentials only. The operations were contract-only,
 so no client broke; the dashboard client was regenerated.
 
+**Usage (Task 37,
+[ADR-0027](../../docs/architecture/ADR-0027-usage-metering.md)).**
+`getUsage` describes the implemented API (owner, admin and billing admin;
+OIDC bearer only) and `UsageSummary` gains `storage_measured_at`. The
+dashboard client was regenerated (it does not call it yet).
+
 **Audit log (Task 36,
 [ADR-0026](../../docs/architecture/ADR-0026-audit-log-api.md)).**
 `listAuditLog` gains filters (`action`, `resource_type`, `resource_id`,

@@ -464,9 +464,19 @@ export type ExportJob = {
 
 export type UsageSummary = {
     tenant_id?: string;
+    /**
+     * The UTC calendar month, YYYY-MM
+     */
     period?: string;
     predictions_ingested?: number;
+    /**
+     * Size of the stored raw data when last measured
+     */
     storage_bytes?: number;
+    /**
+     * Null until the first measurement
+     */
+    storage_measured_at?: string | null;
 };
 
 export type Invoice = {
@@ -1656,6 +1666,17 @@ export type GetUsageData = {
     path?: never;
     query?: never;
     url: '/usage';
+};
+
+export type GetUsageErrors = {
+    /**
+     * Unauthenticated
+     */
+    401: unknown;
+    /**
+     * The role may not read billing data
+     */
+    403: unknown;
 };
 
 export type GetUsageResponses = {

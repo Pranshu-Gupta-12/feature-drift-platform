@@ -151,8 +151,8 @@ func TestCheck_SendsAssertions(t *testing.T) {
 		{"GET", "/check/v1/models", nil, 401},
 		{"POST", "/check/v1/models", user("viewer"), 403},
 		{"GET", "/check/v1/nope", user("owner"), 404},
-		{"GET", "/check/v1/usage", user("viewer"), 200}, // contract-only: Envoy answers 501
-		{"GET", "/check/index.html", nil, 200},          // dashboard
+		{"GET", "/check/v1/invoices", user("viewer"), 200}, // contract-only: Envoy answers 501
+		{"GET", "/check/index.html", nil, 200},             // dashboard
 	} {
 		rec := do(t, h, tc.method, tc.path, tc.headers)
 		if rec.Code != tc.code || rec.Header().Get(authmiddleware.TenantAssertionHeader) != "" {

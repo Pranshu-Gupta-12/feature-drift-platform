@@ -93,11 +93,11 @@ func TestCheck_Outcomes(t *testing.T) {
 		{"bad token", "GET", "/check/v1/models", map[string]string{headerAuthorization: "Bearer nope"}, 401},
 		{"both credentials", "GET", "/check/v1/models", map[string]string{headerAPIKey: "key-ingest", headerAuthorization: "Bearer role:owner"}, 401},
 		{"unauthenticated unknown path", "GET", "/check/v1/nope", nil, 401},
-		{"unauthenticated contract-only", "GET", "/check/v1/usage", nil, 401},
+		{"unauthenticated contract-only", "GET", "/check/v1/invoices", nil, 401},
 		{"unknown path", "GET", "/check/v1/nope", user("owner"), 404},
 		{"wrong method", "PUT", "/check/v1/models", user("owner"), 405},
 		// contract-only: allowed here, answered 501 by Envoy's direct response
-		{"contract-only (user) to Envoy's 501", "GET", "/check/v1/usage", user("viewer"), 200},
+		{"contract-only (user) to Envoy's 501", "GET", "/check/v1/invoices", user("viewer"), 200},
 		{"contract-only (key) to Envoy's 501", "GET", "/check/v1/invoices", key(""), 200},
 		// Task 35: keys are managed with human credentials only
 		{"API key create with a key", "POST", "/check/v1/api-keys", key("ingest"), 401},
@@ -106,7 +106,11 @@ func TestCheck_Outcomes(t *testing.T) {
 		{"tenant settings, admin", "GET", "/check/v1/tenant", user("admin"), 403},
 		{"tenant settings, owner", "PATCH", "/check/v1/tenant", user("owner"), 200},
 		{"internal path (user) to Envoy's 501", "POST", "/check/v1/internal/tenants/x/suspend", user("owner"), 200},
-		{"contract-only, wrong method", "POST", "/check/v1/usage", user("owner"), 405},
+		{"contract-only, wrong method", "POST", "/check/v1/invoices", user("owner"), 405},
+		// Task 37: usage follows billing/invoice read; a key never reads it
+		{"usage, billing admin", "GET", "/check/v1/usage", user("billing_admin"), 200},
+		{"usage, ML engineer", "GET", "/check/v1/usage", user("ml_engineer"), 403},
+		{"usage, viewer", "GET", "/check/v1/usage", user("viewer"), 403},
 		{"registry create, ml_engineer", "POST", "/check/v1/models", user("ml_engineer"), 200},
 		{"registry create, viewer", "POST", "/check/v1/models", user("viewer"), 403},
 		{"registry read, billing_admin", "GET", "/check/v1/models/m1", user("billing_admin"), 403},
@@ -217,7 +221,7 @@ func TestCheck_RateLimit(t *testing.T) {
 	// requests not forwarded to a service (refused, or contract-only and
 	// answered 501 by Envoy) never reach the limiter
 	before := l.calls
-	for _, c := range []struct{ m, p string }{{"GET", "/check/v1/usage"}, {"GET", "/check/v1/nope"}, {"POST", "/check/v1/models"}} {
+	for _, c := range []struct{ m, p string }{{"GET", "/check/v1/invoices"}, {"GET", "/check/v1/nope"}, {"POST", "/check/v1/models"}} {
 		do(t, h, c.m, c.p, user("viewer"))
 	}
 	do(t, h, "GET", "/check/v1/models", nil)

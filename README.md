@@ -6,9 +6,9 @@ predictions and delayed ground-truth labels, measures data drift and concept
 drift continuously and nightly, raises alerts, notifies people, and lets them
 acknowledge and resolve those alerts in a web dashboard.
 
-**Status:** Tasks 0–36 are complete and verified. Every run of the
+**Status:** Tasks 0–37 are complete and verified. Every run of the
 verification pipeline starts the real stack (PostgreSQL, TimescaleDB, Kafka,
-Redis, MinIO, Temporal, Keycloak, Envoy) and checks **513 requirements; the
+Redis, MinIO, Temporal, Keycloak, Envoy) and checks **526 requirements; the
 latest run passed with 0 failures** — see [How it is tested](#how-it-is-tested).
 It has not been deployed to a production environment.
 
@@ -39,6 +39,9 @@ It has not been deployed to a production environment.
 - **Audit** every change, from users and from the alert engine; owners filter
   the audit log through the API and export it (by default the last 12 months)
   as a file for a compliance review.
+- **Measure usage:** each workspace sees how many predictions it sent this
+  month and how much storage its raw data uses. Predictions are counted from
+  the event stream, each one once, even if the counter crashes.
 
 ## Architecture
 
@@ -71,6 +74,7 @@ flowchart LR
     ENG[Alert engine]
     DSP[Dispatch]
     AUD[Audit service<br/>relay · sink · log API<br/>exports]
+    USE[Billing service<br/>usage meter · usage API]
   end
   PG[(PostgreSQL<br/>row-level security)]
   TS[(TimescaleDB<br/>drift metrics)]
@@ -98,7 +102,9 @@ flowchart LR
   K --> DSP --> EXT
   K -->|audit.events| AUD --> PG
   AUD -->|events · exports| S3
-  ENVOY --> AUD
+  ENVOY --> AUD & USE
+  K -->|predictions.raw| USE --> PG
+  S3 -. daily size .-> USE
   REG & BAS & ARS & NOTIF & QRY & RBAC --> PG
   QRY --> TS
 ```
@@ -106,7 +112,7 @@ flowchart LR
 The full design is in
 [`docs/architecture/Feature_Drift_Detection_Platform_EDD.md`](docs/architecture/Feature_Drift_Detection_Platform_EDD.md),
 and every significant decision is recorded as an ADR in
-[`docs/architecture/`](docs/architecture/README.md) (ADR-0001 to ADR-0026).
+[`docs/architecture/`](docs/architecture/README.md) (ADR-0001 to ADR-0027).
 
 ## Engineering highlights
 
@@ -149,15 +155,14 @@ and every significant decision is recorded as an ADR in
 
 | Path | Contents |
 |---|---|
-| `apps/` | API gateway (auth service and Envoy config), ingestion, model registry, baseline, query, alert-rule, notification, audit and accounts (RBAC) services; the web dashboard |
+| `apps/` | API gateway (auth service and Envoy config), ingestion, model registry, baseline, query, alert-rule, notification, audit, billing (usage metering) and accounts (RBAC) services; the web dashboard |
 | `workers/` | archival, stream, batch (also the backfill pool), baseline-stats, alert engine, notification dispatch |
 | `packages/` | database migrations (`db-schema`), API and event contracts (`schema-contracts`), the drift engine, audit, auth middleware, RBAC policy, notification delivery |
 | `docs/architecture/` | the design document (EDD) and ADRs |
 | `tools/local-dev-stack/` | Docker Compose for the local infrastructure; local Keycloak with sign-up |
 | `DEVELOPMENT_STATUS.md` | the task-by-task build log |
 
-`apps/billing-service`, `packages/common-types`,
-`packages/observability-sdk`, `sdks/*` and `tools/schema-codegen` are
+`packages/common-types`, `packages/observability-sdk`, `sdks/*` and `tools/schema-codegen` are
 placeholders for later phases (a README only).
 
 ## How it is tested
@@ -168,7 +173,7 @@ verification pipeline,
 [`fddp-task20-verify`](https://github.com/Pranshu-Gupta-12/fddp-task20-verify)
 ([runs](https://github.com/Pranshu-Gupta-12/fddp-task20-verify/actions)),
 builds this code, starts the real infrastructure and evaluates a checklist of
-**513 requirements** across Tasks 0–36, including end-to-end scenarios such as:
+**526 requirements** across Tasks 0–37, including end-to-end scenarios such as:
 
 - a breach raises an alert, the webhook is notified, a user acknowledges and
   resolves it through the gateway, and the next breach opens a new alert;
@@ -182,7 +187,9 @@ builds this code, starts the real infrastructure and evaluates a checklist of
 - an API key created through the gateway, used to send predictions, rotated
   (both keys work until the window ends, then only the new one) and revoked;
 - changes made through the gateway reaching the audit log through real Kafka,
-  then exported by a background worker and downloaded, for the owner only.
+  then exported by a background worker and downloaded, for the owner only;
+- the usage meter killed mid-run and every event delivered again, with the
+  counts still exact and the measured storage equal to the real file sizes.
 
 ## Running locally
 
@@ -204,8 +211,8 @@ The full end-to-end environment is what the verification pipeline builds.
 
 - Verified in CI on real infrastructure; not deployed to production and not
   load-tested.
-- Placeholders for later phases are listed above (billing, public SDKs,
-  observability).
+- Placeholders for later phases are listed above (public SDKs,
+  observability); invoices and payments are not built.
 - Migrations carry a "NOT APPROVED FOR DEPLOYMENT" header from development;
   their approval state is recorded in
   [`packages/db-schema/README.md`](packages/db-schema/README.md).

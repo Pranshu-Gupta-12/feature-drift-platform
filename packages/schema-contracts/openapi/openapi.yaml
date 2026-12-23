@@ -1389,12 +1389,24 @@ paths:
       tags: [Billing/Usage]
       summary: Current-period ingestion volume/storage
       operationId: getUsage
+      description: >
+        The caller's workspace: predictions ingested in the current UTC
+        calendar month, and the size of its stored raw data (predictions and
+        labels) as last measured, once a day. Zeros before the first
+        prediction. Owner, admin and billing admin (RBAC read on
+        `billing/invoice`); human credentials only (Task 37, ADR-0027).
+      security:
+        - BearerAuth: []
       responses:
         "200":
           description: Usage summary
           content:
             application/json:
               schema: { $ref: "#/components/schemas/UsageSummary" }
+        "401":
+          description: Unauthenticated
+        "403":
+          description: The role may not read billing data
 
   /invoices:
     get:
@@ -2271,9 +2283,10 @@ components:
       type: object
       properties:
         tenant_id: { type: string, format: uuid }
-        period: { type: string }
+        period: { type: string, description: "The UTC calendar month, YYYY-MM" }
         predictions_ingested: { type: integer }
-        storage_bytes: { type: integer }
+        storage_bytes: { type: integer, description: "Size of the stored raw data when last measured" }
+        storage_measured_at: { type: string, format: date-time, nullable: true, description: "Null until the first measurement" }
 
     Invoice:
       type: object

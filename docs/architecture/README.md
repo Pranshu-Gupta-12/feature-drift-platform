@@ -274,3 +274,10 @@ sequentially.
   download, kept 7 days) run by a worker with definer functions only;
   migration `0036`; 37 built operations. Amends ADR-0006, ADR-0012 and
   ADR-0013.
+- [`ADR-0027-usage-metering.md`](ADR-0027-usage-metering.md)
+  — **Accepted** (owner, 2026-12-23; Task 37 **complete**; owner decision
+  U1 "Space used now"; the rest from earlier decisions; migration approved
+  for deployment): the billing service counts predictions from
+  the event stream, each once, measures stored raw data daily and serves
+  `GET /v1/usage`; migration `0037`; 38 built operations. Amends ADR-0012
+  and ADR-0013.

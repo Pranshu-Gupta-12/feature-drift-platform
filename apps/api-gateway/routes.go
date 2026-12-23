@@ -64,6 +64,7 @@ const (
 	resTenant       = "tenant"               // rbac-service (Task 35)
 	resAPIKey       = "api_key"              // rbac-service (Task 35)
 	resAuditLog     = "audit_log"            // audit-service (Task 36)
+	resBilling      = "billing/invoice"      // billing-service (Task 37)
 	scopeIngest     = "ingest"               // ingestion-service
 	scopeQueryRead  = "query:read"           // query-service
 )
@@ -122,11 +123,13 @@ var builtOperations = []operation{
 	{Method: "POST", Pattern: "/v1/export/audit-log", Service: "audit-service", Accept: acceptOIDC, Resource: resAuditLog, Action: "create"},
 	{Method: "GET", Pattern: "/v1/export/audit-log/{job_id}", Service: "audit-service", Accept: acceptOIDC, Resource: resAuditLog, Action: "read"},
 	{Method: "GET", Pattern: "/v1/export/audit-log/{job_id}/download", Service: "audit-service", Accept: acceptOIDC, Resource: resAuditLog, Action: "read"},
+	// Task 37 (ADR-0027): usage (billing service), OIDC only; owner, admin
+	// and billing admin (policy.yaml "billing/invoice", unchanged).
+	{Method: "GET", Pattern: "/v1/usage", Service: "billing-service", Accept: acceptOIDC, Resource: resBilling, Action: "read"},
 }
 
 var contractOnlyOperations = []contractOnly{
 	{"POST", "/v1/predictions/batch-upload"},
-	{"GET", "/v1/usage"},
 	{"GET", "/v1/invoices"},
 	{"GET", "/v1/internal/tenants/{id}/health"},
 	{"POST", "/v1/internal/tenants/{id}/suspend"},

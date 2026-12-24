@@ -328,3 +328,7 @@ sequentially.
   outcomes FDDP keeps, a worker trains a replacement for any model FDDP can score
   and tests it against the current one; a person approves it and downloads the
   file. Off until an owner or admin allows it. Migration `0042`.
+- [`ADR-0036-alert-limits-and-addresses-page.md`](ADR-0036-alert-limits-and-addresses-page.md)
+  — **Accepted** (owner, 2026-12-25; Task 44 **complete**): the Alerts page sets the limits that raise alerts and
+  the e-mail addresses that receive them; one new operation lists the notification
+  channels. No migration. Amends ADR-0004, ADR-0009, ADR-0013 and ADR-0023.

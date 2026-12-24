@@ -35,13 +35,13 @@ describe("source guards", () => {
     }
   });
 
-  it("W-15: no hand-written HTTP calls; the API is reached only via exactly twenty-eight generated operations (drift; Task 32: four reprocess-job operations and listBaselines; Task 33: listAlerts and updateAlert; Task 39D: the three drift export operations; Task 39E: nine of the Models view)", () => {
+  it("W-15: no hand-written HTTP calls; the API is reached only via exactly thirty-six generated operations (drift; Task 32: four reprocess-job operations and listBaselines; Task 33: listAlerts and updateAlert; Task 39D: the three drift export operations; Task 39E: nine of the Models view; Task 43: eight of the Repair view; Task 44: four alert-rule and four notification-channel operations)", () => {
     for (const f of handWritten) {
       const src = code(f);
       const rel = relative(SRC, f);
       expect(/XMLHttpRequest|axios|new\s+Request\(/.test(src), rel).toBe(false);
       expect(/["'`][^"'`]*\/drift/.test(src), `${rel} contains a /drift URL literal`).toBe(false);
-      expect(/["'`][^"'`]*(\/models\/|\/reprocess-jobs|\/baselines|\/export\b)|["'`]\/(v1\/|alerts\b)/.test(src), `${rel} contains an API URL literal`).toBe(false);
+      expect(/["'`][^"'`]*(\/models\/|\/reprocess-jobs|\/baselines|\/export\b|\/alert-rules|\/notification-channels)|["'`]\/(v1\/|alerts\b)/.test(src), `${rel} contains an API URL literal`).toBe(false);
       const fetchCalls = src.match(/\bfetch\s*\(/g) ?? [];
       if (rel === join("api", "client.ts")) {
         // Exactly one: the transport handed to the generated client.
@@ -74,9 +74,11 @@ describe("source guards", () => {
         .map((s) => s.trim())
         .filter((s) => s !== ""),
     ).toEqual([
-      "approveRepair", "cancelReprocessJob", "createBaseline", "createBatchUploadFile", "createModel", "createModelVersion", "createRepair", "downloadDriftExport", "downloadRepairModel", "exportDriftResults",
-      "getBaseline", "getBatchUpload", "getDriftExport", "getDriftTimeSeries", "getRepair", "getReprocessJob", "getTrainingSetting", "listAlerts", "listBaselines", "listModels", "listModelVersions", "listRepairs",
-      "listReprocessJobs", "registerBatchUpload", "rejectRepair", "triggerReprocess", "updateAlert", "updateTrainingSetting",
+      "approveRepair", "cancelReprocessJob", "createAlertRule", "createBaseline", "createBatchUploadFile", "createModel", "createModelVersion", "createNotificationChannel", "createRepair", "deleteAlertRule",
+      "disableNotificationChannel", "downloadDriftExport", "downloadRepairModel", "exportDriftResults",
+      "getBaseline", "getBatchUpload", "getDriftExport", "getDriftTimeSeries", "getRepair", "getReprocessJob", "getTrainingSetting", "listAlertRules", "listAlerts", "listBaselines", "listModels", "listModelVersions",
+      "listNotificationChannels", "listRepairs",
+      "listReprocessJobs", "registerBatchUpload", "rejectRepair", "triggerReprocess", "updateAlert", "updateAlertRule", "updateTrainingSetting", "verifyNotificationChannel",
     ]);
     expect(client.match(/from "\.\/generated\/sdk\.gen"/g)).toHaveLength(1);
     expect(client).toMatch(/getDriftTimeSeries\(\{ client: apiClient\(token\), path, query \}\)/);

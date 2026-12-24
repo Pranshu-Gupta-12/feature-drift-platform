@@ -76,7 +76,9 @@ model registry's new `listModelVersions`, OIDC only, read on
 well as an API key; Task 43 built the model registry's six new repair
 operations (`model/model_version`; the model download needs update) and
 `getTrainingSetting` and `updateTrainingSetting` (resource
-`training_setting`), OIDC only, making 53 built), and the 3 contract-only operations; tests keep it equal to
+`training_setting`), OIDC only, making 53 built; Task 44 built the
+notification service's new `listNotificationChannels`, OIDC only, read on
+`notification_channel` (owner, admin), making 54 built), and the 3 contract-only operations; tests keep it equal to
 `packages/schema-contracts/openapi/openapi.yaml` and to Envoy's routes.
 
 ## Configuration (auth service)

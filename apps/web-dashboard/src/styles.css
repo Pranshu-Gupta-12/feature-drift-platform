@@ -1110,6 +1110,25 @@ caption {
 .jobs + .text-button {
   margin-top: var(--space-5);
 }
+/* limits and e-mail addresses, below the alerts */
+.alert-setup {
+  margin-top: var(--space-7);
+}
+.field-row {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  gap: var(--space-4);
+}
+.alert-setup form .note {
+  margin: 0;
+}
+.state--on .job-status {
+  color: var(--ok);
+}
+.jobs .row-form {
+  gap: var(--space-4);
+  margin: 0;
+}
 
 /* ---------- repair ---------- */
 

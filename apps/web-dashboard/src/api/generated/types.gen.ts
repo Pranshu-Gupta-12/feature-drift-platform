@@ -383,6 +383,11 @@ export type NotificationChannel = {
     verification_basis?: 'slack_test_message' | 'administrative_confirmation';
 };
 
+export type NotificationChannelList = {
+    channels: Array<NotificationChannel>;
+    next_cursor?: string;
+};
+
 /**
  * email → recipient_masked only; webhook → url_host only; slack → url_host only (always hooks.slack.com); pagerduty → integration only (events_v2).
  *
@@ -1535,6 +1540,46 @@ export type GetFeatureDistributionErrors = {
 };
 
 export type GetFeatureDistributionError = GetFeatureDistributionErrors[keyof GetFeatureDistributionErrors];
+
+export type ListNotificationChannelsData = {
+    body?: never;
+    path?: never;
+    query?: {
+        limit?: number;
+        cursor?: string;
+    };
+    url: '/notification-channels';
+};
+
+export type ListNotificationChannelsErrors = {
+    /**
+     * Invalid limit or cursor
+     */
+    400: ValidationError;
+    /**
+     * Missing or invalid bearer token (plain text `unauthorized`)
+     */
+    401: string;
+    /**
+     * Authenticated but the role lacks this notification_channel action
+     */
+    403: Error;
+    /**
+     * Internal error
+     */
+    500: Error;
+};
+
+export type ListNotificationChannelsError = ListNotificationChannelsErrors[keyof ListNotificationChannelsErrors];
+
+export type ListNotificationChannelsResponses = {
+    /**
+     * Channels, newest first
+     */
+    200: NotificationChannelList;
+};
+
+export type ListNotificationChannelsResponse = ListNotificationChannelsResponses[keyof ListNotificationChannelsResponses];
 
 export type CreateNotificationChannelData = {
     body: NotificationChannelCreateRequest;

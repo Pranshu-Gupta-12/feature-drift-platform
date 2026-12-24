@@ -124,6 +124,7 @@ var builtOperations = []operation{
 	{Method: "GET", Pattern: "/v1/export/drift/{job_id}", Service: "query-service", Accept: acceptOIDC, Resource: resModelVersion, Action: "read"},
 	{Method: "GET", Pattern: "/v1/export/drift/{job_id}/download", Service: "query-service", Accept: acceptOIDC, Resource: resModelVersion, Action: "read"},
 	// notification-service: OIDC only (handlers.go begin).
+	{Method: "GET", Pattern: "/v1/notification-channels", Service: "notification-service", Accept: acceptOIDC, Resource: resChannel, Action: "read"}, // Task 44
 	{Method: "POST", Pattern: "/v1/notification-channels", Service: "notification-service", Accept: acceptOIDC, Resource: resChannel, Action: "create"},
 	{Method: "POST", Pattern: "/v1/notification-channels/{id}/verify", Service: "notification-service", Accept: acceptOIDC, Resource: resChannel, Action: "update"},
 	{Method: "DELETE", Pattern: "/v1/notification-channels/{id}", Service: "notification-service", Accept: acceptOIDC, Resource: resChannel, Action: "delete"},

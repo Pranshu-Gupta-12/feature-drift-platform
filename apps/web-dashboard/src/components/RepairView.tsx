@@ -10,7 +10,6 @@ import {
   fetchVersions,
   reject,
   startRepair,
-  type ApiResult,
   type ModelVersion,
   type Repair,
   type RepairCandidate,
@@ -43,6 +42,7 @@ import { canEdit, MAX_DAYS } from "../lib/reprocess";
 import { saveFile } from "../lib/saveFile";
 import { dateRange, dateText, shortText } from "../lib/time";
 import { Arrow } from "./Icons";
+import { Message, useFailed, type Msg } from "./Message";
 import type { Catalog } from "./useCatalog";
 
 interface Props {
@@ -58,8 +58,6 @@ interface Props {
   pollMs?: number;
 }
 
-type Msg = { kind: "alert" | "status"; text: string; details?: string[] } | null;
-
 /**
  * The Repair view (Task 43, ADR-0035): train a new model on a version's
  * stored rows, see it tested against the current one on the same newest rows,
@@ -73,7 +71,7 @@ export function RepairView(props: Props) {
   const [msg, setMsg] = useState<Msg>(null);
   const version = catalog.versions?.find((v) => v.id === versionId);
 
-  const failed = useFailed(setMsg, onUnauthorized);
+  const failed = useFailed(setMsg, explain, onUnauthorized);
 
   useEffect(() => {
     if (!active) return;
@@ -120,35 +118,8 @@ export function RepairView(props: Props) {
   );
 }
 
-/** Shows why a call failed (or ends the session on a 401); true when it did. */
-function useFailed(show: (m: Msg) => void, onUnauthorized?: () => void) {
-  const out = useRef(onUnauthorized);
-  out.current = onUnauthorized;
-  const to = useRef(show);
-  to.current = show;
-  return useCallback((r: ApiResult<unknown>): boolean => {
-    if (r.kind === "ok") return false;
-    if (r.kind === "error" && r.status === 401 && out.current) out.current();
-    else to.current({ kind: "alert", text: repairErrorText(r.kind === "error" ? r.status : 0), details: r.kind === "error" && r.status !== 403 && r.status < 500 ? r.messages : [] });
-    return true;
-  }, []);
-}
-
-function Message({ msg }: { msg: Msg }) {
-  if (!msg) return null;
-  return (
-    <div role={msg.kind} className={msg.kind === "alert" ? "status error" : "status"}>
-      <p>{msg.text}</p>
-      {msg.details && msg.details.length > 0 && (
-        <ul>
-          {msg.details.map((d) => (
-            <li key={d}>{d}</li>
-          ))}
-        </ul>
-      )}
-    </div>
-  );
-}
+/** A refusal's own words help except where the status already says it all. */
+const explain = (status: number, messages: string[]) => ({ text: repairErrorText(status), details: status !== 403 && status < 500 ? messages : [] });
 
 function VersionRepairs({ token, role, modelId, version, allowed, catalog, active, onUnauthorized, pollMs = REPAIR_POLL_MS }: Props & { version: ModelVersion; allowed: boolean }) {
   const editable = canEdit(role);
@@ -158,7 +129,7 @@ function VersionRepairs({ token, role, modelId, version, allowed, catalog, activ
   const [shown, setShown] = useState<Repair | null>(null);
   const [msg, setMsg] = useState<Msg>(null);
   const [visible, setVisible] = useState(() => document.visibilityState !== "hidden");
-  const failed = useFailed(setMsg, onUnauthorized);
+  const failed = useFailed(setMsg, explain, onUnauthorized);
   const path = { id: modelId, version_id: version.id };
 
   const load = useCallback(async () => {
@@ -293,7 +264,7 @@ function StartRepair({ token, path, targets, waiting, onUnauthorized, onStarted 
   const [form, setForm] = useState<RepairForm>(() => ({ ...initialRepairForm(new Date()), target: targets.length === 1 ? targets[0]!.label : "" }));
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<Msg>(null);
-  const failed = useFailed(setMsg, onUnauthorized);
+  const failed = useFailed(setMsg, explain, onUnauthorized);
   const target = targets.find((t) => t.label === form.target);
   const problem = repairProblem(form, target, new Date());
 
@@ -443,7 +414,7 @@ function Decide({ token, repair, result, version, modelId, catalog, onDecided, o
   const [label, setLabel] = useState(() => nextLabel(version.version_label, (catalog.versions ?? []).map((v) => v.version_label)));
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<Msg>(null);
-  const failed = useFailed(setMsg, onUnauthorized);
+  const failed = useFailed(setMsg, explain, onUnauthorized);
 
   const yes = async (e: FormEvent) => {
     e.preventDefault();
@@ -517,7 +488,7 @@ function Decide({ token, repair, result, version, modelId, catalog, onDecided, o
 function Decided({ token, editable, repair, result, catalog, onUnauthorized }: Pick<ResultProps, "token" | "editable" | "repair" | "result" | "catalog" | "onUnauthorized">) {
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<Msg>(null);
-  const failed = useFailed(setMsg, onUnauthorized);
+  const failed = useFailed(setMsg, explain, onUnauthorized);
   if (repair.decision === "rejected") {
     return (
       <p role="status" className="status">

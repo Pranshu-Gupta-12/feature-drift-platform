@@ -72,6 +72,9 @@ can be repaired, one of each kind: `sample-late-payment` (yes or no),
 Each has ten days of answers whose pattern changed after the first day, on purpose
 and strongly. A repair takes seconds to a minute.
 
+**Limits and addresses (Task 44):** below the alerts, set a limit for any input and
+add an e-mail address; its code and its alerts arrive at <http://localhost:8025>.
+
 **Default or everything:** by default the Accuracy and Reprocess jobs pages open
 but have no results. `--profile full` adds Temporal, the nightly batch (run once
 at the start for the last two days), reprocess jobs, the audit log and usage,

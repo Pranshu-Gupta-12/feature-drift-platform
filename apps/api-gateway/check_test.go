@@ -126,6 +126,9 @@ func TestCheck_Outcomes(t *testing.T) {
 		{"drift with viewer", "GET", "/check/v1/models/m/versions/v/drift", user("viewer"), 200},
 		{"drift with billing_admin", "GET", "/check/v1/models/m/versions/v/drift", user("billing_admin"), 403},
 		{"channel create with key", "POST", "/check/v1/notification-channels", key("ingest|query:read"), 401},
+		{"channel list, admin", "GET", "/check/v1/notification-channels", user("admin"), 200}, // Task 44
+		{"channel list, ml_engineer", "GET", "/check/v1/notification-channels", user("ml_engineer"), 403},
+		{"channel list with key", "GET", "/check/v1/notification-channels", key("query:read"), 401},
 		{"channel verify, ml_engineer", "POST", "/check/v1/notification-channels/c/verify", user("ml_engineer"), 0},
 		{"reserved header", "GET", "/check/v1/models", map[string]string{headerAuthorization: "Bearer role:owner", "X-Fddp-Tenant-Id": testTenant}, 400},
 		{"reserved header, lower case", "GET", "/check/v1/models", map[string]string{headerAuthorization: "Bearer role:owner", "x-fddp-anything": "1"}, 400},

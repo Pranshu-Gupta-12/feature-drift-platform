@@ -2,6 +2,8 @@ import { useEffect, useMemo, useState, type ReactNode } from "react";
 import type { ReprocessJob } from "./api/client";
 import { fetchSession, signOut, type SessionInfo } from "./api/session";
 import { AccuracyView } from "./components/AccuracyView";
+import { AlertEmails } from "./components/AlertEmails";
+import { AlertLimits } from "./components/AlertLimits";
 import { AlertsView } from "./components/AlertsView";
 import { DriftQuery, type JobRef } from "./components/DriftQuery";
 import { Footer } from "./components/Footer";
@@ -24,7 +26,8 @@ import { TIME_NOTE } from "./lib/time";
  * the model and version IDs are shared by the views. Task 33 (ADR-0023)
  * adds a third, Alerts; Task 39D (ADR-0032) Accuracy and the results
  * download; Task 39E (ADR-0033) Models, and picking a model by its name;
- * Task 43 (ADR-0035) Repair.
+ * Task 43 (ADR-0035) Repair; Task 44 (ADR-0036) limits and e-mail
+ * addresses under Alerts.
  *
  * Authentication: the API Gateway's browser login (Task 24, ADR-0014), in
  * development too (the dev server forwards /auth and /v1 to a gateway or
@@ -107,7 +110,8 @@ function Workspace({ token, role, topbar, onUnauthorized }: WorkspaceProps) {
     if (job && (ids.modelId !== form.modelId || ids.versionId !== form.versionId)) setJob(null);
   };
 
-  const schema = catalog.versions?.find((v) => v.id === form.versionId)?.feature_schema;
+  const version = catalog.versions?.find((v) => v.id === form.versionId);
+  const schema = version?.feature_schema;
   const featureNames = useMemo(() => (schema ? Object.keys(schema).sort() : null), [schema]);
 
   const viewResults = (j: ReprocessJob) => {
@@ -208,17 +212,23 @@ function Workspace({ token, role, topbar, onUnauthorized }: WorkspaceProps) {
         )}
         {panel(
           "alerts",
-          <AlertsView
-            token={token}
-            role={role}
-            versionId={form.versionId}
-            models={catalog.models}
-            onRepair={(ids) => {
-              pick(ids);
-              setView("repair");
-            }}
-            onUnauthorized={onUnauthorized}
-          />,
+          <>
+            <AlertsView
+              token={token}
+              role={role}
+              versionId={form.versionId}
+              models={catalog.models}
+              onRepair={(ids) => {
+                pick(ids);
+                setView("repair");
+              }}
+              onUnauthorized={onUnauthorized}
+            />
+            <div className="alert-setup">
+              <AlertLimits token={token} role={role} modelId={form.modelId} version={version} active={view === "alerts"} onUnauthorized={onUnauthorized} />
+              <AlertEmails token={token} role={role} active={view === "alerts"} onUnauthorized={onUnauthorized} />
+            </div>
+          </>,
         )}
       </main>
       <Footer>{TIME_NOTE}</Footer>

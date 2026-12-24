@@ -2,7 +2,8 @@ package main
 
 // Channel API (approved scope §5): POST /v1/notification-channels,
 // POST /v1/notification-channels/{id}/verify and
-// DELETE /v1/notification-channels/{id}, behind the shared OIDC
+// DELETE /v1/notification-channels/{id} (and since Task 44
+// GET /v1/notification-channels, list.go), behind the shared OIDC
 // middleware and the RBAC resource notification_channel (OD-4 = C: Owner
 // and Admin only).
 //
@@ -606,10 +607,11 @@ func (h *handlers) Disable(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNoContent)
 }
 
-// newServer registers exactly the three channel operations behind the
+// newServer registers exactly the four channel operations behind the
 // shared auth middleware.
 func newServer(h *handlers, auth authmiddleware.Authenticator) http.Handler {
 	mux := http.NewServeMux()
+	mux.HandleFunc("GET /v1/notification-channels", h.List)
 	mux.HandleFunc("POST /v1/notification-channels", h.Create)
 	mux.HandleFunc("POST /v1/notification-channels/{id}/verify", h.Verify)
 	mux.HandleFunc("DELETE /v1/notification-channels/{id}", h.Disable)

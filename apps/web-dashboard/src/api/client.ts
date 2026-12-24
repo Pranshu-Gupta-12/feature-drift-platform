@@ -8,18 +8,24 @@
 // Task 39E (ADR-0033) those of the Models view: models and versions (Model
 // Registry), file uploads (Ingestion Service) and baselines, and since Task 43
 // (ADR-0035) the six repair and two training-setting operations (Model
-// Registry). The only other
+// Registry), and since Task 44 (ADR-0036) the alert-rule operations (Alert
+// Rule Service) and the notification-channel ones (Notification Service). The
+// only other
 // requests are the API Gateway's browser-login endpoints in ./session.ts
 // (Task 24) and the file itself in ./upload.ts.
 import { createClient } from "./generated/client";
 import {
   approveRepair,
   cancelReprocessJob,
+  createAlertRule,
   createBaseline,
   createBatchUploadFile,
   createModel,
   createModelVersion,
+  createNotificationChannel,
   createRepair,
+  deleteAlertRule,
+  disableNotificationChannel,
   downloadDriftExport,
   downloadRepairModel,
   exportDriftResults,
@@ -30,21 +36,28 @@ import {
   getRepair,
   getReprocessJob,
   getTrainingSetting,
+  listAlertRules,
   listAlerts,
   listBaselines,
   listModels,
   listModelVersions,
+  listNotificationChannels,
   listRepairs,
   listReprocessJobs,
   registerBatchUpload,
   rejectRepair,
   triggerReprocess,
   updateAlert,
+  updateAlertRule,
   updateTrainingSetting,
+  verifyNotificationChannel,
 } from "./generated/sdk.gen";
 import type {
   Alert,
   AlertList,
+  AlertRule,
+  AlertRuleCreateRequest,
+  AlertRuleUpdateRequest,
   Baseline as GeneratedBaseline,
   BaselineList,
   BaselineSummary,
@@ -58,6 +71,8 @@ import type {
   Model as GeneratedModel,
   ModelVersion as GeneratedModelVersion,
   ModelVersionCreateRequest,
+  NotificationChannel,
+  NotificationChannelList,
   ReprocessJob,
   Repair as GeneratedRepair,
   RepairCandidate,
@@ -71,7 +86,7 @@ import type {
 
 export type { RepairCandidate, RepairRequest, RepairResult };
 export type Repair = GeneratedRepair;
-export type { Alert, AlertList, BaselineList, BaselineSummary, DriftExportRequest, DriftTimeSeries, ReprocessJob, ReprocessJobList };
+export type { Alert, AlertList, AlertRule, BaselineList, BaselineSummary, DriftExportRequest, DriftTimeSeries, ReprocessJob, ReprocessJobList };
 /** An export job as the client accepts it: always with its id and status. */
 export type ExportJob = GeneratedExportJob & Required<Pick<GeneratedExportJob, "job_id" | "status">>;
 /** Models, versions and baselines as the client accepts them: always with these fields. */
@@ -82,6 +97,9 @@ export type VersionDraft = ModelVersionCreateRequest;
 export type UploadFile = BatchUploadFile;
 export type UploadJob = BatchUploadJob;
 export type UploadFormat = "csv" | "parquet";
+export type AlertRuleDraft = AlertRuleCreateRequest;
+export type AlertRuleChange = AlertRuleUpdateRequest;
+export type Channel = NotificationChannel;
 export type AlertQuery = NonNullable<ListAlertsData["query"]>;
 export type DriftQuery = NonNullable<GetDriftTimeSeriesData["query"]>;
 export type MetricType = NonNullable<DriftQuery["metric_type"]>[number];
@@ -303,6 +321,69 @@ export function fetchRepairFile(id: string, token: string): Promise<ApiResult<Bl
 /** A baseline worked out every night from the version's own last days. */
 export function addRollingBaseline(path: VersionPath, days: number, token: string): Promise<ApiResult<Baseline>> {
   return settle(createBaseline({ client: apiClient(token), path, body: { type: "rolling", rolling_window_config: { days } } }), 201, isBaseline);
+}
+
+const isRule = (d: unknown): d is AlertRule => isObject(d) && typeof d.id === "string" && typeof d.metric_type === "string" && typeof d.threshold === "number";
+const isRules = (d: unknown): d is AlertRule[] => Array.isArray(d) && d.every(isRule);
+const isChannel = (d: unknown): d is Channel => isObject(d) && typeof d.id === "string" && typeof d.verified === "boolean" && isObject(d.config);
+const isChannelList = (d: unknown): d is NotificationChannelList => isObject(d) && Array.isArray(d.channels) && d.channels.every(isChannel);
+/** For an answer without a body, or whose body says nothing new. */
+const anything = (d: unknown): d is unknown => true;
+
+type RulePath = VersionPath & { rule_id: string };
+const RULE_PAGE = 200;
+
+/** All limits of a version (Task 44). */
+export async function fetchAlertRules(path: VersionPath, token: string): Promise<ApiResult<AlertRule[]>> {
+  const all: AlertRule[] = [];
+  for (let page = 1; ; page++) {
+    const r = await settle(listAlertRules({ client: apiClient(token), path, query: { page, page_size: RULE_PAGE } }), 200, isRules);
+    if (r.kind !== "ok") return r;
+    all.push(...r.data);
+    if (r.data.length < RULE_PAGE) return { kind: "ok", data: all };
+  }
+}
+
+export function addAlertRule(path: VersionPath, body: AlertRuleDraft, token: string): Promise<ApiResult<AlertRule>> {
+  return settle(createAlertRule({ client: apiClient(token), path, body }), 201, isRule);
+}
+
+export function changeAlertRule(path: RulePath, body: AlertRuleChange, token: string): Promise<ApiResult<AlertRule>> {
+  return settle(updateAlertRule({ client: apiClient(token), path, body }), 200, isRule);
+}
+
+/** 409 when the limit has already raised an alert. */
+export function removeAlertRule(path: RulePath, token: string): Promise<ApiResult<unknown>> {
+  return settle(deleteAlertRule({ client: apiClient(token), path }), 204, anything);
+}
+
+/** All notification channels in use, newest first. */
+export async function fetchChannels(token: string): Promise<ApiResult<Channel[]>> {
+  const all: Channel[] = [];
+  for (let cursor: string | undefined; ; ) {
+    const r = await settle(listNotificationChannels({ client: apiClient(token), query: { limit: 100, ...(cursor ? { cursor } : {}) } }), 200, isChannelList);
+    if (r.kind !== "ok") return r;
+    all.push(...r.data.channels);
+    cursor = r.data.next_cursor;
+    if (!cursor) return { kind: "ok", data: all };
+  }
+}
+
+export function addEmail(recipient: string, token: string): Promise<ApiResult<Channel>> {
+  return settle(createNotificationChannel({ client: apiClient(token), body: { type: "email", config: { recipient } } }), 201, isChannel);
+}
+
+/** Sends a confirmation code to the address. */
+export function sendEmailCode(id: string, token: string): Promise<ApiResult<unknown>> {
+  return settle(verifyNotificationChannel({ client: apiClient(token), path: { id } }), 202, anything);
+}
+
+export function confirmEmail(id: string, code: string, token: string): Promise<ApiResult<Channel>> {
+  return settle(verifyNotificationChannel({ client: apiClient(token), path: { id }, body: { code } }), 200, isChannel);
+}
+
+export function removeChannel(id: string, token: string): Promise<ApiResult<unknown>> {
+  return settle(disableNotificationChannel({ client: apiClient(token), path: { id } }), 204, anything);
 }
 
 function errorMessages(body: unknown): string[] {

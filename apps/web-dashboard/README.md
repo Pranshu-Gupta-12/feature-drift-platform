@@ -77,6 +77,15 @@ better or that none is. **Approve** adds the version, asks for its rolling
 baseline and offers the download; **Reject** closes it. Viewers see results only.
 The API calls are exactly twenty-eight generated operations.
 
+**Task 44 (Limits and e-mail addresses,
+[ADR-0036](../../docs/architecture/ADR-0036-alert-limits-and-addresses-page.md)).** Two parts below the alerts. **Limits**, of the
+version chosen above: an input or a scored answer, a measure that suits it, the
+value at which an alert is raised and how often it reminds; later the value and the
+reminder can be changed, and the limit turned off or deleted. **E-mail addresses**,
+of the workspace: add one, enter the code sent to it, remove it; the list shows
+them partly hidden. ML engineers manage limits only, viewers see limits only. The
+API calls are exactly thirty-six generated operations.
+
 ## Stack
 
 - React 19, TypeScript (`strict`), Vite; Vitest + Testing Library +

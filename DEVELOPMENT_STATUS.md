@@ -1,7 +1,7 @@
 # Feature Drift Detection Platform — Monorepo
 
 > **Build log.** This file is the task-by-task development record
-> (Tasks 0–39E, 41 and 43), kept as written during development. Some "not yet"
+> (Tasks 0–39E, 41, 43 and 44), kept as written during development. Some "not yet"
 > items further down were built in later tasks; the current overview is the
 > top-level [README](README.md).
 
@@ -263,6 +263,13 @@ changes the customer's own model. Training on stored data is off until an owner
 or admin allows it. Migration `0042`. Not included: automatic repairs, running
 the model, photos or free text. **Complete** (owner, 2026-12-25); `0042` is
 approved for deployment (approval only; see the db-schema README).
+
+**Task 44** (Alert limits and e-mail addresses, ADR-0036): the Alerts page sets the
+value at which an alert is raised, for an input's drift or a model's accuracy, and
+the addresses alerts are sent to. An address is used once the code sent to it is
+entered. The notification service gains one operation, the list of its channels.
+No migration. Not included: Slack and other channels on the page, a second value
+for critical alerts, suggested limits. **Complete** (owner, 2026-12-25).
 
 What exists:
 

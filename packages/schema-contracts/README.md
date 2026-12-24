@@ -153,6 +153,8 @@ redacted `config` (`recipient_masked` / `url_host`), a one-time
 two-step email verification and the 422 `VerificationError`. Per Task 20
 Scope Amendment A2, `apps/web-dashboard/src/api/generated/**` was
 regenerated from this file with the pinned generator (no hand edits).
+Task 44 ([ADR-0036](../../docs/architecture/ADR-0036-alert-limits-and-addresses-page.md))
+adds a fourth, `listNotificationChannels`, with `NotificationChannelList`.
 
 **Slack and PagerDuty channels (Task 21,
 [ADR-0011](../../docs/architecture/ADR-0011-slack-pagerduty-channels.md)).**

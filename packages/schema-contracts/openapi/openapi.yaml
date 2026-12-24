@@ -921,6 +921,50 @@ paths:
 
   # ---- Notification Channels (EDD §24; Task 20, ADR-0009; Task 21, ADR-0011) ----
   /notification-channels:
+    get:
+      tags: [Notification Channels]
+      summary: List the notification channels in use
+      operationId: listNotificationChannels
+      description: >
+        The workspace's channels that are not disabled, newest first, in the
+        redacted view (Task 44). `next_cursor` is present when more channels
+        follow; pass it as `cursor`. Human credentials only; RBAC resource
+        notification_channel, action read (owner and admin).
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: limit
+          in: query
+          schema: { type: integer, minimum: 1, maximum: 100, default: 20 }
+        - name: cursor
+          in: query
+          schema: { type: string }
+      responses:
+        "200":
+          description: Channels, newest first
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/NotificationChannelList" }
+        "400":
+          description: Invalid limit or cursor
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ValidationError" }
+        "401":
+          description: Missing or invalid bearer token (plain text `unauthorized`)
+          content:
+            text/plain:
+              schema: { type: string }
+        "403":
+          description: Authenticated but the role lacks this notification_channel action
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "500":
+          description: Internal error
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
     post:
       tags: [Notification Channels]
       summary: Create an email, signed-webhook, Slack or PagerDuty notification channel
@@ -2755,6 +2799,15 @@ components:
             channels. pagerduty → administrative_confirmation (nothing is
             sent to PagerDuty).
           enum: [slack_test_message, administrative_confirmation]
+
+    NotificationChannelList:
+      type: object
+      required: [channels]
+      properties:
+        channels:
+          type: array
+          items: { $ref: "#/components/schemas/NotificationChannel" }
+        next_cursor: { type: string }
 
     NotificationChannelRedactedConfig:
       type: object

@@ -58,6 +58,7 @@ the Task 0–18 services since r7).
 | Endpoint | Action | Outcomes |
 |---|---|---|
 | `POST /v1/notification-channels` | create | 201 redacted channel (+ webhook `signing_secret` exactly once, `Cache-Control: no-store`; no secret for `slack`/`pagerduty`, whose credential is sealed and never returned); 400 |
+| `GET /v1/notification-channels?limit=&cursor=` | read | 200 `{channels, next_cursor}` (Task 44, ADR-0036): the channels in use, newest first, redacted, 20 per page (at most 100); disabled ones are left out; 400 |
 | `POST /v1/notification-channels/{id}/verify` | update | webhook: signed `"test": true` delivery, 200 or 422 `verification_failed` (`unreachable_or_blocked` / `rejected` / `timeout`); email: no body → 202 `code_sent` (429 within 60 s), `{"code"}` → 200 or 422 `invalid_code` / `code_exhausted` / `code_expired` / `no_pending_code`; slack: exactly `{"send_test_message": true}` → one fixed test message, never retried, 200 or 422; pagerduty: exactly `{"administrative_confirmation": true}` → 200, nothing sent; a key of another type → 400; verified → 200 no-op; disabled → 409 |
 | `DELETE /v1/notification-channels/{id}` | delete | 204; the first call sets `disabled_at`, ends `pending` dispatches (`failed_permanent`, `channel_disabled`) and is audited; repeats are no-ops |
 

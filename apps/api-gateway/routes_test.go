@@ -80,8 +80,9 @@ func TestRouteTable_MatchesContract(t *testing.T) {
 	// Task 39C: the three drift export operations were added.
 	// Task 39E: listModelVersions was added.
 	// Task 43: the six repair and two training-setting operations were added.
-	if len(builtOperations) != 53 || len(contractOnlyOperations) != 3 {
-		t.Fatalf("built %d, contract-only %d; want 53 and 3", len(builtOperations), len(contractOnlyOperations))
+	// Task 44: listNotificationChannels was added.
+	if len(builtOperations) != 54 || len(contractOnlyOperations) != 3 {
+		t.Fatalf("built %d, contract-only %d; want 54 and 3", len(builtOperations), len(contractOnlyOperations))
 	}
 }
 
@@ -101,6 +102,8 @@ func TestMatchRoute(t *testing.T) {
 		{"GET", "/v1/models/m1/versions/v1/features/age/distribution", routeBuilt, "query-service"},
 		{"POST", "/v1/predictions", routeBuilt, "ingestion-service"},
 		{"DELETE", "/v1/notification-channels/c1", routeBuilt, "notification-service"},
+		{"GET", "/v1/notification-channels", routeBuilt, "notification-service"}, // Task 44
+		{"GET", "/v1/notification-channels/c1", routeMethodNotAllowed, ""},
 		{"POST", "/v1/predictions/batch-upload", routeBuilt, "ingestion-service"}, // Task 38
 		{"POST", "/v1/predictions/batch-upload/files", routeBuilt, "ingestion-service"},
 		{"GET", "/v1/predictions/batch-upload/j1", routeBuilt, "ingestion-service"},

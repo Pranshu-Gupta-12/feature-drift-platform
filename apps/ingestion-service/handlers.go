@@ -44,6 +44,7 @@ type handlers struct {
 	publisher    EventPublisher
 	labels       EventPublisher // ground_truth.raw (Task 27); nil → 503 on /v1/ground-truth
 	batch        *batchAPI      // Task 38; nil → 503 on /v1/predictions/batch-upload
+	rbac         authorizer     // Task 39E; nil → no signed-in person may upload
 	maxBodyBytes int64
 	now          func() time.Time
 	newEventID   func() string
@@ -83,8 +84,8 @@ func (h *handlers) IngestPredictions(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusInternalServerError, "internal error")
 		return
 	}
-	if !hasScope(principal.Scopes, ingestScope) {
-		writeError(w, http.StatusForbidden, "forbidden")
+	if code, msg := refuseIngest(principal); code != 0 {
+		writeError(w, code, msg)
 		return
 	}
 

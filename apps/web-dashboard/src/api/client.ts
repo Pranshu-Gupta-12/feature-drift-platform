@@ -4,32 +4,50 @@
 // (ADR-0022) the four reprocess-job operations (Model Registry) and
 // listBaselines (Baseline Service), and since Task 33 (ADR-0023)
 // listAlerts and updateAlert (Alert Rule Service), and since Task 39D
-// (ADR-0032) the three drift export operations (Query Service). The only other requests are the API
-// Gateway's browser-login endpoints in ./session.ts (Task 24).
+// (ADR-0032) the three drift export operations (Query Service), and since
+// Task 39E (ADR-0033) those of the Models view: models and versions (Model
+// Registry), file uploads (Ingestion Service) and baselines. The only other
+// requests are the API Gateway's browser-login endpoints in ./session.ts
+// (Task 24) and the file itself in ./upload.ts.
 import { createClient } from "./generated/client";
 import {
   cancelReprocessJob,
+  createBaseline,
+  createBatchUploadFile,
+  createModel,
+  createModelVersion,
   downloadDriftExport,
   exportDriftResults,
+  getBaseline,
+  getBatchUpload,
   getDriftExport,
   getDriftTimeSeries,
   getReprocessJob,
   listAlerts,
   listBaselines,
+  listModels,
+  listModelVersions,
   listReprocessJobs,
+  registerBatchUpload,
   triggerReprocess,
   updateAlert,
 } from "./generated/sdk.gen";
 import type {
   Alert,
   AlertList,
+  Baseline as GeneratedBaseline,
   BaselineList,
   BaselineSummary,
+  BatchUploadFile,
+  BatchUploadJob,
   DriftExportRequest,
   DriftTimeSeries,
   ExportJob as GeneratedExportJob,
   GetDriftTimeSeriesData,
   ListAlertsData,
+  Model as GeneratedModel,
+  ModelVersion as GeneratedModelVersion,
+  ModelVersionCreateRequest,
   ReprocessJob,
   ReprocessJobList,
   ValidationError,
@@ -38,6 +56,14 @@ import type {
 export type { Alert, AlertList, BaselineList, BaselineSummary, DriftExportRequest, DriftTimeSeries, ReprocessJob, ReprocessJobList };
 /** An export job as the client accepts it: always with its id and status. */
 export type ExportJob = GeneratedExportJob & Required<Pick<GeneratedExportJob, "job_id" | "status">>;
+/** Models, versions and baselines as the client accepts them: always with these fields. */
+export type Model = GeneratedModel & Required<Pick<GeneratedModel, "id" | "name">>;
+export type ModelVersion = GeneratedModelVersion & Required<Pick<GeneratedModelVersion, "id" | "version_label" | "feature_schema">>;
+export type Baseline = GeneratedBaseline & Required<Pick<GeneratedBaseline, "id" | "stats_status">>;
+export type VersionDraft = ModelVersionCreateRequest;
+export type UploadFile = BatchUploadFile;
+export type UploadJob = BatchUploadJob;
+export type UploadFormat = "csv" | "parquet";
 export type AlertQuery = NonNullable<ListAlertsData["query"]>;
 export type DriftQuery = NonNullable<GetDriftTimeSeriesData["query"]>;
 export type MetricType = NonNullable<DriftQuery["metric_type"]>[number];
@@ -164,6 +190,56 @@ export function fetchExport(id: string, token: string): Promise<ApiResult<Export
 /** A completed export's CSV file. */
 export function fetchExportFile(id: string, token: string): Promise<ApiResult<Blob>> {
   return settle(downloadDriftExport({ client: apiClient(token), path: { job_id: id }, parseAs: "blob" }) as Promise<Raw>, 200, isFile);
+}
+
+const isModel = (d: unknown): d is Model => isObject(d) && typeof d.id === "string" && typeof d.name === "string";
+const isModels = (d: unknown): d is Model[] => Array.isArray(d) && d.every(isModel);
+const isVersion = (d: unknown): d is ModelVersion => isObject(d) && typeof d.id === "string" && typeof d.version_label === "string" && isObject(d.feature_schema);
+const isVersions = (d: unknown): d is ModelVersion[] => Array.isArray(d) && d.every(isVersion);
+const isBaseline = (d: unknown): d is Baseline => isObject(d) && typeof d.id === "string" && typeof d.stats_status === "string";
+const isUploadFile = (d: unknown): d is UploadFile => isObject(d) && typeof d.pointer === "string" && typeof d.upload_url === "string";
+const isUploadJob = (d: unknown): d is UploadJob => isObject(d) && typeof d.status === "string" && typeof d.rows_accepted === "number" && Array.isArray(d.errors);
+const isRegistered = (d: unknown): d is { batch_job_id: string } => isObject(d) && typeof d.batch_job_id === "string";
+
+/** The workspace's models (Task 39E). */
+export function fetchModels(token: string): Promise<ApiResult<Model[]>> {
+  return settle(listModels({ client: apiClient(token) }), 200, isModels);
+}
+
+/** A model's versions. */
+export function fetchVersions(modelId: string, token: string): Promise<ApiResult<ModelVersion[]>> {
+  return settle(listModelVersions({ client: apiClient(token), path: { id: modelId } }), 200, isVersions);
+}
+
+export function addModel(body: { name: string; description?: string }, token: string): Promise<ApiResult<Model>> {
+  return settle(createModel({ client: apiClient(token), body }), 201, isModel);
+}
+
+export function addVersion(modelId: string, body: VersionDraft, token: string): Promise<ApiResult<ModelVersion>> {
+  return settle(createModelVersion({ client: apiClient(token), path: { id: modelId }, body }), 201, isVersion);
+}
+
+/** A temporary link to send one file of exactly this size to. */
+export function createUploadFile(format: UploadFormat, size: number, token: string): Promise<ApiResult<UploadFile>> {
+  return settle(createBatchUploadFile({ client: apiClient(token), body: { format, size_bytes: size } }), 201, isUploadFile);
+}
+
+/** Hands an uploaded file over for processing: 202 with its job. */
+export function registerUpload(path: VersionPath, pointer: string, token: string): Promise<ApiResult<{ batch_job_id: string }>> {
+  return settle(registerBatchUpload({ client: apiClient(token), body: { model_id: path.id, model_version_id: path.version_id, pointer } }), 202, isRegistered);
+}
+
+export function fetchUpload(id: string, token: string): Promise<ApiResult<UploadJob>> {
+  return settle(getBatchUpload({ client: apiClient(token), path: { batch_job_id: id } }), 200, isUploadJob);
+}
+
+/** A static baseline from archived rows. */
+export function addBaseline(path: VersionPath, pointer: string, token: string): Promise<ApiResult<Baseline>> {
+  return settle(createBaseline({ client: apiClient(token), path, body: { type: "static", reference_pointer: pointer } }), 201, isBaseline);
+}
+
+export function fetchBaseline(path: VersionPath, id: string, token: string): Promise<ApiResult<Baseline>> {
+  return settle(getBaseline({ client: apiClient(token), path: { ...path, baseline_id: id } }), 200, isBaseline);
 }
 
 function errorMessages(body: unknown): string[] {

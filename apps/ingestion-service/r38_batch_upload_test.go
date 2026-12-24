@@ -790,12 +790,12 @@ func TestBatchConfig(t *testing.T) {
 	c, err = batchConfigFromEnv(env("BATCH_UPLOAD_ENABLED", "true", "BATCH_UPLOAD_WORKER_ENABLED", "true", "S3_ENDPOINT", "http://localhost:9000/",
 		"S3_ACCESS_KEY_ID", "id", "S3_SECRET_ACCESS_KEY", "s", "BATCH_UPLOAD_POSTGRES_PASSWORD", "p"))
 	if err != nil || c.S3PublicEndpoint != "http://localhost:9000" || !c.ForcePathStyle || c.LinkTTL != 15*time.Minute || c.MaxBytes != 100<<20 ||
-		c.WorkerDB.User != "fddp_batch_upload" || c.Lease != 2*time.Minute || c.BlockRows != 500 || c.MaxRows != 1_000_000 {
+		c.WorkerDB.User != "fddp_batch_upload" || c.ArchiveBucket != "fddp-raw-predictions" || c.Lease != 2*time.Minute || c.BlockRows != 500 || c.MaxRows != 1_000_000 {
 		t.Fatalf("enabled: %v", err)
 	}
 	_, err = batchConfigFromEnv(env("BATCH_UPLOAD_ENABLED", "true", "BATCH_UPLOAD_WORKER_ENABLED", "true", "S3_ACCESS_KEY_ID", "hunter2", "S3_ENDPOINT", "http://hunter2@x",
-		"BATCH_UPLOAD_BUCKET", "No", "BATCH_UPLOAD_LINK_TTL", "2h", "BATCH_UPLOAD_MAX_BYTES", "0", "BATCH_UPLOAD_BLOCK_ROWS", "9999", "BATCH_UPLOAD_LEASE", "1s"))
-	for _, k := range []string{"S3_SECRET_ACCESS_KEY", "S3_ENDPOINT", "BATCH_UPLOAD_BUCKET", "BATCH_UPLOAD_LINK_TTL", "BATCH_UPLOAD_MAX_BYTES", "BATCH_UPLOAD_BLOCK_ROWS", "BATCH_UPLOAD_LEASE"} {
+		"BATCH_UPLOAD_BUCKET", "No", "ARCHIVE_BUCKET", "No", "BATCH_UPLOAD_LINK_TTL", "2h", "BATCH_UPLOAD_MAX_BYTES", "0", "BATCH_UPLOAD_BLOCK_ROWS", "9999", "BATCH_UPLOAD_LEASE", "1s"))
+	for _, k := range []string{"S3_SECRET_ACCESS_KEY", "S3_ENDPOINT", "BATCH_UPLOAD_BUCKET", "ARCHIVE_BUCKET", "BATCH_UPLOAD_LINK_TTL", "BATCH_UPLOAD_MAX_BYTES", "BATCH_UPLOAD_BLOCK_ROWS", "BATCH_UPLOAD_LEASE"} {
 		if err == nil || !strings.Contains(err.Error(), k) {
 			t.Errorf("no problem reported for %s: %v", k, err)
 		}

@@ -9,6 +9,8 @@ toolchain go1.22.2
 // sibling Go module in this repo, not a published module.
 replace github.com/feature-drift-platform/packages/auth-middleware => ../../packages/auth-middleware
 
+replace github.com/feature-drift-platform/packages/rbac-policy => ../../packages/rbac-policy
+
 // Same sandbox network-allowlist workaround as
 // packages/auth-middleware/go.mod and apps/model-registry-service/go.mod:
 // the build sandbox's egress allowlist includes github.com but not
@@ -51,6 +53,7 @@ require (
 	github.com/aws/aws-sdk-go-v2/service/s3 v1.67.0
 	github.com/aws/smithy-go v1.22.0
 	github.com/feature-drift-platform/packages/auth-middleware v0.0.0-00010101000000-000000000000
+	github.com/feature-drift-platform/packages/rbac-policy v0.0.0-00010101000000-000000000000
 	github.com/google/uuid v1.6.0
 	github.com/jackc/pgx/v5 v5.5.5
 	github.com/parquet-go/parquet-go v0.24.0
@@ -93,4 +96,5 @@ require (
 	golang.org/x/sys v0.26.0 // indirect
 	golang.org/x/text v0.19.0 // indirect
 	google.golang.org/appengine v1.6.8 // indirect
+	gopkg.in/yaml.v3 v3.0.1 // indirect
 )

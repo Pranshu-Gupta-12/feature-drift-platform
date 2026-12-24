@@ -39,7 +39,7 @@ describe("app shell (signed in)", () => {
     expect(container.querySelector(".app")!.className).toContain("app--collapsed");
     expect(screen.getByRole("button", { name: "Show the sidebar" }).getAttribute("aria-expanded")).toBe("false");
     // collapsed, every view keeps its accessible name
-    expect(screen.getAllByRole("tab").map((t) => t.textContent)).toEqual(["Drift", "Accuracy", "Reprocess jobs", "Alerts"]);
+    expect(screen.getAllByRole("tab").map((t) => t.textContent)).toEqual(["Models", "Drift", "Accuracy", "Reprocess jobs", "Alerts"]);
     fireEvent.click(screen.getByRole("button", { name: "Show the sidebar" }));
     expect(container.querySelector(".app")!.className).not.toContain("app--collapsed");
   });
@@ -61,11 +61,12 @@ describe("app shell (signed in)", () => {
 });
 
 describe("sign-in screen", () => {
-  it("signed out: a Sign in heading, one Sign in link to /auth/login, decorative art hidden from screen readers, no app", async () => {
+  it("signed out: a Sign in heading, Sign in and Create account links (Task 39E), decorative art hidden from screen readers, no app", async () => {
     vi.stubGlobal("fetch", vi.fn(async () => json({ error: "not signed in" }, 401)));
     const { container } = render(<App navigate={vi.fn()} />);
     const link = await screen.findByRole("link", { name: "Sign in" });
     expect(link.getAttribute("href")).toBe("/auth/login");
+    expect(screen.getByRole("link", { name: "Create account" }).getAttribute("href")).toBe("/auth/register");
     expect(screen.getByRole("heading", { level: 1, name: "Sign in" })).toBeTruthy();
     expect(container.querySelector(".signin-art")!.getAttribute("aria-hidden")).toBe("true");
     expect(screen.queryByRole("tablist")).toBeNull();

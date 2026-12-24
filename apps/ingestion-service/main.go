@@ -37,6 +37,8 @@ func main() {
 //	INGEST_MAX_BODY_BYTES                 (default 1048576)
 //	PORT                                  (default 8080)
 //	batch upload (Task 38): see batchConfigFromEnv in batch_config.go
+//	OIDC_ISSUER_URL, OIDC_CLIENT_ID, OIDC_*_CLAIM  (Task 39E: signed-in people may
+//	                                      upload files; unset = API keys only)
 //
 // Secrets (passwords, API keys) are never logged.
 func run() error {
@@ -157,13 +159,17 @@ func serve(ctx context.Context, batch batchConfig, store *s3Store, kcfg kafkaCon
 		return err
 	}
 
-	authenticator := authmiddleware.NewAPIKeyAuthenticator(pool, rdb, apiKeyTTL)
+	authenticator, rbac, err := withPeople(ctx, authmiddleware.NewAPIKeyAuthenticator(pool, rdb, apiKeyTTL))
+	if err != nil {
+		return err
+	}
 	resolver := &schemaResolver{
 		cache: newRedisSchemaCache(rdb, schemaTTL),
 		repo:  newPgxRepository(pool),
 	}
 	h := newHandlers(resolver, newKafkaPublisher(kclient, kcfg.Topic), int64(maxBody))
 	h.labels = newKafkaPublisher(kclient, kcfg.LabelTopic)
+	h.rbac = rbac
 	if batch.API {
 		h.batch = &batchAPI{repo: newPgxRepository(pool), store: store, cfg: batch}
 	}

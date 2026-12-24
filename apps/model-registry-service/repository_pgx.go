@@ -328,6 +328,47 @@ func (r *pgxRepository) CreateModelVersion(ctx context.Context, tenantID, modelI
 	return &v, nil
 }
 
+// ListModelVersions (Task 39E) lists a model's versions by label. The model
+// itself is read first, under the same RLS, so a missing model and another
+// tenant's are the same ErrParentNotFound and never an empty list.
+func (r *pgxRepository) ListModelVersions(ctx context.Context, tenantID, modelID string) ([]ModelVersion, error) {
+	versions := make([]ModelVersion, 0)
+	err := withTenantTx(ctx, r.pool, tenantID, func(ctx context.Context, tx pgx.Tx) error {
+		var exists bool
+		if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM models WHERE id = $1::uuid)`, modelID).Scan(&exists); err != nil {
+			return err
+		}
+		if !exists {
+			return ErrParentNotFound
+		}
+		rows, err := tx.Query(ctx,
+			`SELECT id::text, model_id::text, version_label, feature_schema, prediction_schema, status, performance_spec
+			 FROM model_versions
+			 WHERE model_id = $1::uuid
+			 ORDER BY version_label`,
+			modelID,
+		)
+		if err != nil {
+			return err
+		}
+		defer rows.Close()
+		for rows.Next() {
+			var v ModelVersion
+			var predictionSchema, spec []byte
+			if err := rows.Scan(&v.ID, &v.ModelID, &v.VersionLabel, &v.FeatureSchema, &predictionSchema, &v.Status, &spec); err != nil {
+				return err
+			}
+			v.PredictionSchema, v.PerformanceSpec = predictionSchema, spec
+			versions = append(versions, v)
+		}
+		return rows.Err()
+	})
+	if err != nil {
+		return nil, err
+	}
+	return versions, nil
+}
+
 // nullableJSONB converts an empty/nil json.RawMessage into a real SQL
 // NULL parameter (pgx encodes a Go nil []byte-backed value as NULL),
 // rather than writing the JSON literal "null" into a NULLABLE jsonb

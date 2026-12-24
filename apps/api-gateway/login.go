@@ -6,6 +6,8 @@ package main
 //
 //	GET  /auth/login     redirect to the provider; state, nonce and the PKCE
 //	                     verifier travel in a sealed, short-lived cookie
+//	GET  /auth/register  the same, but the provider opens its sign-up form
+//	                     (Task 39E, ADR-0033: OpenID Connect prompt=create)
 //	GET  /auth/callback  check state, exchange the code with the verifier,
 //	                     verify the ID token (issuer, audience, nonce) and
 //	                     the access token (the gateway's own OIDC checks:
@@ -118,6 +120,8 @@ func (l *loginFlow) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	switch r.URL.Path {
 	case "/auth/login":
 		l.start(w, r)
+	case "/auth/register":
+		l.start(w, r, oauth2.SetAuthURLParam("prompt", "create"))
 	case "/auth/callback":
 		l.callback(w, r)
 	case "/auth/session":
@@ -139,7 +143,9 @@ type loginState struct {
 
 var loginAAD = []byte("fddp-login-v1")
 
-func (l *loginFlow) start(w http.ResponseWriter, r *http.Request) {
+// start sends the browser to the provider; extra are more parameters of the
+// authorization request.
+func (l *loginFlow) start(w http.ResponseWriter, r *http.Request, extra ...oauth2.AuthCodeOption) {
 	if r.Method != http.MethodGet {
 		writeError(w, http.StatusMethodNotAllowed, "method not allowed")
 		return
@@ -158,7 +164,8 @@ func (l *loginFlow) start(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	setCookie(w, loginCookieName, sealed, int(loginCookieTTL/time.Second))
-	http.Redirect(w, r, l.oauth.AuthCodeURL(state, oidc.Nonce(nonce), oauth2.S256ChallengeOption(st.Verifier)), http.StatusFound)
+	opts := append([]oauth2.AuthCodeOption{oidc.Nonce(nonce), oauth2.S256ChallengeOption(st.Verifier)}, extra...)
+	http.Redirect(w, r, l.oauth.AuthCodeURL(state, opts...), http.StatusFound)
 }
 
 func (l *loginFlow) callback(w http.ResponseWriter, r *http.Request) {

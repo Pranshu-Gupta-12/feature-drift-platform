@@ -97,6 +97,13 @@ evidence; `updateAlert` documents the transitions and its 400/404/409
 responses; both human credentials only. The operations were contract-only,
 so no client broke; the dashboard client was regenerated.
 
+**Models page (Task 39E,
+[ADR-0033](../../docs/architecture/ADR-0033-models-page-and-person-uploads.md)).**
+One operation is **added**: `listModelVersions` (`GET /models/{id}/versions`,
+human credentials only). The three batch-upload operations also accept human
+credentials, and `BatchUploadJob` gains `archive_prefix` (null until rows were
+accepted). No client breaks; the dashboard client was regenerated.
+
 **Batch upload (Task 38,
 [ADR-0028](../../docs/architecture/ADR-0028-batch-upload.md)).**
 `registerBatchUpload` describes the implemented API; two operations are

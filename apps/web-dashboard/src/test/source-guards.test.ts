@@ -35,7 +35,7 @@ describe("source guards", () => {
     }
   });
 
-  it("W-15: no hand-written HTTP calls; the API is reached only via exactly eleven generated operations (drift; Task 32: four reprocess-job operations and listBaselines; Task 33: listAlerts and updateAlert; Task 39D: the three drift export operations)", () => {
+  it("W-15: no hand-written HTTP calls; the API is reached only via exactly twenty generated operations (drift; Task 32: four reprocess-job operations and listBaselines; Task 33: listAlerts and updateAlert; Task 39D: the three drift export operations; Task 39E: nine of the Models view)", () => {
     for (const f of handWritten) {
       const src = code(f);
       const rel = relative(SRC, f);
@@ -53,6 +53,13 @@ describe("source guards", () => {
         expect(fetchCalls).toHaveLength(2);
         expect(src.match(/sameOrigin\("[^"]*"\)/g)).toEqual(['sameOrigin("/auth/session")', 'sameOrigin("/auth/logout")']);
         expect(src).not.toMatch(/Authorization|X-Api-Key/);
+      } else if (rel === join("api", "upload.ts")) {
+        // Task 39E: one PUT of the chosen file to the temporary link, with
+        // no cookie and no other credential.
+        expect(fetchCalls).toHaveLength(1);
+        expect(src).toContain('method: "PUT"');
+        expect(src).toContain('credentials: "omit"');
+        expect(src).not.toMatch(/Authorization|X-Api-Key|headers/);
       } else {
         expect(fetchCalls, rel).toHaveLength(0);
       }
@@ -66,7 +73,11 @@ describe("source guards", () => {
         .split(",")
         .map((s) => s.trim())
         .filter((s) => s !== ""),
-    ).toEqual(["cancelReprocessJob", "downloadDriftExport", "exportDriftResults", "getDriftExport", "getDriftTimeSeries", "getReprocessJob", "listAlerts", "listBaselines", "listReprocessJobs", "triggerReprocess", "updateAlert"]);
+    ).toEqual([
+      "cancelReprocessJob", "createBaseline", "createBatchUploadFile", "createModel", "createModelVersion", "downloadDriftExport", "exportDriftResults",
+      "getBaseline", "getBatchUpload", "getDriftExport", "getDriftTimeSeries", "getReprocessJob", "listAlerts", "listBaselines", "listModels", "listModelVersions",
+      "listReprocessJobs", "registerBatchUpload", "triggerReprocess", "updateAlert",
+    ]);
     expect(client.match(/from "\.\/generated\/sdk\.gen"/g)).toHaveLength(1);
     expect(client).toMatch(/getDriftTimeSeries\(\{ client: apiClient\(token\), path, query \}\)/);
     for (const f of handWritten) {
@@ -87,7 +98,7 @@ describe("source guards", () => {
     expect(sdk).toContain("url: '/models/{id}/versions/{version_id}/drift'");
   });
 
-  it("Task 32/33/39D: the generated SDK exposes the operations of the Reprocess jobs and Alerts views and of the results download", () => {
+  it("Task 32/33/39D/39E: the generated SDK exposes the operations of the Reprocess jobs, Alerts and Models views and of the results download", () => {
     const sdk = readFileSync(join(GENERATED, "sdk.gen.ts"), "utf8");
     for (const [op, url] of [
       ["triggerReprocess", "/models/{id}/versions/{version_id}/reprocess"],
@@ -100,6 +111,15 @@ describe("source guards", () => {
       ["exportDriftResults", "/export/drift"],
       ["getDriftExport", "/export/drift/{job_id}"],
       ["downloadDriftExport", "/export/drift/{job_id}/download"],
+      ["listModels", "/models"],
+      ["createModel", "/models"],
+      ["listModelVersions", "/models/{id}/versions"],
+      ["createModelVersion", "/models/{id}/versions"],
+      ["createBatchUploadFile", "/predictions/batch-upload/files"],
+      ["registerBatchUpload", "/predictions/batch-upload"],
+      ["getBatchUpload", "/predictions/batch-upload/{batch_job_id}"],
+      ["createBaseline", "/models/{id}/versions/{version_id}/baselines"],
+      ["getBaseline", "/models/{id}/versions/{version_id}/baselines/{baseline_id}"],
     ]) {
       expect(sdk).toContain(`export const ${op}`);
       expect(sdk).toContain(`url: '${url}'`);

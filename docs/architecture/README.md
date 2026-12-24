@@ -314,3 +314,8 @@ sequentially.
   the EDD and earlier decisions): the dashboard shows the daily accuracy
   metrics up to 90 days back and downloads the CSV files of ADR-0031; daily
   results can be asked for up to 90 days back. No migration. Amends ADR-0004.
+- [`ADR-0033-models-page-and-person-uploads.md`](ADR-0033-models-page-and-person-uploads.md)
+  — **Accepted** (owner, 2026-12-24; Task 39E **complete**; owner decision N1: signed-in owners, admins and ML
+  engineers may upload files, and N2: separate Sign in and Create account): a
+  Models page, picking models by name, normal data as a static baseline. No
+  migration. Amends ADR-0004, ADR-0013, ADR-0014 and ADR-0028.

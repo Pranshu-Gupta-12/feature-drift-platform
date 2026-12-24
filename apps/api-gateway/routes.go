@@ -75,6 +75,8 @@ var builtOperations = []operation{
 	{Method: "GET", Pattern: "/v1/models", Service: "model-registry-service", Accept: acceptOIDC, Resource: resModelVersion, Action: "read"},
 	{Method: "GET", Pattern: "/v1/models/{id}", Service: "model-registry-service", Accept: acceptOIDC, Resource: resModelVersion, Action: "read"},
 	{Method: "POST", Pattern: "/v1/models/{id}/versions", Service: "model-registry-service", Accept: acceptOIDC, Resource: resModelVersion, Action: "create"},
+	// Task 39E (ADR-0033): a model's versions, for the dashboard's Models page.
+	{Method: "GET", Pattern: "/v1/models/{id}/versions", Service: "model-registry-service", Accept: acceptOIDC, Resource: resModelVersion, Action: "read"},
 	{Method: "PATCH", Pattern: "/v1/models/{id}/versions/{version_id}", Service: "model-registry-service", Accept: acceptOIDC, Resource: resModelVersion, Action: "update"},
 	// Task 28 (ADR-0018): reprocess jobs, OIDC only; create and cancel need update.
 	{Method: "POST", Pattern: "/v1/models/{id}/versions/{version_id}/reprocess", Service: "model-registry-service", Accept: acceptOIDC, Resource: resModelVersion, Action: "update"},
@@ -86,14 +88,15 @@ var builtOperations = []operation{
 	// Task 32 (ADR-0022): the version's baselines for the dashboard's reprocess form.
 	{Method: "GET", Pattern: "/v1/models/{id}/versions/{version_id}/baselines", Service: "baseline-service", Accept: acceptOIDC, Resource: resBaseline, Action: "read"},
 	{Method: "GET", Pattern: "/v1/models/{id}/versions/{version_id}/baselines/{baseline_id}", Service: "baseline-service", Accept: acceptOIDC, Resource: resBaseline, Action: "read"},
-	// ingestion-service: API key only, scope "ingest".
+	// ingestion-service: API key with scope "ingest"; batch upload also takes a person.
 	{Method: "POST", Pattern: "/v1/predictions", Service: "ingestion-service", Accept: acceptAPIKey, Scope: scopeIngest},
 	// Task 27 (ADR-0017): delayed labels, same credentials as predictions.
 	{Method: "POST", Pattern: "/v1/ground-truth", Service: "ingestion-service", Accept: acceptAPIKey, Scope: scopeIngest},
-	// Task 38 (ADR-0028): batch upload, same credentials as predictions.
-	{Method: "POST", Pattern: "/v1/predictions/batch-upload/files", Service: "ingestion-service", Accept: acceptAPIKey, Scope: scopeIngest},
-	{Method: "POST", Pattern: "/v1/predictions/batch-upload", Service: "ingestion-service", Accept: acceptAPIKey, Scope: scopeIngest},
-	{Method: "GET", Pattern: "/v1/predictions/batch-upload/{batch_job_id}", Service: "ingestion-service", Accept: acceptAPIKey, Scope: scopeIngest},
+	// Task 38 (ADR-0028): batch upload, same key as predictions; Task 39E
+	// (ADR-0033): or a signed-in person who may create model versions.
+	{Method: "POST", Pattern: "/v1/predictions/batch-upload/files", Service: "ingestion-service", Accept: acceptOIDC | acceptAPIKey, Resource: resModelVersion, Action: "create", Scope: scopeIngest},
+	{Method: "POST", Pattern: "/v1/predictions/batch-upload", Service: "ingestion-service", Accept: acceptOIDC | acceptAPIKey, Resource: resModelVersion, Action: "create", Scope: scopeIngest},
+	{Method: "GET", Pattern: "/v1/predictions/batch-upload/{batch_job_id}", Service: "ingestion-service", Accept: acceptOIDC | acceptAPIKey, Resource: resModelVersion, Action: "create", Scope: scopeIngest},
 	// alert-rule-service: OIDC only.
 	{Method: "POST", Pattern: "/v1/models/{id}/versions/{version_id}/alert-rules", Service: "alert-rule-service", Accept: acceptOIDC, Resource: resAlertRule, Action: "create"},
 	{Method: "GET", Pattern: "/v1/models/{id}/versions/{version_id}/alert-rules", Service: "alert-rule-service", Accept: acceptOIDC, Resource: resAlertRule, Action: "read"},

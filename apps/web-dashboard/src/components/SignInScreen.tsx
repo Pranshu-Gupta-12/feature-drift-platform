@@ -1,10 +1,11 @@
-import { SIGN_IN_PATH } from "../api/session";
+import { CREATE_ACCOUNT_PATH, SIGN_IN_PATH } from "../api/session";
 import type { SignInReason } from "../lib/signin";
 
 /**
  * The signed-out page (production): the API Gateway's browser sign-in
  * starts at /auth/login, which sends the user to the organisation's
- * identity provider and back. The left side shows what the product watches
+ * identity provider and back; "Create account" (Task 39E) goes to the same
+ * provider's sign-up form. The left side shows what the product watches
  * for: a feature's drift trace leaving its baseline and crossing the alert
  * threshold.
  */
@@ -43,11 +44,14 @@ export function SignInScreen({ state, reason = null }: { state: "checking" | "si
         )}
         {state === "signed-out" && (
           <>
-            <p>Sign in, or create an account on the sign-in page: a new account gets its own workspace. Invited by a teammate? Sign up with the invited e-mail address to join their workspace.</p>
+            <p>New here? Create an account: it gets its own workspace. Invited by a teammate? Create it with the invited e-mail address to join their workspace.</p>
             <div className="session" data-testid="session-bar">
               <span className="visually-hidden">You are not signed in.</span>
               <a className="button-link" href={SIGN_IN_PATH}>
                 Sign in
+              </a>
+              <a className="button-link button-link--secondary" href={CREATE_ACCOUNT_PATH}>
+                Create account
               </a>
             </div>
           </>

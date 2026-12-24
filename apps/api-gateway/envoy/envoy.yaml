@@ -241,11 +241,17 @@ static_resources:
                         # origin as the API and the session cookie, owner
                         # decision L5), with security headers: only this
                         # origin's scripts, styles and connections; no
-                        # framing; no type sniffing; no referrer.
+                        # framing; no type sniffing; no referrer. Task 39E
+                        # (ADR-0033): the page also sends a chosen file straight
+                        # to object storage, so connections may go to
+                        # UPLOAD_STORAGE_ORIGIN (this container's environment;
+                        # the origin of the ingestion service's
+                        # BATCH_UPLOAD_S3_PUBLIC_ENDPOINT, or the bucket's own
+                        # host). Unset, Envoy writes "-", which allows nothing.
                         - match: {prefix: /}
                           route: {cluster: web-dashboard, timeout: 15s}
                           response_headers_to_add:
-                            - header: {key: content-security-policy, value: "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src 'self'; font-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'"}
+                            - header: {key: content-security-policy, value: "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src 'self' %ENVIRONMENT(UPLOAD_STORAGE_ORIGIN)%; font-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'"}
                               append_action: OVERWRITE_IF_EXISTS_OR_ADD
                             - header: {key: x-content-type-options, value: nosniff}
                               append_action: OVERWRITE_IF_EXISTS_OR_ADD

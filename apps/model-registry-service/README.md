@@ -24,6 +24,7 @@ third-party router.
 | GET    | `/v1/models`                              | read        |
 | GET    | `/v1/models/{id}`                         | read        |
 | POST   | `/v1/models/{id}/versions`                | create      |
+| GET    | `/v1/models/{id}/versions`                | read (Task 39E; by label, 404 for an unknown model) |
 | PATCH  | `/v1/models/{id}/versions/{version_id}`   | update      |
 | POST   | `/v1/models/{id}/versions/{version_id}/reprocess` | update (Task 28) |
 | GET    | `/v1/models/{id}/versions/{version_id}/reprocess-jobs` | read (Task 28) |
@@ -31,7 +32,7 @@ third-party router.
 | POST   | `/v1/reprocess-jobs/{id}/cancel`          | update (Task 28) |
 
 All match `packages/schema-contracts/openapi/openapi.yaml` exactly (Task
-11 did not modify that contract; Tasks 27 and 28 did).
+11 did not modify that contract; Tasks 27, 28 and 39E did).
 
 ## Authentication and authorization
 

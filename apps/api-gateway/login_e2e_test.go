@@ -19,6 +19,7 @@ package main
 //	                          refresh margin (token lifetime minus margin)
 //	LOGIN_E2E_IDLE            the gateway's SESSION_IDLE_TIMEOUT
 //	LOGIN_E2E_AUTH_LOG        the auth service's log file
+//	LOGIN_E2E_UPLOAD_ORIGIN   Envoy's UPLOAD_STORAGE_ORIGIN (Task 39E)
 //	LOGIN_E2E_SECRETS_OUT     file the suite lists every secret value it saw
 //	                          in (session IDs, codes, states, ID-token hints),
 //	                          so the harness can prove no log holds one
@@ -275,6 +276,7 @@ func TestLoginE2E_DashboardServed(t *testing.T) {
 	}
 	csp := r.header.Get("Content-Security-Policy")
 	if !strings.Contains(csp, "script-src 'self'") || !strings.Contains(csp, "frame-ancestors 'none'") ||
+		!strings.Contains(csp, "connect-src 'self' "+os.Getenv("LOGIN_E2E_UPLOAD_ORIGIN")+";") || // Task 39E
 		r.header.Get("X-Content-Type-Options") != "nosniff" || r.header.Get("X-Frame-Options") != "DENY" {
 		t.Errorf("security headers: CSP %q, nosniff %q, frame %q", csp, r.header.Get("X-Content-Type-Options"), r.header.Get("X-Frame-Options"))
 	}

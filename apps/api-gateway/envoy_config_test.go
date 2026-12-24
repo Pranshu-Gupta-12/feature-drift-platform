@@ -203,7 +203,8 @@ func TestEnvoyConfig_RegexSize(t *testing.T) {
 
 // T24: the dashboard's static files carry the security headers (owner
 // decision L5): a policy that allows only this origin's scripts, styles and
-// connections and no framing, plus nosniff and no referrer. The dashboard
+// connections (Task 39E: and the upload storage's) and no framing, plus
+// nosniff and no referrer. The dashboard
 // route is the last one, so it never shadows an API or auth route.
 func TestEnvoyConfig_DashboardHeaders(t *testing.T) {
 	_, routes := loadEnvoy(t)
@@ -222,7 +223,7 @@ func TestEnvoyConfig_DashboardHeaders(t *testing.T) {
 		h[strings.ToLower(x.Header.Key)] = x.Header.Value
 	}
 	csp := h["content-security-policy"]
-	for _, want := range []string{"default-src 'self'", "script-src 'self'", "style-src 'self'", "connect-src 'self'",
+	for _, want := range []string{"default-src 'self'", "script-src 'self'", "style-src 'self'", "connect-src 'self' %ENVIRONMENT(UPLOAD_STORAGE_ORIGIN)%;",
 		"object-src 'none'", "base-uri 'none'", "frame-ancestors 'none'"} {
 		if !strings.Contains(csp, want) {
 			t.Errorf("content-security-policy lacks %q: %q", want, csp)

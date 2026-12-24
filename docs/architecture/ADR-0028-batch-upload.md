@@ -12,6 +12,8 @@ ADR-0012, ADR-0013, ADR-0015, ADR-0020); scope note
 migration `0038`; the API Gateway's route table and Envoy routes.
 **Amends:** ADR-0012 (one login, one table), ADR-0013 (41 built operations),
 ADR-0018 F7 (batch upload was left as its own later task).
+**Amended by:** ADR-0033 (Task 39E): signed-in people may use the
+three operations too, and a job names where its rows are archived.
 **Related:** EDD §13.1, §17.2 (`predictions.raw`), §24; ADR-0020 (worker
 definer functions); ADR-0027 (usage counts events).
 

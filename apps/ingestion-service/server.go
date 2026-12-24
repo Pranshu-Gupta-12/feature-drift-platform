@@ -8,9 +8,8 @@ import (
 
 // newServer wires the Task 12 route (and, Task 27, POST /v1/ground-truth; Task 38, batch upload) behind the shared
 // auth-middleware. In production auth is the APIKeyAuthenticator
-// (X-Api-Key, openapi.yaml's ApiKeyAuth); there is no OIDC and no RBAC
-// check here — predictions are not an RBAC resource in
-// packages/rbac-policy.
+// (X-Api-Key, openapi.yaml's ApiKeyAuth) and, Task 39E, a signed-in
+// person's bearer token for batch upload only; auth.go holds the rules.
 func newServer(h *handlers, auth authmiddleware.Authenticator) http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("POST /v1/predictions", h.IngestPredictions)

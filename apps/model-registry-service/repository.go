@@ -55,6 +55,9 @@ type Repository interface {
 	ListModels(ctx context.Context, tenantID string) ([]Model, error)
 	GetModel(ctx context.Context, tenantID, id string) (*Model, error)
 	CreateModelVersion(ctx context.Context, tenantID, modelID, versionLabel string, featureSchema, predictionSchema, performanceSpec json.RawMessage) (*ModelVersion, error)
+	// ListModelVersions (Task 39E) returns a model's versions by label;
+	// ErrParentNotFound when the model is not the tenant's.
+	ListModelVersions(ctx context.Context, tenantID, modelID string) ([]ModelVersion, error)
 	UpdateModelVersionStatus(ctx context.Context, tenantID, modelID, versionID, status string) (*ModelVersion, error)
 	// SetModelVersionPerformanceSpec (Task 27) validates spec against the
 	// stored prediction_schema (a *specInvalidError if it does not fit) and

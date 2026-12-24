@@ -5,9 +5,11 @@ import { AccuracyView } from "./components/AccuracyView";
 import { AlertsView } from "./components/AlertsView";
 import { DriftQuery, type JobRef } from "./components/DriftQuery";
 import { Icon } from "./components/Icons";
+import { ModelsView } from "./components/ModelsView";
 import { ReprocessView } from "./components/ReprocessView";
 import { SessionBar } from "./components/SessionBar";
 import { SignInScreen } from "./components/SignInScreen";
+import { useCatalog } from "./components/useCatalog";
 import { signInReason } from "./lib/signin";
 import { VersionPicker } from "./components/VersionPicker";
 import { panelId, tabId, ViewTabs, type View } from "./components/ViewTabs";
@@ -19,13 +21,13 @@ import { DEFAULT_JOB_RESOLUTION, initialFormState, type QueryFormState } from ".
  * Task 32 (ADR-0022) adds a second view, Reprocess jobs, switched by tabs;
  * the model and version IDs are shared by the views. Task 33 (ADR-0023)
  * adds a third, Alerts; Task 39D (ADR-0032) Accuracy and the results
- * download.
+ * download; Task 39E (ADR-0033) Models, and picking a model by its name.
  *
  * Authentication: the API Gateway's browser login (Task 24, ADR-0014), in
  * development too (the dev server forwards /auth and /v1 to a gateway or
  * the local mock). The page and the API share one origin; the session is
  * an HttpOnly cookie the dashboard never sees, sent with every /v1 call.
- * Sign in is a link to /auth/login; sign out posts to /auth/logout and then
+ * Sign in is a link to /auth/login, Create account to /auth/register; sign out posts to /auth/logout and then
  * goes to the provider's end-session URL.
  */
 export function App({ navigate = (url: string) => window.location.assign(url) }: { navigate?: (url: string) => void }) {
@@ -67,6 +69,7 @@ function SignedInApp({ navigate }: { navigate: (url: string) => void }) {
 }
 
 const VIEW_TEXT: Record<View, { title: string; lead: string }> = {
+  models: { title: "Models", lead: "Add your model, show what normal data looks like, then upload new data to compare. Your model runs in your own system; only its inputs and answers come here." },
   drift: { title: "Drift", lead: "How far each feature has moved from its baseline, per 5-minute window or per day." },
   accuracy: { title: "Accuracy", lead: "How good the predictions were, day by day, once the true outcomes are known." },
   reprocess: { title: "Reprocess jobs", lead: "Recompute past days against another baseline. Results stay apart from the live series." },
@@ -81,8 +84,8 @@ interface WorkspaceProps {
 }
 
 /**
- * The app shell and its views (Tasks 32, 33, 39D): Drift, Accuracy, Reprocess
- * jobs and Alerts, switched in the sidebar. All views stay mounted so switching keeps
+ * The app shell and its views (Tasks 32, 33, 39D, 39E): Models, Drift,
+ * Accuracy, Reprocess jobs and Alerts, switched in the sidebar. All views stay mounted so switching keeps
  * their state; only the shown one is visible, and the Reprocess view polls
  * only while it is shown.
  */
@@ -92,6 +95,13 @@ function Workspace({ token, role, topbar, onUnauthorized }: WorkspaceProps) {
   const [form, setForm] = useState<QueryFormState>(initialFormState);
   const [job, setJob] = useState<JobRef | null>(null);
   const [driftLoading, setDriftLoading] = useState(false);
+  const [uploading, setUploading] = useState(false);
+  const catalog = useCatalog(token, form.modelId, onUnauthorized);
+
+  const pick = (ids: { modelId: string; versionId: string }) => {
+    setForm((f) => ({ ...f, ...ids }));
+    if (job && (ids.modelId !== form.modelId || ids.versionId !== form.versionId)) setJob(null);
+  };
 
   const viewResults = (j: ReprocessJob) => {
     setForm((f) => ({ ...f, resolution: DEFAULT_JOB_RESOLUTION }));
@@ -136,12 +146,24 @@ function Workspace({ token, role, topbar, onUnauthorized }: WorkspaceProps) {
           <VersionPicker
             modelId={form.modelId}
             versionId={form.versionId}
-            disabled={driftLoading}
-            onChange={(ids) => {
-              setForm((f) => ({ ...f, ...ids }));
-              if (job && (ids.modelId !== form.modelId || ids.versionId !== form.versionId)) setJob(null);
-            }}
+            catalog={catalog}
+            disabled={driftLoading || uploading}
+            onChange={pick}
           />
+          {panel(
+            "models",
+            <ModelsView
+              token={token}
+              role={role}
+              modelId={form.modelId}
+              versionId={form.versionId}
+              catalog={catalog}
+              active={view === "models"}
+              onPick={pick}
+              onUploading={setUploading}
+              onUnauthorized={onUnauthorized}
+            />,
+          )}
           {panel(
             "drift",
             <DriftQuery

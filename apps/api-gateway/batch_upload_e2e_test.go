@@ -212,7 +212,7 @@ func TestBatchUploadE2E_FilesCrashAndIsolation(t *testing.T) {
 	if _, err := e.db.Exec(context.Background(), `INSERT INTO api_keys (tenant_id, hashed_key, scopes) VALUES ($1::uuid, $2, '{query:read}')`, a.tenant, hex.EncodeToString(hash[:])); err != nil {
 		t.Fatal(err)
 	}
-	for who, h := range map[string]map[string]string{"read-only key": {"X-Api-Key": reader}, "a person": owner[a.tenant], "nobody": nil} {
+	for who, h := range map[string]map[string]string{"read-only key": {"X-Api-Key": reader}, "a viewer": e.bearer(t, a.tenant, "viewer"), "nobody": nil} {
 		for _, op := range [][2]string{{"POST", batchUploadPath + "/files"}, {"POST", batchUploadPath}, {"GET", batchUploadPath + "/" + id}} {
 			if r := e.send(t, op[0], op[1], h, nil); (r.status != 401 && r.status != 403) || r.upstream {
 				t.Errorf("%s, %s %s: %d upstream %v", who, op[0], op[1], r.status, r.upstream)

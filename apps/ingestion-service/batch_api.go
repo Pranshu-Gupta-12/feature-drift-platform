@@ -3,7 +3,7 @@ package main
 // Task 38 (ADR-0028): batch upload, the API half. A customer asks for an
 // upload link, PUTs a CSV or Parquet file to the platform's own object
 // store, registers the pointer, and reads the job's result. The tenant is
-// always the API key's; a pointer is accepted only inside that tenant's own
+// always the caller's (an API key's or, Task 39E, a signed-in person's); a pointer is accepted only inside that tenant's own
 // upload area, so nothing outside it is ever read.
 
 import (
@@ -91,6 +91,7 @@ type batchJobBody struct {
 	CreatedAt      time.Time       `json:"created_at"`
 	StartedAt      *time.Time      `json:"started_at"`
 	FinishedAt     *time.Time      `json:"finished_at"`
+	ArchivePrefix  *string         `json:"archive_prefix"`
 }
 
 // begin applies the checks every batch operation shares and returns the
@@ -101,7 +102,7 @@ func (h *handlers) beginBatch(w http.ResponseWriter, r *http.Request) string {
 		writeError(w, http.StatusUnauthorized, "unauthorized")
 		return ""
 	}
-	if !hasScope(principal.Scopes, ingestScope) {
+	if !mayUpload(h.rbac, principal) {
 		writeError(w, http.StatusForbidden, "forbidden")
 		return ""
 	}
@@ -297,7 +298,25 @@ func (h *handlers) GetBatchUpload(w http.ResponseWriter, r *http.Request) {
 		BatchJobID: j.ID, ModelID: j.ModelID, ModelVersionID: j.ModelVersionID, Status: j.Status,
 		RowsAccepted: j.RowsAccepted, RowsRejected: j.RowsRejected, Errors: j.Errors, ErrorCode: j.ErrorCode,
 		CreatedAt: j.CreatedAt.UTC(), StartedAt: utc(j.StartedAt), FinishedAt: utc(j.FinishedAt),
+		ArchivePrefix: archivePrefix(h.batch.cfg.ArchiveBucket, tenantID, j),
 	})
+}
+
+// archivePrefix (Task 39E) names where a completed job's accepted rows are
+// archived, as a static baseline's reference_pointer: the archive's folder
+// of the day the rows were sent, or of the whole workspace when the job ran
+// across midnight UTC. The worker stamps rows between started_at and
+// finished_at; the minute on either side allows for clocks that differ.
+func archivePrefix(bucket, tenantID string, j *batchJobRow) *string {
+	if j.Status != "completed" || j.RowsAccepted < 1 || j.StartedAt == nil || j.FinishedAt == nil {
+		return nil
+	}
+	p := "s3://" + bucket + "/tenant_id=" + tenantID + "/"
+	from, to := j.StartedAt.UTC().Add(-time.Minute).Format(time.DateOnly), j.FinishedAt.UTC().Add(time.Minute).Format(time.DateOnly)
+	if from == to {
+		p += "date=" + from + "/"
+	}
+	return &p
 }
 
 func utc(t *time.Time) *time.Time {

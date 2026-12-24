@@ -21,7 +21,9 @@ G3): the gateway is a first check, not a replacement, and forwards the
 original credential.
 
 **Browser login (Task 24, ADR-0014):** the auth service also serves
-`/auth/login`, `/auth/callback`, `/auth/session` and `/auth/logout` (OIDC
+`/auth/login`, `/auth/register` (Task 39E: the same sign-in, but with
+`prompt=create` the provider opens its sign-up form; its realm must allow
+sign-up), `/auth/callback`, `/auth/session` and `/auth/logout` (OIDC
 authorization code with PKCE) and keeps each signed-in user's tokens in a
 server-side session in Redis, sealed with AES-256-GCM; the browser holds only
 an `HttpOnly` session cookie. For a request with that cookie the auth service
@@ -67,7 +69,11 @@ ingestion service's `registerBatchUpload` and the two new
 `createBatchUploadFile` and `getBatchUpload`, API key only, scope `ingest`,
 making 41 built; Task 39C built the query service's three new export
 operations, `exportDriftResults`, `getDriftExport` and `downloadDriftExport`,
-OIDC only, read on `model/model_version`, making 44 built), and the 3 contract-only operations; tests keep it equal to
+OIDC only, read on `model/model_version`, making 44 built; Task 39E built the
+model registry's new `listModelVersions`, OIDC only, read on
+`model/model_version`, making 45 built, and lets a signed-in person with
+`create` on `model/model_version` use the three batch-upload operations as
+well as an API key), and the 3 contract-only operations; tests keep it equal to
 `packages/schema-contracts/openapi/openapi.yaml` and to Envoy's routes.
 
 ## Configuration (auth service)
@@ -113,7 +119,11 @@ interface, access logs without credentials or query strings. `/auth/*` goes
 to the auth service; every other path outside `/v1` goes to the
 `web-dashboard` cluster (any static file server with the dashboard build)
 with a strict `Content-Security-Policy`, `nosniff`, `X-Frame-Options: DENY`
-and no referrer. The auth service runs next to Envoy (`127.0.0.1:8080`);
+and no referrer. The page may connect to its own origin and to the origin in
+Envoy's environment variable `UPLOAD_STORAGE_ORIGIN` (Task 39E, ADR-0033), for
+example `https://uploads.example.com`: the address the upload links point to
+(`BATCH_UPLOAD_S3_PUBLIC_ENDPOINT` of the ingestion service). Unset, browsers
+block file uploads from the page; the rest works. The auth service runs next to Envoy (`127.0.0.1:8080`);
 the services are addressed by name (`<service>:8080`).
 
 ## Tests

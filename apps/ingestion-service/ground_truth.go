@@ -124,8 +124,8 @@ func (h *handlers) SubmitGroundTruth(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusInternalServerError, "internal error")
 		return
 	}
-	if !hasScope(principal.Scopes, ingestScope) {
-		writeError(w, http.StatusForbidden, "forbidden")
+	if code, msg := refuseIngest(principal); code != 0 {
+		writeError(w, code, msg)
 		return
 	}
 	if h.labels == nil {

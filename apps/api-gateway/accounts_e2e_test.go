@@ -86,12 +86,12 @@ var (
 )
 
 // start runs /auth/login and returns the sign-in cookie and Keycloak's URL.
-func (e *accountsE2E) start(t *testing.T) (*http.Cookie, string) {
+func (e *accountsE2E) start(t *testing.T, path string) (*http.Cookie, string) {
 	t.Helper()
-	r := e.do(t, "GET", e.url+"/auth/login", nil, "")
+	r := e.do(t, "GET", e.url+path, nil, "")
 	lc := cookieFrom(r, loginCookieName)
 	if r.status != 302 || lc == nil {
-		t.Fatalf("/auth/login: %d", r.status)
+		t.Fatalf("%s: %d", path, r.status)
 	}
 	return lc, r.header.Get("Location")
 }
@@ -111,13 +111,15 @@ func (e *accountsE2E) callback(t *testing.T, cb string, lc *http.Cookie) e2eResp
 	return r
 }
 
-// signUp fills Keycloak's own sign-up form (the registrations endpoint with
-// the gateway's authorization request) and visits the callback.
+// signUp takes the dashboard's "Create account" path (Task 39E:
+// /auth/register), fills Keycloak's own sign-up form and visits the callback.
 func (e *accountsE2E) signUp(t *testing.T, p *person, first string) e2eResp {
 	t.Helper()
-	lc, authURL := e.start(t)
-	regURL := strings.Replace(authURL, "/protocol/openid-connect/auth?", "/protocol/openid-connect/registrations?", 1)
+	lc, regURL := e.start(t, "/auth/register")
 	page := e.kcDo(t, "GET", regURL, nil, p.jar)
+	for i := 0; i < 3 && page.status == 302 && !strings.HasPrefix(page.header.Get("Location"), e.url); i++ {
+		page = e.kcDo(t, "GET", page.header.Get("Location"), nil, p.jar) // within Keycloak
+	}
 	m := registrationAction.FindStringSubmatch(page.body)
 	if page.status != 200 || m == nil {
 		t.Fatalf("Keycloak sign-up page: %d, form found %v (page %q)", page.status, m != nil, pageTitle.FindStringSubmatch(page.body))
@@ -136,7 +138,7 @@ func (e *accountsE2E) signUp(t *testing.T, p *person, first string) e2eResp {
 // signInAgain signs in with an existing Keycloak session or the sign-in form.
 func (e *accountsE2E) signInAgain(t *testing.T, p *person) e2eResp {
 	t.Helper()
-	lc, authURL := e.start(t)
+	lc, authURL := e.start(t, "/auth/login")
 	page := e.kcDo(t, "GET", authURL, nil, p.jar)
 	if page.status == 302 {
 		return e.callback(t, page.header.Get("Location"), lc)

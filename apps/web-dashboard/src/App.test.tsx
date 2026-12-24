@@ -21,6 +21,8 @@ function signedIn(api: (req: Request) => Response | Promise<Response>) {
       if (new URL(req.url).pathname === "/auth/session") {
         return new Response(JSON.stringify(ALICE), { status: 200, headers: { "Content-Type": "application/json" } });
       }
+      // Task 39E: the picker's names are asked for on every page; not what these tests are about.
+      if (new URL(req.url).pathname === "/v1/models") return new Response("[]", { status: 200, headers: { "Content-Type": "application/json" } });
       return fn(req);
     }),
   );
@@ -288,7 +290,7 @@ describe("App (production mode)", () => {
   it("L-5: a 401 from /v1 (the session ended) returns to Sign in", async () => {
     routeFetch({
       "/auth/session": session(SIGNED_IN),
-      "/v1/": () => new Response("unauthorized\n", { status: 401, headers: { "Content-Type": "text/plain" } }),
+      "/v1/models/": () => new Response("unauthorized\n", { status: 401, headers: { "Content-Type": "text/plain" } }),
     });
     render(<App navigate={vi.fn()} />);
     await screen.findByTestId("session-bar");
@@ -297,6 +299,18 @@ describe("App (production mode)", () => {
     fireEvent.click(screen.getByRole("button", { name: "Query" }));
     expect(await screen.findByRole("link", { name: "Sign in" })).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Query" })).toBeNull();
+  });
+
+  it("T39E: a 401 while the names load returns to Sign in; any other failure leaves the IDs usable", async () => {
+    routeFetch({ "/auth/session": session(SIGNED_IN), "/v1/models": () => new Response("unauthorized", { status: 401 }) });
+    const { unmount } = render(<App navigate={vi.fn()} />);
+    expect(await screen.findByRole("link", { name: "Sign in" })).toBeTruthy();
+    unmount();
+    routeFetch({ "/auth/session": session(SIGNED_IN), "/v1/models": () => new Response("x", { status: 503 }) });
+    render(<App navigate={vi.fn()} />);
+    expect(await screen.findByText("The names could not be loaded. You can still use the IDs.")).toBeTruthy();
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect((screen.getByLabelText("Model ID") as HTMLInputElement).disabled).toBe(false);
   });
 
   it.each([

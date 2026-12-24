@@ -6,14 +6,18 @@ predictions and delayed ground-truth labels, measures data drift and concept
 drift continuously and nightly, raises alerts, notifies people, and lets them
 acknowledge and resolve those alerts in a web dashboard.
 
-**Status:** Tasks 0–39D are complete and verified. Every run of the
+**Status:** Tasks 0–39E are complete and verified. Every run of the
 verification pipeline starts the real stack (PostgreSQL, TimescaleDB, Kafka,
-Redis, MinIO, Temporal, Keycloak, Envoy) and checks **594 requirements; the
+Redis, MinIO, Temporal, Keycloak, Envoy) and checks **607 requirements; the
 latest run passed with 0 failures** — see [How it is tested](#how-it-is-tested).
 It has not been deployed to a production environment.
 
 ## What it does
 
+- **Add a model in the dashboard:** name it, list its inputs and outputs, upload
+  a file of normal data, then files of new data to compare with it. The model
+  itself runs in your own system; the platform only receives its inputs and
+  answers.
 - **Ingest** prediction events and delayed ground-truth labels through an API
   (machine API keys), with per-tenant rate limits.
 - **Upload files in bulk:** a whole CSV or Parquet file of predictions goes
@@ -42,8 +46,8 @@ It has not been deployed to a production environment.
 - **Act** in the dashboard: drift charts, daily accuracy charts for up to 90
   days, results as a CSV download, reprocessing jobs, and an alerts inbox to
   acknowledge and resolve alerts.
-- **Sign up and manage a team:** people sign up through Keycloak and get their
-  own workspace; owners invite teammates by e-mail, change their roles and
+- **Sign up and manage a team:** people create an account through Keycloak and
+  get their own workspace; owners invite teammates by e-mail, change their roles and
   remove them. Passwords stay in Keycloak; the platform keeps who belongs to
   which workspace with which role.
 - **Manage API keys and settings:** owners and admins create, rotate and
@@ -103,7 +107,7 @@ flowchart LR
   AUTH -. sign-in lookup .-> RBAC
   RBAC -. tenant and role .-> KC
   ING -->|predictions.raw<br/>ground_truth.raw| K
-  SDK -->|CSV · Parquet files<br/>temporary link| S3
+  SDK & UI -->|CSV · Parquet files<br/>temporary link| S3
   S3 -. uploaded files .-> ING
   K --> ARC --> S3
   K --> STR --> TS
@@ -129,7 +133,7 @@ flowchart LR
 The full design is in
 [`docs/architecture/Feature_Drift_Detection_Platform_EDD.md`](docs/architecture/Feature_Drift_Detection_Platform_EDD.md),
 and every significant decision is recorded as an ADR in
-[`docs/architecture/`](docs/architecture/README.md) (ADR-0001 to ADR-0032).
+[`docs/architecture/`](docs/architecture/README.md) (ADR-0001 to ADR-0033).
 
 ## Engineering highlights
 
@@ -190,7 +194,7 @@ verification pipeline,
 [`fddp-task20-verify`](https://github.com/Pranshu-Gupta-12/fddp-task20-verify)
 ([runs](https://github.com/Pranshu-Gupta-12/fddp-task20-verify/actions)),
 builds this code, starts the real infrastructure and evaluates a checklist of
-**594 requirements** across Tasks 0–39D, including end-to-end scenarios such as:
+**607 requirements** across Tasks 0–39E, including end-to-end scenarios such as:
 
 - a breach raises an alert, the webhook is notified, a user acknowledges and
   resolves it through the gateway, and the next breach opens a new alert;
@@ -216,6 +220,9 @@ builds this code, starts the real infrastructure and evaluates a checklist of
   then exported by a background worker and downloaded, for the owner only;
 - the usage meter killed mid-run and every event delivered again, with the
   counts still exact and the measured storage equal to the real file sizes;
+- a model added by a signed-in person, a file sent to the object store from the
+  page's address, and a baseline that holds exactly its accepted rows; a viewer
+  and another workspace refused;
 - a 200,000-row file uploaded and the worker killed in the middle of it: every
   row arrives, with at most one small block sent twice.
 

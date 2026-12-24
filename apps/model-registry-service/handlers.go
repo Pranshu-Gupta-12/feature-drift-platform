@@ -199,6 +199,34 @@ func (h *handlers) CreateModelVersion(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusCreated, version)
 }
 
+// ListModelVersions handles GET /v1/models/{id}/versions (Task 39E).
+func (h *handlers) ListModelVersions(w http.ResponseWriter, r *http.Request) {
+	principal, ok := principalOrUnauthorized(w, r)
+	if !ok {
+		return
+	}
+	if !h.authorize(w, principal, actionRead) {
+		return
+	}
+
+	modelID := r.PathValue("id")
+	if !isValidUUID(modelID) {
+		writeValidationError(w, fieldError{Field: "id", Message: "id must be a valid UUID"})
+		return
+	}
+
+	versions, err := h.repo.ListModelVersions(r.Context(), principal.TenantID, modelID)
+	if err != nil {
+		if errors.Is(err, ErrParentNotFound) {
+			writeError(w, http.StatusNotFound, "model not found")
+			return
+		}
+		writeError(w, http.StatusInternalServerError, "internal error")
+		return
+	}
+	writeJSON(w, http.StatusOK, versions)
+}
+
 // UpdateModelVersion handles PATCH /v1/models/{id}/versions/{version_id}.
 func (h *handlers) UpdateModelVersion(w http.ResponseWriter, r *http.Request) {
 	principal, ok := principalOrUnauthorized(w, r)

@@ -1,9 +1,11 @@
 // Stroke icons drawn for this dashboard (24×24 grid). Decorative: the text
 // beside them, or the button's label, carries the meaning.
 
-export type IconName = "drift" | "accuracy" | "jobs" | "alerts" | "sidebar";
+export type IconName = "models" | "drift" | "accuracy" | "jobs" | "alerts" | "sidebar";
 
 const PATHS: Record<IconName, string[]> = {
+  // a box: something you add
+  models: ["M12 3l8 4.5v9L12 21l-8-4.5v-9z", "M4 7.5l8 4.5 8-4.5", "M12 12v9"],
   // a trace leaving its baseline
   drift: ["M3 17h4l3-4 3 2 4-7 4 2", "M3 21h18"],
   // a target

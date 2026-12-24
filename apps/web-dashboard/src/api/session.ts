@@ -6,6 +6,8 @@
 // or sent from here.
 
 export const SIGN_IN_PATH = "/auth/login";
+/** Task 39E (ADR-0033): the same sign-in, but the provider opens its sign-up form. */
+export const CREATE_ACCOUNT_PATH = "/auth/register";
 
 export interface SessionInfo {
   subject: string;

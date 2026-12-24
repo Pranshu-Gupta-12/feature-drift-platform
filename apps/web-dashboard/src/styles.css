@@ -1007,3 +1007,81 @@ caption {
   flex-wrap: wrap;
   gap: var(--space-3) var(--space-5);
 }
+
+/* picking a model by name; the IDs stay available (Task 39E) */
+.version-picker > .note,
+.version-picker > details {
+  grid-column: 1 / -1;
+  margin: 0;
+}
+.version-ids {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: var(--space-4);
+  margin-top: var(--space-3);
+}
+
+/* models view (Task 39E) */
+.card {
+  margin: 0 0 var(--space-4);
+  padding: var(--space-4) var(--space-5) var(--space-5);
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-2);
+}
+.card h3,
+details.card > summary {
+  font: 600 var(--text-lg) / 1.3 var(--font-display);
+}
+details.card {
+  padding-bottom: var(--space-4);
+}
+.card p {
+  margin: var(--space-2) 0;
+  max-width: 72ch;
+}
+.card pre {
+  margin: var(--space-2) 0;
+  padding: var(--space-3);
+  overflow-x: auto;
+  background: var(--paper);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-1);
+  font-size: var(--text-sm);
+}
+.card form {
+  display: grid;
+  gap: var(--space-4);
+  max-width: 720px;
+  margin-top: var(--space-3);
+}
+.card form > button,
+.columns > button {
+  justify-self: start;
+  align-self: start;
+}
+.columns {
+  flex-direction: column;
+}
+.column {
+  display: grid;
+  grid-template-columns: 1fr 1fr auto;
+  gap: var(--space-2) var(--space-3);
+  align-items: end;
+}
+.column > .inline {
+  grid-column: 1 / -1;
+}
+.button-link--secondary {
+  background: transparent;
+  color: var(--trace);
+  box-shadow: inset 0 0 0 1px var(--trace);
+}
+@media (max-width: 559px) {
+  .column {
+    grid-template-columns: 1fr;
+  }
+  .column > button {
+    justify-self: start;
+  }
+}

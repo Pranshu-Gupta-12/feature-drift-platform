@@ -51,6 +51,21 @@ operations, with `exportDriftResults`, `getDriftExport` and
 `downloadDriftExport`. Not included: comparing versions, a list of past
 downloads.
 
+**Task 39E (Models page,
+[ADR-0033](../../docs/architecture/ADR-0033-models-page-and-person-uploads.md);
+complete, owner 2026-12-24).** A first tab, **Models**: add a model and a
+version (inputs, outputs, which outputs are scored), see the exact header line
+a file needs, upload normal data (the page waits until its rows are archived
+and makes a static baseline from them) and then new data. New data waits for
+the next 5-minute window, so that normal and new rows are never compared
+together. Viewers see models only. On every view the model and version are
+picked **by name**; IDs still work ("Use IDs instead"). The API calls are
+exactly twenty generated operations; the chosen file goes straight to the
+object store with the temporary link (`src/api/upload.ts`), the one request to
+another origin, without cookies. The signed-out page offers **Sign in** and
+**Create account** (`/auth/register`). Not included: editing or deleting
+models, a test in a real browser in CI.
+
 ## Stack
 
 - React 19, TypeScript (`strict`), Vite; Vitest + Testing Library +
@@ -80,8 +95,9 @@ downloads.
   provider's end-session URL, only if it is an http(s) URL). `/v1` calls carry
   the gateway's `HttpOnly` session cookie and **no** `Authorization` header;
   the dashboard never sees a token. A 401 returns to Sign in. The two `/auth`
-  requests (`src/api/session.ts`) are the only hand-written HTTP calls; the
-  source guards allow exactly those.
+  requests (`src/api/session.ts`) and the file upload (`src/api/upload.ts`,
+  Task 39E) are the only hand-written HTTP calls; the source guards allow
+  exactly those.
 - **Sign-up and sign-in reasons (Task 34, [ADR-0024](../../docs/architecture/ADR-0024-accounts-and-sign-up.md)):**
   the sign-in screen says that a new account (made on the identity provider's
   sign-in page) gets its own workspace. When the gateway sends the browser back
@@ -90,6 +106,7 @@ downloads.
   Sign in (`src/lib/signin.ts`); any other value is ignored.
 - **Styles** live in `src/styles.css`, not an inline `<style>`: the gateway's
   `Content-Security-Policy` allows only this origin's scripts and styles.
+  Requests may also go to the upload store (`UPLOAD_STORAGE_ORIGIN`).
 - **Development uses the same sign-in.** There is no token field: `npm run
   dev` forwards `/auth` and `/v1` to `QUERY_SERVICE_URL` (an API Gateway, or
   a local mock), so development shows the same sign-in page and session as
@@ -114,13 +131,13 @@ QUERY_SERVICE_URL=http://localhost:8080 npm run dev   # proxies /v1 to the Query
 ```
 
 The API base is `/v1` on the page's own origin: the Vite dev server
-proxies it to the Query Service, so the service needs no CORS. Enter a
-model ID, a version ID (there is no listing endpoint in EDD §24), a window
+proxies it to the Query Service, so the service needs no CORS. Pick a
+model and a version by name, or enter their IDs, then a window
 (1h / 24h / 7d — raw 5-minute data, at most 7 days), optional feature
 names (one per line) and metric types.
 
-The Reprocess jobs view (Task 32) calls the Model Registry and the Baseline
-Service, which the dev proxy does not reach (it sends all of `/v1` to
+The Reprocess jobs view (Task 32), the Models view and the names (Task 39E)
+call other services, which the dev proxy does not reach (it sends all of `/v1` to
 `QUERY_SERVICE_URL`). To try it locally, point `QUERY_SERVICE_URL` at an
 API Gateway (Envoy) that routes every `/v1` operation; in production the
 gateway serves it all.

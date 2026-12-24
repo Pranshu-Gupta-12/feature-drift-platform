@@ -46,6 +46,8 @@ function stub(routes: Record<string, Handler>) {
       if (new URL(req.url).pathname === "/auth/session" && !routes["GET /auth/session"]) {
         return json({ subject: "alice", tenant_id: "11111111-1111-4111-8111-111111111111", role: "ml_engineer", expires_at: "2026-12-30T00:00:00Z" });
       }
+      // Task 39E: the picker's names are asked for on every page; not what these tests are about.
+      if (new URL(req.url).pathname === "/v1/models") return new Response("[]", { status: 200, headers: { "Content-Type": "application/json" } });
       seen.push(req);
       const path = new URL(req.url).pathname;
       const key = `${req.method} ${path.startsWith("/v1/alerts/") ? "/v1/alerts/:id" : path}`;

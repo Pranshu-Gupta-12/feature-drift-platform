@@ -22,7 +22,9 @@ labels for concept drift, and produces them to `ground_truth.raw` (see below).
 
 ## Batch upload (Task 38)
 
-API key, scope `ingest`, as for predictions; the tenant is always the key's.
+API key, scope `ingest`, as for predictions, or since Task 39E (ADR-0033) a signed-in person whose
+role has `create` on `model/model_version` (owner, admin, ML engineer); the tenant is always the
+caller's. Predictions and labels stay with API keys.
 
 1. `POST /v1/predictions/batch-upload/files` `{format: csv|parquet, size_bytes}` → 201 with a
    `pointer`, an `upload_url` and `expires_at`. The link takes one PUT target of exactly that size
@@ -32,7 +34,10 @@ API key, scope `ingest`, as for predictions; the tenant is always the key's.
    `batch_job_id`. Only a pointer inside the caller's own upload area is accepted. The same file again
    returns the same job. At most 10 unfinished files per workspace (429).
 4. `GET /v1/predictions/batch-upload/{batch_job_id}` → status, accepted and rejected rows, the first
-   20 problems (row, column, reason; never a value).
+   20 problems (row, column, reason; never a value) and `archive_prefix`: where the archival worker
+   stores the accepted rows (the UTC day they were processed on, or the tenant's whole archive when
+   the job ran over midnight), for a static baseline's `reference_pointer`. Rows arrive there about a
+   minute later, next to the tenant's other rows of that day.
 
 **File format:** one row is one prediction. Columns: `features.<name>`, `prediction.<name>`, optional
 `ground_truth.<name>`; every declared column must be there and no other. An empty CSV cell or a Parquet
@@ -55,10 +60,16 @@ includes that block twice). A file is deleted when its job ends, and any upload 
 | `BATCH_UPLOAD_S3_PUBLIC_ENDPOINT` | `S3_ENDPOINT`; the address customers reach the store at |
 | `BATCH_UPLOAD_LINK_TTL` | `15m` |
 | `BATCH_UPLOAD_MAX_BYTES` / `BATCH_UPLOAD_MAX_ROWS` / `BATCH_UPLOAD_MAX_OPEN_JOBS` | 100 MiB / `1000000` / `10` |
+| `ARCHIVE_BUCKET` | `fddp-raw-predictions`; as the archival worker's, used only to name `archive_prefix` |
+| `OIDC_ISSUER_URL`, `OIDC_CLIENT_ID`, `OIDC_TENANT_CLAIM` / `_ROLE_CLAIM` / `_SCOPE_CLAIM` | — (API keys only); as the other services |
 | `BATCH_UPLOAD_POSTGRES_USER` / `_PASSWORD` | `fddp_batch_upload` / — |
 | `BATCH_UPLOAD_LEASE` / `BATCH_UPLOAD_BLOCK_ROWS` / `BATCH_UPLOAD_POLL_INTERVAL` | `2m` / `500` / `2s` |
 
-Not included: bulk labels, a dashboard screen, own timestamps, files in a customer's own bucket.
+**Uploads from the dashboard (Task 39E):** the browser sends the file to the store itself, so the
+upload bucket needs a CORS rule that allows `PUT` from the dashboard's origin, and Envoy must name the
+store (`UPLOAD_STORAGE_ORIGIN`, see `apps/api-gateway`). Both are deployment settings.
+
+Not included: bulk labels, own timestamps, files in a customer's own bucket.
 
 ## API — `POST /v1/ground-truth` (Task 27)
 

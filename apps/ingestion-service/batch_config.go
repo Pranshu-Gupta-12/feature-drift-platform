@@ -18,6 +18,7 @@ import (
 //	BATCH_UPLOAD_ENABLED                  the three API operations (default false)
 //	BATCH_UPLOAD_WORKER_ENABLED           the worker (default false)
 //	BATCH_UPLOAD_BUCKET                   default fddp-batch-uploads (its own bucket)
+//	ARCHIVE_BUCKET                        where the archival worker keeps rows (default fddp-raw-predictions), shown as archive_prefix
 //	S3_ENDPOINT / S3_REGION / S3_ACCESS_KEY_ID / S3_SECRET_ACCESS_KEY / S3_FORCE_PATH_STYLE
 //	BATCH_UPLOAD_S3_PUBLIC_ENDPOINT       the store's address as customers reach it (default S3_ENDPOINT)
 //	BATCH_UPLOAD_LINK_TTL                 1m to 1h, default 15m
@@ -31,9 +32,9 @@ import (
 type batchConfig struct {
 	IngestAPI, API, Worker bool
 
-	Bucket, S3Endpoint, S3PublicEndpoint, S3Region string
-	AccessKeyID, SecretAccessKey                   string // credentials: never logged
-	ForcePathStyle                                 bool
+	Bucket, ArchiveBucket, S3Endpoint, S3PublicEndpoint, S3Region string
+	AccessKeyID, SecretAccessKey                                  string // credentials: never logged
+	ForcePathStyle                                                bool
 
 	LinkTTL     time.Duration
 	MaxBytes    int64
@@ -109,6 +110,10 @@ func batchConfigFromEnv(getenv func(string) string) (batchConfig, error) {
 	c.Bucket = get("BATCH_UPLOAD_BUCKET", "fddp-batch-uploads")
 	if !bucketPattern.MatchString(c.Bucket) {
 		errs = append(errs, errors.New("BATCH_UPLOAD_BUCKET is not a valid bucket name"))
+	}
+	c.ArchiveBucket = get("ARCHIVE_BUCKET", "fddp-raw-predictions")
+	if !bucketPattern.MatchString(c.ArchiveBucket) {
+		errs = append(errs, errors.New("ARCHIVE_BUCKET is not a valid bucket name"))
 	}
 	c.S3Endpoint = endpoint("S3_ENDPOINT", "")
 	c.S3PublicEndpoint = endpoint("BATCH_UPLOAD_S3_PUBLIC_ENDPOINT", c.S3Endpoint)

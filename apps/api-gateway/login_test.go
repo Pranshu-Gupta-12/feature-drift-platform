@@ -457,6 +457,44 @@ func TestLogin_CallbackRefusals(t *testing.T) {
 	}
 }
 
+// T39E: "Create account" is the same sign-in, with the provider asked for
+// its sign-up form (prompt=create); "Sign in" does not ask for it.
+func TestLogin_CreateAccount(t *testing.T) {
+	e := newLoginEnv(t, 60*time.Second)
+	query := func(path string) (url.Values, *http.Cookie) {
+		rec := send(t, e.h, "GET", path, nil)
+		u, err := url.Parse(rec.Header().Get("Location"))
+		if rec.Code != 302 || err != nil || u.Path != "/authorize" {
+			t.Fatalf("%s: %d %q", path, rec.Code, rec.Header().Get("Location"))
+		}
+		return u.Query(), cookieNamed(t, rec, loginCookieName)
+	}
+	in, _ := query("/auth/login")
+	up, lc := query("/auth/register")
+	assertGatewayCookie(t, lc, 600)
+	if in.Has("prompt") || len(up["prompt"]) != 1 || up.Get("prompt") != "create" {
+		t.Fatalf("prompt: sign in %q, create account %q", in["prompt"], up["prompt"])
+	}
+	for _, p := range []string{"client_id", "redirect_uri", "scope", "response_type", "code_challenge_method"} {
+		if in.Get(p) == "" || in.Get(p) != up.Get(p) {
+			t.Errorf("%s differs: %q, %q", p, in.Get(p), up.Get(p))
+		}
+	}
+	for _, p := range []string{"state", "nonce", "code_challenge"} {
+		if up.Get(p) == "" || in.Get(p) == up.Get(p) {
+			t.Errorf("%s is missing or not fresh", p)
+		}
+	}
+	code, state := e.fp.authorize(t, e.fp.issuer+"/authorize?"+up.Encode(), "new-person", testTenant, "owner")
+	cb := send(t, e.h, "GET", "/auth/callback?code="+url.QueryEscape(code)+"&state="+url.QueryEscape(state), nil, lc)
+	if cb.Code != 303 || cookieNamed(t, cb, sessionCookieName).Value == "" {
+		t.Fatalf("callback after signing up: %d", cb.Code)
+	}
+	if r := send(t, e.h, "POST", "/auth/register", nil); r.Code != 405 {
+		t.Errorf("POST /auth/register: %d", r.Code)
+	}
+}
+
 // T24: a session cookie present at sign-in is discarded and a new ID issued.
 func TestLogin_NoSessionFixation(t *testing.T) {
 	e := newLoginEnv(t, 60*time.Second)

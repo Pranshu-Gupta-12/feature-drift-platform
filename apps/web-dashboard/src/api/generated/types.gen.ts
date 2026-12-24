@@ -245,6 +245,11 @@ export type BatchUploadJob = {
     created_at: string;
     started_at: string | null;
     finished_at: string | null;
+    /**
+     * Task 39E: where the finished job's accepted rows are archived, as a `reference_pointer` for a static baseline. The archive is written a little later (by default within about a minute). Null unless the job has completed with at least one accepted row.
+     *
+     */
+    archive_prefix: string | null;
 };
 
 export type GroundTruthSubmission = {
@@ -699,6 +704,33 @@ export type GetModelResponses = {
 
 export type GetModelResponse = GetModelResponses[keyof GetModelResponses];
 
+export type ListModelVersionsData = {
+    body?: never;
+    path: {
+        id: string;
+    };
+    query?: never;
+    url: '/models/{id}/versions';
+};
+
+export type ListModelVersionsErrors = {
+    /**
+     * Model not found
+     */
+    404: Error;
+};
+
+export type ListModelVersionsError = ListModelVersionsErrors[keyof ListModelVersionsErrors];
+
+export type ListModelVersionsResponses = {
+    /**
+     * The model's versions
+     */
+    200: Array<ModelVersion>;
+};
+
+export type ListModelVersionsResponse = ListModelVersionsResponses[keyof ListModelVersionsResponses];
+
 export type CreateModelVersionData = {
     body: ModelVersionCreateRequest;
     path: {
@@ -849,11 +881,11 @@ export type RegisterBatchUploadErrors = {
      */
     400: ValidationError;
     /**
-     * Missing, unknown or revoked API key
+     * Missing or invalid credential
      */
     401: unknown;
     /**
-     * The key does not carry the `ingest` scope
+     * The key does not carry the `ingest` scope, or the person's role may not upload
      */
     403: unknown;
     /**
@@ -898,11 +930,11 @@ export type CreateBatchUploadFileErrors = {
      */
     400: ValidationError;
     /**
-     * Missing, unknown or revoked API key
+     * Missing or invalid credential
      */
     401: unknown;
     /**
-     * The key does not carry the `ingest` scope
+     * The key does not carry the `ingest` scope, or the person's role may not upload
      */
     403: unknown;
     /**
@@ -933,11 +965,11 @@ export type GetBatchUploadData = {
 
 export type GetBatchUploadErrors = {
     /**
-     * Missing, unknown or revoked API key
+     * Missing or invalid credential
      */
     401: unknown;
     /**
-     * The key does not carry the `ingest` scope
+     * The key does not carry the `ingest` scope, or the person's role may not upload
      */
     403: unknown;
     /**

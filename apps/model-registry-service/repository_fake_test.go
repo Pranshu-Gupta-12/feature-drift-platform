@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"sort"
 	"sync"
 
 	"github.com/google/uuid"
@@ -97,6 +98,23 @@ func (f *fakeRepository) CreateModelVersion(ctx context.Context, tenantID, model
 	}
 	f.versions[v.ID] = v
 	return &v, nil
+}
+
+func (f *fakeRepository) ListModelVersions(ctx context.Context, tenantID, modelID string) ([]ModelVersion, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	m, ok := f.models[modelID]
+	if !ok || m.TenantID != tenantID {
+		return nil, ErrParentNotFound
+	}
+	out := make([]ModelVersion, 0)
+	for _, v := range f.versions {
+		if v.ModelID == modelID {
+			out = append(out, v)
+		}
+	}
+	sort.Slice(out, func(i, j int) bool { return out[i].VersionLabel < out[j].VersionLabel })
+	return out, nil
 }
 
 func (f *fakeRepository) UpdateModelVersionStatus(ctx context.Context, tenantID, modelID, versionID, status string) (*ModelVersion, error) {

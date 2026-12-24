@@ -77,6 +77,30 @@ paths:
               schema: { $ref: "#/components/schemas/Model" }
 
   /models/{id}/versions:
+    get:
+      tags: [Model Registry]
+      summary: List the versions of a model
+      operationId: listModelVersions
+      description: >
+        All versions of one model, by label, as `createModelVersion` returns
+        them (Task 39E). Human credentials only (RBAC read).
+      security:
+        - BearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/ModelId"
+      responses:
+        "200":
+          description: The model's versions
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/ModelVersion" }
+        "404":
+          description: Model not found
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
     post:
       tags: [Model Registry]
       summary: Register a model version + feature schema
@@ -225,6 +249,11 @@ paths:
       tags: [Ingestion]
       summary: Register an uploaded batch file for async processing
       operationId: registerBatchUpload
+      # Task 39E (ADR-0033): an API key with scope ingest, or a signed-in
+      # person who may create model versions.
+      security:
+        - ApiKeyAuth: []
+        - BearerAuth: []
       description: >
         Task 38 (ADR-0028). Queues a file that was uploaded with a link from
         `createBatchUploadFile`. One row is one prediction; columns are named
@@ -252,9 +281,9 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/ValidationError" }
         "401":
-          description: Missing, unknown or revoked API key
+          description: Missing or invalid credential
         "403":
-          description: The key does not carry the `ingest` scope
+          description: The key does not carry the `ingest` scope, or the person's role may not upload
         "404":
           description: The model version is not one of the caller's
           content:
@@ -281,6 +310,11 @@ paths:
       tags: [Ingestion]
       summary: Get a temporary link to upload a batch file
       operationId: createBatchUploadFile
+      # Task 39E (ADR-0033): an API key with scope ingest, or a signed-in
+      # person who may create model versions.
+      security:
+        - ApiKeyAuth: []
+        - BearerAuth: []
       description: >
         Task 38 (ADR-0028). Returns a link to PUT one CSV or Parquet file of
         exactly `size_bytes` bytes to the platform's own object storage, and
@@ -305,9 +339,9 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/ValidationError" }
         "401":
-          description: Missing, unknown or revoked API key
+          description: Missing or invalid credential
         "403":
-          description: The key does not carry the `ingest` scope
+          description: The key does not carry the `ingest` scope, or the person's role may not upload
         "503":
           description: Batch upload is not enabled or temporarily unavailable
           content:
@@ -319,6 +353,11 @@ paths:
       tags: [Ingestion]
       summary: Get a batch upload's progress and result
       operationId: getBatchUpload
+      # Task 39E (ADR-0033): an API key with scope ingest, or a signed-in
+      # person who may create model versions.
+      security:
+        - ApiKeyAuth: []
+        - BearerAuth: []
       description: >
         Task 38 (ADR-0028). The job's status, how many rows were accepted and
         rejected so far, and the first 20 problems. Another workspace's or a
@@ -335,9 +374,9 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/BatchUploadJob" }
         "401":
-          description: Missing, unknown or revoked API key
+          description: Missing or invalid credential
         "403":
-          description: The key does not carry the `ingest` scope
+          description: The key does not carry the `ingest` scope, or the person's role may not upload
         "404":
           description: No such job in the caller's workspace
           content:
@@ -2177,7 +2216,7 @@ components:
 
     BatchUploadJob:
       type: object
-      required: [batch_job_id, model_id, model_version_id, status, rows_accepted, rows_rejected, errors, error_code, created_at, started_at, finished_at]
+      required: [batch_job_id, model_id, model_version_id, status, rows_accepted, rows_rejected, errors, error_code, created_at, started_at, finished_at, archive_prefix]
       properties:
         batch_job_id: { type: string, format: uuid }
         model_id: { type: string, format: uuid }
@@ -2211,6 +2250,14 @@ components:
         created_at: { type: string, format: date-time }
         started_at: { type: string, format: date-time, nullable: true }
         finished_at: { type: string, format: date-time, nullable: true }
+        archive_prefix:
+          type: string
+          nullable: true
+          description: >
+            Task 39E: where the finished job's accepted rows are archived, as
+            a `reference_pointer` for a static baseline. The archive is
+            written a little later (by default within about a minute). Null
+            unless the job has completed with at least one accepted row.
 
     GroundTruthSubmission:
       type: object

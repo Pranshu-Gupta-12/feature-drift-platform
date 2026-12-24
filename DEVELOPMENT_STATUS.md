@@ -1,6 +1,6 @@
 # Feature Drift Detection Platform — Monorepo
 
-> **Build log.** This file is the task-by-task development record (Tasks 0–39D),
+> **Build log.** This file is the task-by-task development record (Tasks 0–39E),
 > kept as written during development. Some "not yet" items further down were
 > built in later tasks; the current overview is the top-level [README](README.md).
 
@@ -212,6 +212,14 @@ days back, and a "Download results" part for the CSV files of Task 39C. For
 this, daily results can be asked for up to 90 days back; finer results stay at
 7 days. No migration. Not included: comparing versions, alert limits on the
 charts. **Complete** (owner, 2026-12-24).
+
+**Task 39E** (Models page, ADR-0033): a signed-in owner, admin or ML engineer
+adds a model and a version on the dashboard, uploads a file of normal data and
+then files of new data to compare with it; every view picks the model by name.
+The platform never runs the model: it only receives its inputs and answers.
+The signed-out page has separate "Sign in" and "Create account" buttons. No
+migration. Not included: editing or deleting models, a page for alert limits.
+**Complete** (owner, 2026-12-24).
 
 What exists:
 

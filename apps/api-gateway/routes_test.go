@@ -78,8 +78,9 @@ func TestRouteTable_MatchesContract(t *testing.T) {
 	// Task 37: getUsage moved from contract-only to built.
 	// Task 38: registerBatchUpload moved to built, two were added.
 	// Task 39C: the three drift export operations were added.
-	if len(builtOperations) != 44 || len(contractOnlyOperations) != 3 {
-		t.Fatalf("built %d, contract-only %d; want 44 and 3", len(builtOperations), len(contractOnlyOperations))
+	// Task 39E: listModelVersions was added.
+	if len(builtOperations) != 45 || len(contractOnlyOperations) != 3 {
+		t.Fatalf("built %d, contract-only %d; want 45 and 3", len(builtOperations), len(contractOnlyOperations))
 	}
 }
 
@@ -91,6 +92,7 @@ func TestMatchRoute(t *testing.T) {
 	}{
 		{"GET", "/v1/models", routeBuilt, "model-registry-service"},
 		{"POST", "/v1/models/m1/versions", routeBuilt, "model-registry-service"},
+		{"GET", "/v1/models/m1/versions", routeBuilt, "model-registry-service"}, // Task 39E
 		{"GET", "/v1/models/m1/versions/v1/baselines/b1", routeBuilt, "baseline-service"},
 		{"GET", "/v1/models/m1/versions/v1/baselines", routeBuilt, "baseline-service"}, // Task 32
 		{"GET", "/v1/models/m1/versions/v1/alert-rules", routeBuilt, "alert-rule-service"},

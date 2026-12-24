@@ -23,6 +23,8 @@ func newServer(h *handlers, auth authmiddleware.Authenticator) http.Handler {
 	mux.HandleFunc("GET /v1/models", h.ListModels)
 	mux.HandleFunc("GET /v1/models/{id}", h.GetModel)
 	mux.HandleFunc("POST /v1/models/{id}/versions", h.CreateModelVersion)
+	// Task 39E (ADR-0033): the versions of a model, for the Models page.
+	mux.HandleFunc("GET /v1/models/{id}/versions", h.ListModelVersions)
 	mux.HandleFunc("PATCH /v1/models/{id}/versions/{version_id}", h.UpdateModelVersion)
 	// Task 28 (ADR-0018): reprocess jobs.
 	mux.HandleFunc("POST /v1/models/{id}/versions/{version_id}/reprocess", h.TriggerReprocess)

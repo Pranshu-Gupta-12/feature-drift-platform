@@ -23,10 +23,10 @@ work — see "What's deferred" below.
 
 ## What's here
 
-- **`policy.yaml`** — the 5 roles × 9 resource types × granted actions
+- **`policy.yaml`** — the 5 roles × 10 resource types × granted actions
   matrix: the six resource types exactly as EDD §23 draws them, plus
-  `notification_channel` (Task 20), `tenant` (Task 35) and `audit_log`
-  (Task 36) — see "Recorded deviation" below. Any `(role, resource)` pair not
+  `notification_channel` (Task 20), `tenant` (Task 35), `audit_log`
+  (Task 36) and `training_setting` (Task 43) — see "Recorded deviation" below. Any `(role, resource)` pair not
   listed is an implicit **deny** — there is no wildcard, and roles do
   **not** inherit from one another (Owner's grants are listed in full,
   independently, not as "Admin plus more").
@@ -162,3 +162,19 @@ list, the status and the download → `read` and the export request →
 
 Audit entries are never changed or deleted (append-only, ADR-0006). See
 [ADR-0026](../../docs/architecture/ADR-0026-audit-log-api.md).
+
+## Recorded deviation: `training_setting` (Task 43, ADR-0035)
+
+Whether the workspace lets FDDP train a model on its stored data (`GET` /
+`PATCH /v1/training-setting`) has no node in EDD §23. Owners and admins decide;
+whoever may start or see a repair may read it:
+
+| Role | `training_setting` |
+|---|---|
+| owner, admin | read, update |
+| ml_engineer, viewer | read |
+| billing_admin | none (implicit deny) |
+
+Repairs themselves use `model/model_version` (read, and update to start, decide
+and download). Grants on the other nine resources are unchanged; see
+[ADR-0035](../../docs/architecture/ADR-0035-model-repair.md).

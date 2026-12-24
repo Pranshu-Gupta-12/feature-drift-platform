@@ -1124,6 +1124,81 @@ caption {
   margin-top: var(--space-5);
 }
 
+/* ---------- repair ---------- */
+
+.repair {
+  margin-top: var(--space-7);
+}
+.repair > .note {
+  margin: 0 0 var(--space-6);
+}
+.repair > .reprocess-start,
+.repair > .reprocess-jobs {
+  margin-top: 0;
+}
+.repair > .reprocess-jobs,
+.repair-result {
+  padding-top: 28px;
+  border-top: 1px solid var(--ink);
+}
+.repair-result {
+  margin-top: var(--space-7);
+}
+.repair-result > h2 {
+  max-width: 34ch;
+}
+.repair-result p {
+  max-width: 76ch;
+}
+.repair-result form {
+  display: grid;
+  gap: var(--space-4);
+  max-width: 440px;
+  margin-top: var(--space-6);
+}
+.repair-result .note {
+  margin: 0;
+}
+.table-scroll {
+  margin: var(--space-6) 0;
+  overflow-x: auto;
+}
+.table-scroll table {
+  min-width: 640px;
+  font-size: var(--text-md);
+}
+.table-scroll tbody th {
+  border-bottom-color: var(--line);
+  font-weight: 400;
+}
+/* the measure that decides */
+.table-scroll .decides th,
+.table-scroll .decides td {
+  font-weight: 600;
+}
+.better {
+  display: block;
+  color: var(--ok);
+  font-size: var(--text-sm);
+}
+.repair-next h3 {
+  margin-top: var(--space-6);
+}
+.repair-next ol {
+  max-width: 76ch;
+  margin: var(--space-3) 0 var(--space-5);
+  padding-left: 22px;
+}
+.repair-next button + .note {
+  margin-top: var(--space-3);
+}
+.next-step {
+  margin: var(--space-6) 0 0;
+}
+.jobs td[data-label="Actions"] button + .text-button {
+  margin-left: var(--space-4);
+}
+
 /* ---------- sign-in ---------- */
 
 .signin-lead {

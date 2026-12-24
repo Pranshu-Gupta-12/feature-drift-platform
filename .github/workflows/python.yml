@@ -78,7 +78,9 @@ jobs:
             pip install --disable-pip-version-check ../../packages/drift-engine
           fi
           if [ -f pyproject.toml ]; then
-            pip install --disable-pip-version-check .
+            # Task 43: with the training tools, or the batch worker's repair tests are skipped.
+            extras=""; [ "${{ matrix.project }}" != "workers/batch-worker" ] || extras="[repair]"
+            pip install --disable-pip-version-check ".$extras"
           elif [ -f requirements.txt ]; then
             pip install --disable-pip-version-check -r requirements.txt
           fi

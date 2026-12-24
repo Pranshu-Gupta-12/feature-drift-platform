@@ -108,8 +108,8 @@ describe("Alerts view (signed in)", () => {
     expect(rows[0]!.textContent).toContain("0.42 (rule ≥ 0.25)");
     expect(rows[0]!.textContent).toContain("3 breaches");
     expect(rows[0]!.textContent).toContain("12-20 10:15");
-    expect(within(rows[0]!).getAllByRole("button").map((b) => b.textContent)).toEqual(["Acknowledge", "Resolve"]);
-    expect(within(rows[1]!).getAllByRole("button").map((b) => b.textContent)).toEqual(["Resolve"]);
+    expect(within(rows[0]!).getAllByRole("button").map((b) => b.textContent)).toEqual(["Acknowledge", "Resolve", "Repair"]);
+    expect(within(rows[1]!).getAllByRole("button").map((b) => b.textContent)).toEqual(["Resolve", "Repair"]);
     expect(rows[1]!.textContent).toContain(hostile);
     expect(within(rows[2]!).queryAllByRole("button")).toHaveLength(0);
     expect(rows[2]!.textContent).toContain("resolved 12-20 11:00");

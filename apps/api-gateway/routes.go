@@ -65,6 +65,7 @@ const (
 	resAPIKey       = "api_key"              // rbac-service (Task 35)
 	resAuditLog     = "audit_log"            // audit-service (Task 36)
 	resBilling      = "billing/invoice"      // billing-service (Task 37)
+	resTraining     = "training_setting"     // model-registry-service (Task 43)
 	scopeIngest     = "ingest"               // ingestion-service
 	scopeQueryRead  = "query:read"           // query-service
 )
@@ -83,6 +84,15 @@ var builtOperations = []operation{
 	{Method: "GET", Pattern: "/v1/models/{id}/versions/{version_id}/reprocess-jobs", Service: "model-registry-service", Accept: acceptOIDC, Resource: resModelVersion, Action: "read"},
 	{Method: "GET", Pattern: "/v1/reprocess-jobs/{id}", Service: "model-registry-service", Accept: acceptOIDC, Resource: resModelVersion, Action: "read"},
 	{Method: "POST", Pattern: "/v1/reprocess-jobs/{id}/cancel", Service: "model-registry-service", Accept: acceptOIDC, Resource: resModelVersion, Action: "update"},
+	// Task 43 (ADR-0035): model repairs, OIDC only; the download needs update too.
+	{Method: "POST", Pattern: "/v1/models/{id}/versions/{version_id}/repairs", Service: "model-registry-service", Accept: acceptOIDC, Resource: resModelVersion, Action: "update"},
+	{Method: "GET", Pattern: "/v1/models/{id}/versions/{version_id}/repairs", Service: "model-registry-service", Accept: acceptOIDC, Resource: resModelVersion, Action: "read"},
+	{Method: "GET", Pattern: "/v1/repairs/{id}", Service: "model-registry-service", Accept: acceptOIDC, Resource: resModelVersion, Action: "read"},
+	{Method: "POST", Pattern: "/v1/repairs/{id}/approve", Service: "model-registry-service", Accept: acceptOIDC, Resource: resModelVersion, Action: "update"},
+	{Method: "POST", Pattern: "/v1/repairs/{id}/reject", Service: "model-registry-service", Accept: acceptOIDC, Resource: resModelVersion, Action: "update"},
+	{Method: "GET", Pattern: "/v1/repairs/{id}/model", Service: "model-registry-service", Accept: acceptOIDC, Resource: resModelVersion, Action: "update"},
+	{Method: "GET", Pattern: "/v1/training-setting", Service: "model-registry-service", Accept: acceptOIDC, Resource: resTraining, Action: "read"},
+	{Method: "PATCH", Pattern: "/v1/training-setting", Service: "model-registry-service", Accept: acceptOIDC, Resource: resTraining, Action: "update"},
 	// baseline-service: OIDC only.
 	{Method: "POST", Pattern: "/v1/models/{id}/versions/{version_id}/baselines", Service: "baseline-service", Accept: acceptOIDC, Resource: resBaseline, Action: "create"},
 	// Task 32 (ADR-0022): the version's baselines for the dashboard's reprocess form.

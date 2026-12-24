@@ -262,3 +262,42 @@ class ReprocessStore:
         with self._metrics._connect() as conn:
             row = conn.execute("SELECT public.metrics_reprocess_purge(%s::uuid[])", (job_ids,)).fetchone()
         return int(row[0])
+
+
+class RepairStore:
+    """The job functions of migration 0042 (SECURITY DEFINER, no table privilege)."""
+
+    def __init__(self, conninfo: dict[str, Any]):
+        self._conninfo = conninfo
+
+    def _call(self, sql: str, args: tuple[Any, ...]) -> tuple[Any, ...] | None:
+        try:
+            with psycopg.connect(**self._conninfo) as conn:
+                return conn.execute(sql, args).fetchone()
+        except psycopg.OperationalError as e:
+            raise _transient(e) from None
+
+    def claim(self, stale_seconds: int):
+        from .repair_job import Job
+
+        row = self._call("SELECT id::text, tenant_id::text, model_version_id::text, from_day::text, to_day::text, "
+                         "target, costs, attempt FROM repair_claim(%s)", (stale_seconds,))
+        return None if row is None else Job(*row)
+
+    def inputs(self, job_id: str, attempt: int) -> tuple[Any, Any, int | None] | None:
+        """(feature_schema, performance_spec, raw_archive_days); None: the job is lost."""
+        return self._call("SELECT feature_schema, performance_spec, raw_archive_days FROM repair_inputs(%s::uuid, %s)",
+                          (job_id, attempt))
+
+    def heartbeat(self, job_id: str, attempt: int) -> bool:
+        return bool(self._call("SELECT repair_heartbeat(%s::uuid, %s)", (job_id, attempt))[0])
+
+    def finish(self, job_id: str, attempt: int, result: Mapping[str, Any], file: bytes | None) -> bool:
+        return bool(self._call("SELECT repair_finish(%s::uuid, %s, %s::jsonb, %s::bytea)",
+                               (job_id, attempt, json.dumps(result, allow_nan=False), file))[0])
+
+    def fail(self, job_id: str, attempt: int, code: str) -> bool:
+        return bool(self._call("SELECT repair_fail(%s::uuid, %s, %s)", (job_id, attempt, code))[0])
+
+    def purge(self) -> int:
+        return int(self._call("SELECT repair_purge()", ())[0])

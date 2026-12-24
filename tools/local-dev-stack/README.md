@@ -62,6 +62,13 @@ hours before the first start larger amounts and other shops begin to appear. The
 earlier day is written straight into the queue, so that the first chart is not
 empty; everything after it goes through the gateway with an API key.
 
+**Repair (Task 43):** three more invented models, one of each kind:
+`sample-late-payment` (yes or no), `sample-support-topic` (one of several groups)
+and `sample-house-price` (a number). Each has ten days of answers whose pattern
+changed after the first day, on purpose and strongly, so that a better model can be
+found. On the Repair page allow training, pick one and start; it takes seconds to
+a minute.
+
 **Default or everything:** by default the Accuracy and Reprocess jobs pages open
 but have no results. `--profile full` adds Temporal, the nightly batch (run once
 at the start for the last two days), reprocess jobs, the audit log and usage,

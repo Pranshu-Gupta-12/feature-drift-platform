@@ -29,7 +29,7 @@ for one line (D9).
 Drift, results download, Alerts and their e-mail. `--profile full` adds five:
 Temporal, the nightly batch worker, the backfill worker, the audit service and
 the billing service (usage), and runs the nightly batch once for the last two
-days.
+days. Task 43 (ADR-0035) adds the repair worker to the default: 24 and 29 parts.
 
 **D3 — nothing is bypassed (L3):** the real gateway, sign-in, database logins and
 tenant assertions. Every service gets its own login, as in ADR-0012. Only the

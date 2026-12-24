@@ -35,7 +35,7 @@ describe("source guards", () => {
     }
   });
 
-  it("W-15: no hand-written HTTP calls; the API is reached only via exactly twenty generated operations (drift; Task 32: four reprocess-job operations and listBaselines; Task 33: listAlerts and updateAlert; Task 39D: the three drift export operations; Task 39E: nine of the Models view)", () => {
+  it("W-15: no hand-written HTTP calls; the API is reached only via exactly twenty-eight generated operations (drift; Task 32: four reprocess-job operations and listBaselines; Task 33: listAlerts and updateAlert; Task 39D: the three drift export operations; Task 39E: nine of the Models view)", () => {
     for (const f of handWritten) {
       const src = code(f);
       const rel = relative(SRC, f);
@@ -74,9 +74,9 @@ describe("source guards", () => {
         .map((s) => s.trim())
         .filter((s) => s !== ""),
     ).toEqual([
-      "cancelReprocessJob", "createBaseline", "createBatchUploadFile", "createModel", "createModelVersion", "downloadDriftExport", "exportDriftResults",
-      "getBaseline", "getBatchUpload", "getDriftExport", "getDriftTimeSeries", "getReprocessJob", "listAlerts", "listBaselines", "listModels", "listModelVersions",
-      "listReprocessJobs", "registerBatchUpload", "triggerReprocess", "updateAlert",
+      "approveRepair", "cancelReprocessJob", "createBaseline", "createBatchUploadFile", "createModel", "createModelVersion", "createRepair", "downloadDriftExport", "downloadRepairModel", "exportDriftResults",
+      "getBaseline", "getBatchUpload", "getDriftExport", "getDriftTimeSeries", "getRepair", "getReprocessJob", "getTrainingSetting", "listAlerts", "listBaselines", "listModels", "listModelVersions", "listRepairs",
+      "listReprocessJobs", "registerBatchUpload", "rejectRepair", "triggerReprocess", "updateAlert", "updateTrainingSetting",
     ]);
     expect(client.match(/from "\.\/generated\/sdk\.gen"/g)).toHaveLength(1);
     expect(client).toMatch(/getDriftTimeSeries\(\{ client: apiClient\(token\), path, query \}\)/);

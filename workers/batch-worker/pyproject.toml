@@ -20,6 +20,14 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
+# Task 43: only the repair-worker command needs these. Pinned: the file check
+# (ADR-0035) was proven with these versions.
+repair = [
+    "scikit-learn==1.10.0",
+    "skl2onnx==1.21.0",
+    "onnx==1.24.0",
+    "onnxruntime==1.32.0",
+]
 test = [
     "pytest>=8",
 ]

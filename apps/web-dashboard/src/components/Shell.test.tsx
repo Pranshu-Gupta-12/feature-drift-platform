@@ -21,6 +21,8 @@ describe("app shell (signed in)", () => {
     fireEvent.keyDown(screen.getByRole("tab", { name: "Drift" }), { key: "ArrowRight" });
     expect(screen.getByRole("heading", { level: 2, name: "Accuracy" })).toBeTruthy();
     fireEvent.keyDown(screen.getByRole("tab", { name: "Accuracy" }), { key: "ArrowRight" });
+    expect(screen.getByRole("heading", { level: 2, name: "Repair" })).toBeTruthy();
+    fireEvent.keyDown(screen.getByRole("tab", { name: "Repair" }), { key: "ArrowRight" });
     expect(screen.getByRole("heading", { level: 2, name: "Reprocess jobs" })).toBeTruthy();
     fireEvent.keyDown(screen.getByRole("tab", { name: "Reprocess jobs" }), { key: "ArrowRight" });
     expect(screen.getByRole("heading", { level: 2, name: "Alerts" })).toBeTruthy();
@@ -32,7 +34,7 @@ describe("app shell (signed in)", () => {
     const { container } = render(<App />);
     await screen.findByTestId("session-bar");
     expect(screen.getByRole("heading", { level: 1, name: "Feature Drift" })).toBeTruthy();
-    expect(screen.getAllByRole("tab").map((t) => t.textContent)).toEqual(["Models", "Drift", "Accuracy", "Reprocess jobs", "Alerts"]);
+    expect(screen.getAllByRole("tab").map((t) => t.textContent)).toEqual(["Models", "Drift", "Accuracy", "Repair", "Reprocess jobs", "Alerts"]);
     expect(container.querySelector("svg.art")!.getAttribute("aria-hidden")).toBe("true");
   });
 

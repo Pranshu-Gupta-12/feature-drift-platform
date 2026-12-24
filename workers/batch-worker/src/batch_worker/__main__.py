@@ -16,6 +16,9 @@
   starts (or, after a restart, resumes) their workflows. Logins
   fddp_backfill and fddp_metrics_backfill by default.
 - ``backfill-purge``: start BackfillPurge now and wait.
+- ``repair-worker`` (Task 43): claims model repairs one at a time, trains and
+  compares; no Temporal, login fddp_repair by default. Needs the ``repair``
+  extra; until SIGINT/SIGTERM.
 
 Exit codes: 0 done, 1 failed, 2 invalid configuration, 3 already running.
 """
@@ -30,10 +33,11 @@ import logging
 import os
 import signal
 import sys
+import threading
 import uuid
 from concurrent.futures import ThreadPoolExecutor
 
-from .config import Config, ConfigError, load
+from .config import Config, ConfigError, load, load_repair
 
 
 def _deps(cfg: Config):
@@ -235,6 +239,24 @@ async def run_purge(cfg: Config) -> int:
     return 0
 
 
+def run_repair_worker(env) -> int:
+    from .archive import ArchiveReader, s3_filesystem
+    from .db import RepairStore
+    from .repair_job import serve
+
+    log = logging.getLogger("batch-worker")
+    cfg = load_repair(env)
+    log.info("starting the repair worker (%s)", cfg.summary())
+    archive = ArchiveReader(s3_filesystem(cfg.s3_endpoint, cfg.s3_region, cfg.access_key_id,
+                                          cfg.secret_access_key), cfg.bucket)
+    stop = threading.Event()
+    for sig in (signal.SIGINT, signal.SIGTERM):
+        signal.signal(sig, lambda *_: stop.set())
+    serve(RepairStore(cfg.pg), archive, stop, lookback_days=cfg.label_lookback_days,
+          poll_seconds=cfg.poll_seconds, stale_seconds=cfg.stale_seconds)
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(prog="batch_worker")
     sub = ap.add_subparsers(dest="cmd", required=True)
@@ -251,10 +273,13 @@ def main(argv: list[str] | None = None) -> int:
     c.add_argument("--day", required=True)
     sub.add_parser("backfill-worker")
     sub.add_parser("backfill-purge")
+    sub.add_parser("repair-worker")
     args = ap.parse_args(argv)
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
     log = logging.getLogger("batch-worker")
     try:
+        if args.cmd == "repair-worker":
+            return run_repair_worker(os.environ)
         cfg = load(os.environ, backfill=args.cmd.startswith("backfill"))
     except ConfigError as e:
         log.error("%s", e)

@@ -29,6 +29,7 @@ tags:
   - name: Audit & Compliance
   - name: Billing/Usage
   - name: Backfill
+  - name: Model Repair
   - name: Platform
 
 paths:
@@ -1867,6 +1868,303 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/Error" }
 
+  # ---- Model repair (Task 43, ADR-0035) ----
+  /models/{id}/versions/{version_id}/repairs:
+    post:
+      tags: [Model Repair]
+      summary: Try to repair a model version
+      operationId: createRepair
+      description: >
+        Queues a repair: a new model is trained on the version's stored
+        inputs whose correct answers are known, for one performance_spec
+        target, and compared with the current model on the newest of those
+        rows, which the training did not see. Nothing changes until a person
+        approves the result. The workspace must allow training on its stored
+        data. A tenant has at most one running and three waiting repairs; a
+        repair covers at most 92 days. Human credentials only (RBAC
+        `model/model_version` update).
+      security:
+        - BearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/ModelId"
+        - $ref: "#/components/parameters/ModelVersionId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/RepairRequest" }
+      responses:
+        "202":
+          description: Repair accepted (status pending)
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Repair" }
+        "400":
+          description: Invalid days, target or costs
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ValidationError" }
+        "401":
+          description: Missing or invalid credentials
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "403":
+          description: Authenticated but not authorized
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "404":
+          description: Model version not found (identical for another tenant's)
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "409":
+          description: The version has no performance_spec, or training on stored data is off
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "429":
+          description: The tenant already has the maximum number of waiting repairs
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+    get:
+      tags: [Model Repair]
+      summary: List the repairs of a model version
+      operationId: listRepairs
+      description: >
+        Newest first, 20 a page, without `result`. `next_cursor` is present
+        when more follow; pass it as `cursor`. Human credentials only (RBAC read).
+      security:
+        - BearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/ModelId"
+        - $ref: "#/components/parameters/ModelVersionId"
+        - name: cursor
+          in: query
+          schema: { type: string }
+      responses:
+        "200":
+          description: Repairs, newest first
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/RepairList" }
+        "400":
+          description: Invalid cursor
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ValidationError" }
+        "404":
+          description: Model version not found
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+
+  /repairs/{id}:
+    get:
+      tags: [Model Repair]
+      summary: Get a repair and its result
+      operationId: getRepair
+      description: Human credentials only (RBAC read).
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        "200":
+          description: The repair
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Repair" }
+        "400":
+          description: Malformed id
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ValidationError" }
+        "404":
+          description: Repair not found (identical for another tenant's)
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+
+  /repairs/{id}/approve:
+    post:
+      tags: [Model Repair]
+      summary: Approve a better candidate
+      operationId: approveRepair
+      description: >
+        Adds the next version of the model, with the same inputs and outputs,
+        and records the decision. FDDP does not switch any model: the
+        company's own system runs the old one until it is changed there.
+        Human credentials only (RBAC `model/model_version` update).
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/RepairApproval" }
+      responses:
+        "200":
+          description: The approved repair, with created_version_id
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Repair" }
+        "400":
+          description: Invalid id, candidate or version_label
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ValidationError" }
+        "404":
+          description: Repair not found (identical for another tenant's)
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "409":
+          description: No result yet, already decided, the candidate is not better, or the label is taken
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+
+  /repairs/{id}/reject:
+    post:
+      tags: [Model Repair]
+      summary: Reject a repair's result
+      operationId: rejectRepair
+      description: >
+        Records the decision; the trained file is deleted. Human credentials
+        only (RBAC `model/model_version` update).
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        "200":
+          description: The rejected repair
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Repair" }
+        "400":
+          description: Malformed id
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ValidationError" }
+        "404":
+          description: Repair not found (identical for another tenant's)
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "409":
+          description: No result yet, or already decided
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+
+  /repairs/{id}/model:
+    get:
+      tags: [Model Repair]
+      summary: Download an approved new model
+      operationId: downloadRepairModel
+      description: >
+        The ONNX file of a repair whose new model was approved, for 30 days
+        after the repair finished. It takes one input per feature, named like
+        the feature. Human credentials only (RBAC `model/model_version` update).
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        "200":
+          description: The model file
+          content:
+            application/octet-stream:
+              schema: { type: string, format: binary }
+        "400":
+          description: Malformed id
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ValidationError" }
+        "404":
+          description: Repair not found (identical for another tenant's)
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "409":
+          description: The new model is not approved
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "410":
+          description: The file has been deleted (30 days)
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+
+  /training-setting:
+    get:
+      tags: [Model Repair]
+      summary: Whether FDDP may train on this workspace's stored data
+      operationId: getTrainingSetting
+      description: Off until an owner or admin turns it on. Human credentials only (RBAC `training_setting` read).
+      security:
+        - BearerAuth: []
+      responses:
+        "200":
+          description: The setting
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/TrainingSetting" }
+        "403":
+          description: Authenticated but not authorized
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+    patch:
+      tags: [Model Repair]
+      summary: Allow or stop training on stored data
+      operationId: updateTrainingSetting
+      description: >
+        Turning it off also stops waiting and running repairs. Human
+        credentials only (RBAC `training_setting` update: owner and admin).
+      security:
+        - BearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/TrainingSetting" }
+      responses:
+        "200":
+          description: The setting
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/TrainingSetting" }
+        "400":
+          description: enabled is missing
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ValidationError" }
+        "403":
+          description: Authenticated but not authorized
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+
   # ---- Platform (internal, superadmin-only) (EDD §24) ----
   /internal/tenants/{id}/health:
     get:
@@ -2769,6 +3067,196 @@ components:
           type: array
           items: { $ref: "#/components/schemas/ReprocessJob" }
         next_cursor: { type: string }
+
+    # ---- Model repair (Task 43) ----
+    TrainingSetting:
+      type: object
+      required: [enabled]
+      properties:
+        enabled: { type: boolean }
+
+    RepairRequest:
+      type: object
+      required: [from, to]
+      properties:
+        from:
+          type: string
+          format: date
+          description: First UTC day (inclusive).
+        to:
+          type: string
+          format: date
+          description: Last UTC day (inclusive), not in the future.
+        target:
+          type: string
+          description: The label of a performance_spec target; required when the version has more than one.
+        costs:
+          type: object
+          description: >
+            What a mistake costs; then the cost per row decides. Yes or no
+            answers: missed_yes and false_yes; groups: wrong; numbers:
+            per_unit_off. All names of the target's kind, 0 or more, not all 0.
+          additionalProperties: { type: number, minimum: 0 }
+
+    RepairApproval:
+      type: object
+      required: [candidate, version_label]
+      properties:
+        candidate: { type: string, enum: [quick_fix, new_model] }
+        version_label: { type: string }
+
+    Repair:
+      type: object
+      required: [id, model_id, model_version_id, from, to, target, status, created_at]
+      properties:
+        id: { type: string, format: uuid }
+        model_id: { type: string, format: uuid }
+        model_version_id: { type: string, format: uuid }
+        from: { type: string, format: date }
+        to: { type: string, format: date }
+        target: { type: string }
+        costs:
+          type: object
+          additionalProperties: { type: number }
+        status: { type: string, enum: [pending, running, completed, failed] }
+        error_code:
+          type: string
+          description: Present when failed. A code; no tenant data.
+          enum:
+            - not_enough_rows
+            - not_enough_days
+            - not_enough_per_group
+            - one_answer_only
+            - no_usable_inputs
+            - too_many_groups
+            - file_mismatch
+            - too_large
+            - training_off
+            - archive_unreadable
+            - worker_lost
+            - internal
+        best:
+          type: string
+          enum: [quick_fix, new_model]
+          description: Absent when nothing was better than the current model.
+        result: { $ref: "#/components/schemas/RepairResult" }
+        decision: { type: string, enum: [approved, rejected] }
+        chosen: { type: string, enum: [quick_fix, new_model] }
+        created_version_id: { type: string, format: uuid }
+        created_at: { type: string, format: date-time }
+        started_at: { type: string, format: date-time }
+        finished_at: { type: string, format: date-time }
+        decided_at: { type: string, format: date-time }
+        file_expires_at:
+          type: string
+          format: date-time
+          description: When the trained file is deleted.
+
+    RepairList:
+      type: object
+      required: [repairs]
+      properties:
+        repairs:
+          type: array
+          items: { $ref: "#/components/schemas/Repair" }
+        next_cursor: { type: string }
+
+    RepairResult:
+      type: object
+      description: The fair comparison; every number is about the newest rows, which the training did not see.
+      required: [task, measure, rows, days, candidates, inputs, left_out]
+      properties:
+        task: { type: string, enum: [binary, multiclass, regression] }
+        measure:
+          type: string
+          enum: [macro_f1, mae, cost_per_row]
+          description: What decides. macro_f1 is better when higher, the others when lower.
+        rows:
+          type: object
+          required: [used, learn, tune, test]
+          properties:
+            used: { type: integer }
+            learn: { type: integer }
+            tune: { type: integer }
+            test: { type: integer }
+        days:
+          type: object
+          required: [from, to, test_from]
+          properties:
+            from: { type: string, format: date }
+            to: { type: string, format: date }
+            test_from: { type: string, format: date-time }
+        answers:
+          type: object
+          description: Stored predictions of these days, and how many have a known correct answer.
+          required: [predictions, known]
+          properties:
+            predictions: { type: integer }
+            known: { type: integer }
+        candidates:
+          type: array
+          items: { $ref: "#/components/schemas/RepairCandidate" }
+        best:
+          type: string
+          nullable: true
+          enum: [quick_fix, new_model, null]
+        inputs:
+          type: array
+          items: { $ref: "#/components/schemas/RepairField" }
+        left_out:
+          type: array
+          description: Features the new model does not use.
+          items:
+            type: object
+            required: [name, reason]
+            properties:
+              name: { type: string }
+              reason: { type: string, enum: [always_the_same, no_common_words, unsupported] }
+        groups:
+          type: array
+          description: Groups only; the order of the file's scores.
+          items: { type: string }
+        outputs:
+          type: array
+          items: { $ref: "#/components/schemas/RepairField" }
+        file:
+          type: object
+          required: [format, bytes, sha256]
+          properties:
+            format: { type: string }
+            bytes: { type: integer }
+            sha256: { type: string }
+
+    RepairField:
+      type: object
+      required: [name, type]
+      properties:
+        name: { type: string }
+        type: { type: string }
+
+    RepairCandidate:
+      type: object
+      required: [name, metrics]
+      properties:
+        name: { type: string, enum: [current, quick_fix, new_model, simple_guess] }
+        metrics:
+          type: object
+          additionalProperties: { type: number }
+        gain:
+          type: object
+          description: How much better than the current model by the deciding measure, with a 95% range.
+          required: [value, low, high]
+          properties:
+            value: { type: number }
+            low: { type: number }
+            high: { type: number }
+        better: { type: boolean }
+        cut_off:
+          type: number
+          description: Yes or no answers; from this score on the answer is yes.
+        add:
+          type: number
+          description: Numbers; the quick fix adds this to every answer of the current model.
 
     # ---- Platform (internal) ----
     TenantHealth:

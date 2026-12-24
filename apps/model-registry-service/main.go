@@ -67,6 +67,10 @@ func run() error {
 	if h.limits, err = reprocessLimitsFromEnv(); err != nil {
 		return err
 	}
+	// Task 43: model repair limits.
+	if h.repairLimits, err = repairLimitsFromEnv(); err != nil {
+		return err
+	}
 	// r7: refuse principals whose tenant is missing or suspended (Task 6).
 	server := newServer(h, authmiddleware.RequireActiveTenant(authenticator, pool))
 

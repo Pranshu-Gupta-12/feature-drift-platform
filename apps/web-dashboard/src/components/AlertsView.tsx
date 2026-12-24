@@ -24,6 +24,8 @@ interface Props {
   role: string | undefined;
   /** The shared version ID; used only when "this version only" is ticked. */
   versionId: string;
+  /** Opens the Repair view for an alert's version (Task 43). */
+  onRepair: (ids: { modelId: string; versionId: string }) => void;
   onUnauthorized?: () => void;
 }
 
@@ -35,7 +37,7 @@ type Msg = { kind: "alert" | "status"; text: string } | null;
  * from the server is rendered as text. The server enforces RBAC; the view
  * only hides what it would refuse.
  */
-export function AlertsView({ token, role, versionId, onUnauthorized }: Props) {
+export function AlertsView({ token, role, versionId, onRepair, onUnauthorized }: Props) {
   const editable = canEdit(role);
   const [statuses, setStatuses] = useState<Alert["status"][]>([]);
   const [severities, setSeverities] = useState<Alert["severity"][]>([]);
@@ -179,6 +181,11 @@ export function AlertsView({ token, role, versionId, onUnauthorized }: Props) {
                   {editable && canResolve(a) && (
                     <button type="button" className="secondary" disabled={busy === a.id} onClick={() => void change(a, "resolved")} aria-label={`Resolve alert on ${a.feature_name} ${a.metric_type}`}>
                       Resolve
+                    </button>
+                  )}
+                  {editable && a.status !== "resolved" && (
+                    <button type="button" className="text-button" onClick={() => onRepair({ modelId: a.model_id, versionId: a.model_version_id })} aria-label={`Repair the model of the alert on ${a.feature_name} ${a.metric_type}`}>
+                      Repair
                     </button>
                   )}
                 </td>

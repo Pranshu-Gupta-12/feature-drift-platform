@@ -323,3 +323,8 @@ sequentially.
   — **Accepted** (owner, 2026-12-25; Task 41 **complete**; owner decision L1 "Build light demo"): one command
   starts the whole platform on one computer with a sample workspace; every
   component gets a `Dockerfile`. No change to behaviour, database or API.
+- [`ADR-0035-model-repair.md`](ADR-0035-model-repair.md)
+  — **Accepted** (owner, 2026-12-25; Task 43 **complete**; owner decision "way A"): from the predictions and true
+  outcomes FDDP keeps, a worker trains a replacement for any model FDDP can score
+  and tests it against the current one; a person approves it and downloads the
+  file. Off until an owner or admin allows it. Migration `0042`.

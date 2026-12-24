@@ -158,30 +158,42 @@ func eventUUID(kind string, n int) string {
 	return fmt.Sprintf("%x-%x-%x-%x-%x", b[0:4], b[4:6], b[6:8], b[8:10], b[10:16])
 }
 
-// event is s as the ingestion service would publish it.
-func event(kind string, n int, s sample) *eventsv1.PredictionEvent {
-	at := timestamppb.New(s.At)
-	return &eventsv1.PredictionEvent{
-		Metadata:       &eventsv1.EventMetadata{EventId: eventUUID(kind, n), TenantId: tenantID, TraceId: traceID(kind), OccurredAt: at},
-		ModelId:        modelID,
-		ModelVersionId: versionID,
-		Features: map[string]*eventsv1.FeatureValue{
-			"amount":           number(s.Amount),
-			"account_age_days": number(s.AccountAgeDays),
-			"merchant_type":    {Kind: &eventsv1.FeatureValue_CategoricalValue{CategoricalValue: s.MerchantType}},
-			"card_present":     boolean(s.CardPresent),
-		},
-		Prediction:  map[string]*eventsv1.FeatureValue{"fraud_score": number(s.FraudScore), "is_fraud": boolean(s.IsFraud)},
-		GroundTruth: &eventsv1.GroundTruth{Labels: map[string]*eventsv1.FeatureValue{"is_fraud": boolean(s.WasFraud)}, ObservedAt: at},
+// example is p by the sample model's field names.
+func (p prediction) example() example {
+	return example{
+		features: map[string]any{"amount": p.Amount, "account_age_days": p.AccountAgeDays,
+			"merchant_type": p.MerchantType, "card_present": p.CardPresent},
+		prediction: map[string]any{"fraud_score": p.FraudScore, "is_fraud": p.IsFraud},
+		label:      map[string]any{"is_fraud": p.WasFraud},
 	}
 }
 
-func number(v float64) *eventsv1.FeatureValue {
-	return &eventsv1.FeatureValue{Kind: &eventsv1.FeatureValue_NumericValue{NumericValue: v}}
+// event is one prediction as the ingestion service would publish it.
+func event(kind string, n int, at time.Time, modelID, versionID string, x example) *eventsv1.PredictionEvent {
+	t := timestamppb.New(at)
+	return &eventsv1.PredictionEvent{
+		Metadata:       &eventsv1.EventMetadata{EventId: eventUUID(kind, n), TenantId: tenantID, TraceId: traceID(kind), OccurredAt: t},
+		ModelId:        modelID,
+		ModelVersionId: versionID,
+		Features:       fields(x.features),
+		Prediction:     fields(x.prediction),
+		GroundTruth:    &eventsv1.GroundTruth{Labels: fields(x.label), ObservedAt: t},
+	}
 }
 
-func boolean(v bool) *eventsv1.FeatureValue {
-	return &eventsv1.FeatureValue{Kind: &eventsv1.FeatureValue_BooleanValue{BooleanValue: v}}
+func fields(m map[string]any) map[string]*eventsv1.FeatureValue {
+	out := make(map[string]*eventsv1.FeatureValue, len(m))
+	for name, v := range m {
+		switch v := v.(type) {
+		case float64:
+			out[name] = &eventsv1.FeatureValue{Kind: &eventsv1.FeatureValue_NumericValue{NumericValue: v}}
+		case string:
+			out[name] = &eventsv1.FeatureValue{Kind: &eventsv1.FeatureValue_CategoricalValue{CategoricalValue: v}}
+		case bool:
+			out[name] = &eventsv1.FeatureValue{Kind: &eventsv1.FeatureValue_BooleanValue{BooleanValue: v}}
+		}
+	}
+	return out
 }
 
 func traceID(kind string) string {
@@ -191,7 +203,7 @@ func traceID(kind string) string {
 
 // partitionKey is the ingestion service's key (its event.go): every version of
 // one model shares a partition, so its predictions stay in order.
-func partitionKey() []byte {
+func partitionKey(modelID string) []byte {
 	s := sha256.Sum256([]byte(tenantID + ":" + modelID))
 	return []byte(hex.EncodeToString(s[:]))
 }

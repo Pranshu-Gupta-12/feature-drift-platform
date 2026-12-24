@@ -70,6 +70,10 @@ resources:
   # so only the Owner may read it and request an export. A third recorded
   # deviation; every other role is denied.
   - audit_log
+  # Task 43 (ADR-0035): whether the workspace lets FDDP train a model on its
+  # stored data (GET/PATCH /v1/training-setting). Owners and Admins change it;
+  # whoever may use or see a repair may read it. A fourth recorded deviation.
+  - training_setting
 
 grants:
   owner:
@@ -82,6 +86,7 @@ grants:
     notification_channel: [create, read, update, delete]
     tenant: [read, update]
     audit_log: [create, read]
+    training_setting: [read, update]
 
   admin:
     "model/model_version": [create, read, update, delete]
@@ -90,6 +95,7 @@ grants:
     api_key: [create, read, update, delete]
     "billing/invoice": [read]
     notification_channel: [create, read, update, delete]
+    training_setting: [read, update]
     # "user/role_management": not granted -> deny (EDD §23's diagram has
     # no Admin -> R6 edge)
 
@@ -98,6 +104,7 @@ grants:
     baseline: [create, read, update, delete]
     alert_rule: [create, read, update, delete]
     api_key: [read]
+    training_setting: [read]
     # "billing/invoice", "user/role_management", notification_channel:
     # not granted -> deny
 
@@ -105,6 +112,7 @@ grants:
     "model/model_version": [read]
     baseline: [read]
     alert_rule: [read]
+    training_setting: [read]
     # api_key, "billing/invoice", "user/role_management",
     # notification_channel: not granted -> deny
 

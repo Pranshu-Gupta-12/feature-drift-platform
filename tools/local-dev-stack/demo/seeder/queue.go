@@ -11,6 +11,8 @@ import (
 	"github.com/twmb/franz-go/pkg/kerr"
 	"github.com/twmb/franz-go/pkg/kgo"
 	"google.golang.org/protobuf/proto"
+
+	eventsv1 "github.com/feature-drift-platform/tools/local-dev-stack/demo/seeder/gen/eventsv1"
 )
 
 const (
@@ -56,15 +58,15 @@ type position struct {
 	Offset    int64 `json:"offset"`
 }
 
-// write puts samples into the queue in order and returns the last one's place.
-func write(ctx context.Context, cl *kgo.Client, kind string, samples []sample) (position, error) {
+// write puts n sample predictions of one model into the queue in order and
+// returns the last one's place.
+func write(ctx context.Context, cl *kgo.Client, kind, modelID string, n int, row func(int) *eventsv1.PredictionEvent) (position, error) {
 	var last position
-	key, trace := partitionKey(), []kgo.RecordHeader{{Key: "trace_id", Value: []byte(traceID(kind))}}
-	for from := 0; from < len(samples); from += writeChunk {
-		chunk := samples[from:min(from+writeChunk, len(samples))]
-		recs := make([]*kgo.Record, len(chunk))
-		for i, s := range chunk {
-			b, err := proto.Marshal(event(kind, from+i, s))
+	key, trace := partitionKey(modelID), []kgo.RecordHeader{{Key: "trace_id", Value: []byte(traceID(kind))}}
+	for from := 0; from < n; from += writeChunk {
+		recs := make([]*kgo.Record, min(writeChunk, n-from))
+		for i := range recs {
+			b, err := proto.Marshal(row(from + i))
 			if err != nil {
 				return last, err
 			}

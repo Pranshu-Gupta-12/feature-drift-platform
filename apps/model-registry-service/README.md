@@ -125,6 +125,21 @@ version's jobs newest first (`limit` ≤ 100, opaque `cursor`); `POST
 /v1/reprocess-jobs/{id}/cancel` cancels a pending job at once and asks a
 running one to stop after its current day (a finished job is 409).
 
+## Model repairs (Task 43, ADR-0035)
+
+| Operation | What |
+|---|---|
+| `GET`, `PATCH /v1/training-setting` | whether the workspace allows training on its stored data; off by default; owner and admin change it |
+| `POST …/versions/{version_id}/repairs` | asks for a repair: `from`, `to` (UTC days, at most `REPAIR_MAX_DAYS` = 92), `target` (needed when the version has several), optional `costs`; 202 with a `pending` repair; 409 when training is off or the version has no `performance_spec`; 429 when `REPAIR_MAX_WAITING` = 3 are waiting |
+| `GET …/repairs`, `GET /v1/repairs/{id}` | a version's repairs, newest first; one with its result |
+| `POST /v1/repairs/{id}/approve` | `candidate` (`quick_fix` or `new_model`, only one that is better) and `version_label`: adds the next version, once |
+| `POST /v1/repairs/{id}/reject` | closes it; the file is deleted |
+| `GET /v1/repairs/{id}/model` | the approved new model's ONNX file; 410 after 30 days |
+
+Nothing is trained here: the repair worker of `workers/batch-worker` does that.
+Audit events: `repair.created`, `repair.approved`, `repair.rejected` and
+`training_setting.updated`. Tables and rights: migration `0042`.
+
 ## performance_spec (Task 27, ADR-0017; complete, owner 2026-12-19)
 
 A model version may carry an optional `performance_spec` (`targets`: `label`, `task` `binary` or

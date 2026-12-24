@@ -27,6 +27,8 @@ interface Props {
   modelId: string;
   versionId: string;
   active: boolean;
+  /** Opens the Repair view for this version (Task 43). */
+  onRepair: () => void;
   onUnauthorized?: () => void;
 }
 
@@ -34,7 +36,7 @@ interface Props {
  * The Accuracy view (Task 39D, ADR-0032): one chart per label and metric of
  * the daily results computed from ground truth, up to 90 days back.
  */
-export function AccuracyView({ token, modelId, versionId, active, onUnauthorized }: Props) {
+export function AccuracyView({ token, modelId, versionId, active, onRepair, onUnauthorized }: Props) {
   const [form, setForm] = useState<AccuracyForm>(initialAccuracyForm);
   const [status, setStatus] = useState<ViewStatus>({ kind: "idle" });
   const [shown, setShown] = useState<{ form: AccuracyForm; versionId: string; series: DriftTimeSeries[] } | null>(null);
@@ -126,6 +128,14 @@ export function AccuracyView({ token, modelId, versionId, active, onUnauthorized
             );
           })}
         </div>
+      )}
+      {current && current.series.length > 0 && (
+        <p className="next-step">
+          Has it got worse?{" "}
+          <button type="button" className="text-button" onClick={onRepair}>
+            Try to repair this model
+          </button>
+        </p>
       )}
       <DownloadResults token={token} versionId={versionId} active={active} onUnauthorized={onUnauthorized} />
     </div>

@@ -37,7 +37,7 @@ const series = (feature: string, metric: string, values: number[]) => ({
   })),
 });
 
-const view = (over: Partial<Parameters<typeof AccuracyView>[0]> = {}) => <AccuracyView token="" modelId={MODEL} versionId={VERSION} active {...over} />;
+const view = (over: Partial<Parameters<typeof AccuracyView>[0]> = {}) => <AccuracyView onRepair={() => {}} token="" modelId={MODEL} versionId={VERSION} active {...over} />;
 const show = () => fireEvent.click(screen.getByRole("button", { name: "Show charts" }));
 
 describe("Accuracy view (Task 39D)", () => {

@@ -4,11 +4,13 @@ A multi-tenant platform that watches machine-learning models in production
 and tells you when their inputs or their accuracy start to drift: it ingests
 predictions and delayed ground-truth labels, measures data drift and concept
 drift continuously and nightly, raises alerts, notifies people, and lets them
-acknowledge and resolve those alerts in a web dashboard.
+acknowledge and resolve those alerts in a web dashboard. When a model has gone
+bad, it can train a new one and test it against the current one, for a person to
+approve.
 
-**Status:** Tasks 0–39E and 41 are complete and verified. Every run of the
+**Status:** Tasks 0–39E, 41 and 43 are complete and verified. Every run of the
 verification pipeline starts the real stack (PostgreSQL, TimescaleDB, Kafka,
-Redis, MinIO, Temporal, Keycloak, Envoy) and checks **607 requirements; the
+Redis, MinIO, Temporal, Keycloak, Envoy) and checks **641 requirements; the
 latest run passed with 0 failures** — see [How it is tested](#how-it-is-tested).
 It has not been deployed to a production environment.
 
@@ -25,7 +27,8 @@ The first start downloads and builds everything, so it takes much longer than
 later ones. When it prints "The demo is ready", open <http://localhost:8000> in
 Chrome or Edge and sign in with the user it shows. You see a sample fraud model
 whose incoming data changed a few hours ago: the Drift page shows what changed,
-Alerts the open alert, and <http://localhost:8025> its e-mail. "Create account"
+Alerts the open alert, and <http://localhost:8025> its e-mail. On Repair you can let the
+platform build a better model for three more samples. "Create account"
 gives you an empty workspace, where you can add a model and upload files; its
 confirmation e-mail arrives at the same place, and then you choose a password.
 
@@ -55,6 +58,12 @@ More, including how to stop and reset it:
 - **Detect concept drift** once labels arrive: accuracy, F1, AUC, Brier and
   ECE for classifiers; mean absolute error, RMSE and bias for models that
   predict a number; with CUSUM change statistics, per day.
+- **Repair a model:** from the stored inputs and the true outcomes, a worker
+  trains a new model (for a yes or no, groups, or a number), tests it and the
+  current one on the same newest rows, and says which is better, or that none
+  is. A person approves it and downloads the file (ONNX). The platform never
+  runs or changes the customer's own model, and training on stored data is off
+  until an owner or admin allows it.
 - **Reprocess history** against a new baseline as a durable background job,
   with results kept apart from the live series.
 - **Download the results:** up to a year of drift scores and accuracy metrics
@@ -110,6 +119,7 @@ flowchart LR
     ARC[Archival]
     STR[Stream<br/>drift engine]
     BAT[Batch · backfill<br/>Temporal]
+    REP[Repair<br/>trains and tests<br/>a new model]
     STA[Baseline stats]
     ENG[Alert engine]
     DSP[Dispatch]
@@ -136,6 +146,7 @@ flowchart LR
   STR -->|drift.metrics.computed| K
   S3 --> BAT --> TS
   S3 --> STA --> PG
+  S3 --> REP --> PG
   BAT -->|concept queue| PG
   K --> ENG
   PG --> ENG
@@ -155,7 +166,7 @@ flowchart LR
 The full design is in
 [`docs/architecture/Feature_Drift_Detection_Platform_EDD.md`](docs/architecture/Feature_Drift_Detection_Platform_EDD.md),
 and every significant decision is recorded as an ADR in
-[`docs/architecture/`](docs/architecture/README.md) (ADR-0001 to ADR-0034).
+[`docs/architecture/`](docs/architecture/README.md) (ADR-0001 to ADR-0035).
 
 ## Engineering highlights
 
@@ -187,6 +198,7 @@ and every significant decision is recorded as an ADR in
 |---|---|
 | Services and most workers | Go |
 | Drift and batch computation | Python (NumPy, SciPy, PyArrow), Temporal |
+| Model repair | Python (scikit-learn, ONNX) |
 | Dashboard | React 19, TypeScript, Vite, generated OpenAPI client |
 | Messaging | Kafka (Protobuf events) |
 | Storage | PostgreSQL, TimescaleDB, MinIO / S3 (Parquet), Redis |
@@ -199,7 +211,7 @@ and every significant decision is recorded as an ADR in
 | Path | Contents |
 |---|---|
 | `apps/` | API gateway (auth service and Envoy config), ingestion, model registry, baseline, query, alert-rule, notification, audit, billing (usage metering) and accounts (RBAC) services; the web dashboard |
-| `workers/` | archival, stream, batch (also the backfill pool), baseline-stats, alert engine, notification dispatch |
+| `workers/` | archival, stream, batch (also the backfill pool and model repair), baseline-stats, alert engine, notification dispatch |
 | `packages/` | database migrations (`db-schema`), API and event contracts (`schema-contracts`), the drift engine, audit, auth middleware, RBAC policy, notification delivery |
 | `docs/architecture/` | the design document (EDD) and ADRs |
 | `tools/local-dev-stack/` | the one-command demo; Docker Compose for the local infrastructure; local Keycloak with sign-up |
@@ -216,7 +228,7 @@ verification pipeline,
 [`fddp-task20-verify`](https://github.com/Pranshu-Gupta-12/fddp-task20-verify)
 ([runs](https://github.com/Pranshu-Gupta-12/fddp-task20-verify/actions)),
 builds this code, starts the real infrastructure and evaluates a checklist of
-**607 requirements** across Tasks 0–39E, including end-to-end scenarios such as:
+**641 requirements** across Tasks 0–39E, 41 and 43, including end-to-end scenarios such as:
 
 - a breach raises an alert, the webhook is notified, a user acknowledges and
   resolves it through the gateway, and the next breach opens a new alert;
@@ -248,6 +260,8 @@ builds this code, starts the real infrastructure and evaluates a checklist of
 - the one-command demo started on a clean machine: sign-in, sign-up with its
   confirmation e-mail, a drift chart, an alert and its e-mail, and nothing lost
   or written twice when it is stopped and started again;
+- models of all three kinds repaired in the demo through the real gateway, one
+  of them approved, downloaded and run on its own;
 - a 200,000-row file uploaded and the worker killed in the middle of it: every
   row arrives, with at most one small block sent twice.
 

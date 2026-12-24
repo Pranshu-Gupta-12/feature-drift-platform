@@ -133,7 +133,7 @@ static_resources:
                     - name: public
                       domains: ["*"]
                       routes:
-                        # Most specific first; every pattern is one of the 38
+                        # Most specific first; every pattern is one of the 53
                         # built operations' paths (apps/api-gateway/routes.go).
                         - match:
                             safe_regex: {regex: "^/v1/models/[^/]+/versions/[^/]+/baselines(/[^/]+)?$"}
@@ -150,6 +150,16 @@ static_resources:
                         # Task 28 (ADR-0018): reprocess jobs (model registry).
                         - match:
                             safe_regex: {regex: "^/v1/(models/[^/]+/versions/[^/]+/(reprocess|reprocess-jobs)|reprocess-jobs/[^/]+(/cancel)?)$"}
+                          route: {cluster: model-registry-service, timeout: 30s}
+                        # Task 43 (ADR-0035): model repairs and the training setting.
+                        - match:
+                            safe_regex: {regex: "^/v1/models/[^/]+/versions/[^/]+/repairs$"}
+                          route: {cluster: model-registry-service, timeout: 30s}
+                        - match:
+                            safe_regex: {regex: "^/v1/repairs/[^/]+(/(approve|reject|model))?$"}
+                          route: {cluster: model-registry-service, timeout: 30s}
+                        - match:
+                            path: /v1/training-setting
                           route: {cluster: model-registry-service, timeout: 30s}
                         - match:
                             path: /v1/predictions

@@ -32,10 +32,12 @@ type handlers struct {
 	rbac authorizer
 	// limits: the reprocess job limits (Task 28, owner decision F5).
 	limits reprocessLimits
+	// repairLimits: Task 43.
+	repairLimits repairLimits
 }
 
 func newHandlers(repo Repository, rbac authorizer) *handlers {
-	return &handlers{repo: repo, rbac: rbac, limits: defaultReprocessLimits()}
+	return &handlers{repo: repo, rbac: rbac, limits: defaultReprocessLimits(), repairLimits: defaultRepairLimits()}
 }
 
 // principalOrUnauthorized retrieves the authenticated Principal from

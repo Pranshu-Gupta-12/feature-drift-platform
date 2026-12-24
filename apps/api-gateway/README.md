@@ -73,7 +73,10 @@ OIDC only, read on `model/model_version`, making 44 built; Task 39E built the
 model registry's new `listModelVersions`, OIDC only, read on
 `model/model_version`, making 45 built, and lets a signed-in person with
 `create` on `model/model_version` use the three batch-upload operations as
-well as an API key), and the 3 contract-only operations; tests keep it equal to
+well as an API key; Task 43 built the model registry's six new repair
+operations (`model/model_version`; the model download needs update) and
+`getTrainingSetting` and `updateTrainingSetting` (resource
+`training_setting`), OIDC only, making 53 built), and the 3 contract-only operations; tests keep it equal to
 `packages/schema-contracts/openapi/openapi.yaml` and to Envoy's routes.
 
 ## Configuration (auth service)

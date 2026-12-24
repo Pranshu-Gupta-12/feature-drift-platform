@@ -98,7 +98,7 @@ func TestSample_FitsTheModelsSchemas(t *testing.T) {
 		}
 		return "?"
 	}
-	e := event("x", 0, sample{At: noon, prediction: p})
+	e := event("x", 0, noon, modelID, versionID, p.example())
 	for want, got := range map[*map[string]string]map[string]*eventsv1.FeatureValue{&features: e.Features, &outputs: e.Prediction} {
 		if len(*want) != len(got) {
 			t.Errorf("event has %d fields, the schema %d", len(got), len(*want))

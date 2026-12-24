@@ -1,7 +1,7 @@
 # Feature Drift Detection Platform — Monorepo
 
 > **Build log.** This file is the task-by-task development record
-> (Tasks 0–39E and 41), kept as written during development. Some "not yet"
+> (Tasks 0–39E, 41 and 43), kept as written during development. Some "not yet"
 > items further down were built in later tasks; the current overview is the
 > top-level [README](README.md).
 
@@ -25,7 +25,8 @@ The first start downloads and builds everything, so it takes much longer than
 later ones. When it prints "The demo is ready", open <http://localhost:8000> in
 Chrome or Edge and sign in with the user it shows. You see a sample fraud model
 whose incoming data changed a few hours ago: the Drift page shows what changed,
-Alerts the open alert, and <http://localhost:8025> its e-mail. "Create account"
+Alerts the open alert, and <http://localhost:8025> its e-mail. On Repair you can let the
+platform build a better model for three more samples. "Create account"
 gives you an empty workspace, where you can add a model and upload files; its
 confirmation e-mail arrives at the same place, and then you choose a password.
 
@@ -250,6 +251,17 @@ worker and the dashboard has a `Dockerfile`. By default sign-in, Models, Drift
 and Alerts work; `--profile full` adds the nightly batch, reprocess jobs, the
 audit log and usage. No change to the product's behaviour, database or API. Not
 included: hosting, ready-made images. **Complete** (owner, 2026-12-25).
+
+**Task 43** (Model repair, ADR-0035): when a model's data has changed, FDDP can
+build a replacement. From the stored predictions whose true outcome is known, a
+worker trains a new model for any kind FDDP can score (yes or no, one of several
+groups, a number), tests it, a quick fix and the current model on the same newest
+rows, and says which is better, or that none is. A person approves; the new
+version is added and the model file (ONNX) can be downloaded. FDDP never sees or
+changes the customer's own model. Training on stored data is off until an owner
+or admin allows it. Migration `0042`. Not included: automatic repairs, running
+the model, photos or free text. **Complete** (owner, 2026-12-25); `0042` is
+approved for deployment (approval only; see the db-schema README).
 
 What exists:
 

@@ -55,6 +55,26 @@ class Config:
                 f"purge='{self.backfill_purge_cron}'")
 
 
+@dataclass(frozen=True)
+class RepairConfig:
+    """The repair worker (Task 43): no Temporal and no metrics database."""
+
+    pg: dict[str, Any]
+    s3_endpoint: str
+    s3_region: str
+    access_key_id: str
+    secret_access_key: str
+    bucket: str
+    label_lookback_days: int
+    poll_seconds: int
+    stale_seconds: int
+
+    def summary(self) -> str:
+        return (f"oltp={self.pg['host']}:{self.pg['port']}/{self.pg['dbname']} as {self.pg['user']} "
+                f"archive={self.s3_endpoint or '(aws default)'}/{self.bucket} "
+                f"labels: lookback {self.label_lookback_days}d; poll={self.poll_seconds}s stale={self.stale_seconds}s")
+
+
 def _int(env: Mapping[str, str], key: str, default: int, lo: int, hi: int) -> int:
     raw = env.get(key, "")
     if raw == "":
@@ -111,4 +131,28 @@ def load(env: Mapping[str, str], backfill: bool = False) -> Config:
         backfill_poll_seconds=_int(env, "BACKFILL_POLL_SECONDS", 10, 1, 3600),
         backfill_result_days=_int(env, "BACKFILL_RESULT_DAYS", 90, 1, 3660),
         backfill_purge_cron=get("BACKFILL_PURGE_CRON", "45 3 * * *"),
+    )
+
+
+def load_repair(env: Mapping[str, str]) -> RepairConfig:
+    """The repair worker's settings (login fddp_repair by default, Task 43)."""
+    def get(key: str, default: str = "") -> str:
+        return env.get(key, "") or default
+
+    for key in ("POSTGRES_PASSWORD", "ARCHIVE_S3_ACCESS_KEY_ID", "ARCHIVE_S3_SECRET_ACCESS_KEY"):
+        if not get(key):
+            raise ConfigError(f"{key} is required")
+    return RepairConfig(
+        pg={"host": get("POSTGRES_HOST", "localhost"), "port": int(get("POSTGRES_PORT", "5432")),
+            "dbname": get("POSTGRES_DB", "fddp"), "user": get("POSTGRES_USER", "fddp_repair"),
+            "password": get("POSTGRES_PASSWORD"), "sslmode": get("POSTGRES_SSLMODE", "prefer"),
+            "connect_timeout": 10},
+        s3_endpoint=get("ARCHIVE_S3_ENDPOINT"),
+        s3_region=get("ARCHIVE_S3_REGION", "us-east-1"),
+        access_key_id=get("ARCHIVE_S3_ACCESS_KEY_ID"),
+        secret_access_key=get("ARCHIVE_S3_SECRET_ACCESS_KEY"),
+        bucket=get("ARCHIVE_BUCKET", "fddp-raw-predictions"),
+        label_lookback_days=_int(env, "BATCH_LABEL_LOOKBACK_DAYS", 30, 7, 90),
+        poll_seconds=_int(env, "REPAIR_POLL_SECONDS", 10, 1, 3600),
+        stale_seconds=_int(env, "REPAIR_STALE_SECONDS", 900, 120, 86400),
     )

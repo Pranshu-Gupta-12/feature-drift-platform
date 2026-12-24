@@ -230,3 +230,21 @@ func TestAuthorize_AuditLog_OwnerReadCreateOnly(t *testing.T) {
 		}
 	}
 }
+
+// Task 43 (ADR-0035): owners and admins change the training setting; whoever
+// may see a repair may read it.
+func TestAuthorize_TrainingSetting(t *testing.T) {
+	p, err := Load()
+	if err != nil {
+		t.Fatalf("Load() returned an error: %v", err)
+	}
+	for _, role := range []string{"owner", "admin", "ml_engineer", "viewer", "billing_admin", ""} {
+		for _, a := range []string{"create", "read", "update", "delete"} {
+			change := role == "owner" || role == "admin"
+			want := (a == "read" && (change || role == "ml_engineer" || role == "viewer")) || (a == "update" && change)
+			if p.Authorize(role, "training_setting", a) != want {
+				t.Errorf("%q %s training_setting: got %v, want %v", role, a, !want, want)
+			}
+		}
+	}
+}

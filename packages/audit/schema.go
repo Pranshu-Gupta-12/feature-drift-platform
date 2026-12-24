@@ -128,6 +128,17 @@ var (
 		"status": stringField,
 	}
 	reprocessJobStatusFields = map[string]fieldSpec{"status": stringField}
+	// Model repair (Task 43, ADR-0035): identifiers, days, the target's name
+	// and the decision; never costs, a result or a file.
+	repairFields = map[string]fieldSpec{
+		"id": uuidField, "model_version_id": uuidField, "from": stringField, "to": stringField,
+		"target": stringField, "status": stringField,
+	}
+	repairDecisionFields = map[string]fieldSpec{
+		"decision": {kind: kindString, nullable: true}, "chosen": {kind: kindString, nullable: true},
+		"created_version_id": {kind: kindUUID, nullable: true},
+	}
+	trainingSettingFields = map[string]fieldSpec{"enabled": {kind: kindBool}}
 	// Accounts (Task 34, ADR-0024): a tenant's users, written by the RBAC
 	// service with the owner as actor. Identifiers, role and status only:
 	// never the e-mail address or the SSO subject (personal data).
@@ -182,6 +193,16 @@ var auditSchemas = map[string]map[string]actionSpec{
 	"reprocess_job": {
 		"reprocess_job.created":   {fields: reprocessJobFields, snapshot: true},
 		"reprocess_job.cancelled": {fields: reprocessJobStatusFields},
+	},
+	// Task 43: created = the repair as requested; approved and rejected =
+	// before/after of the decision; the setting = before/after {"enabled"}.
+	"repair": {
+		"repair.created":  {fields: repairFields, snapshot: true},
+		"repair.approved": {fields: repairDecisionFields},
+		"repair.rejected": {fields: repairDecisionFields},
+	},
+	"training_setting": {
+		"training_setting.updated": {fields: trainingSettingFields},
 	},
 	"alert_rule": {
 		"alert_rule.created": {fields: alertRuleFields, snapshot: true},

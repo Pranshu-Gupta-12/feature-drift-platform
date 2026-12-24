@@ -13,11 +13,12 @@ built).
 What this checks:
   1. policy.yaml parses as valid YAML with the expected top-level shape.
   2. Exactly the 5 roles EDD §23 names exist (no more, no fewer).
-  3. Exactly the 9 resource types exist (no more, no fewer): the 6 EDD §23
+  3. Exactly the 10 resource types exist (no more, no fewer): the 6 EDD §23
      names, plus notification_channel (Task 20, ADR-0009, OD-4 = C — a
      recorded deviation; Owner and Admin only), tenant (Task 35,
-     ADR-0025 — workspace settings; Owner read and update only) and
-     audit_log (Task 36, ADR-0026 — Owner read and create only).
+     ADR-0025 — workspace settings; Owner read and update only),
+     audit_log (Task 36, ADR-0026 — Owner read and create only) and
+     training_setting (Task 43, ADR-0035 — Owner and Admin update).
   4. The full grant matrix matches an independent transcription of EDD
      §23's diagram (see EXPECTED_MATRIX below) — this is a second,
      independent restatement used ONLY to verify policy.yaml is correct
@@ -26,7 +27,7 @@ What this checks:
      would ever load instead of policy.yaml.
   5. Every (role, resource) pair NOT in EXPECTED_MATRIX is confirmed
      absent from policy.yaml's grants for that role — i.e. default-deny
-     holds for all 45 (5 roles x 9 resources) cells, not just the
+     holds for all 50 (5 roles x 10 resources) cells, not just the
      granted ones.
   6. policy.yaml's `roles` list matches, exactly, the role values
      allowed by the `users.role` CHECK constraint added in
@@ -73,6 +74,8 @@ EXPECTED_RESOURCES = [
     "tenant",
     # Task 36 (ADR-0026): the audit log; Owner read and create (export) only.
     "audit_log",
+    # Task 43 (ADR-0035): Owner and Admin update; ml_engineer and viewer read.
+    "training_setting",
 ]
 
 CRUD = ["create", "read", "update", "delete"]
@@ -93,6 +96,7 @@ EXPECTED_MATRIX = {
         "notification_channel": CRUD,
         "tenant": ["read", "update"],
         "audit_log": ["create", "read"],
+        "training_setting": ["read", "update"],
     },
     "admin": {
         "model/model_version": CRUD,
@@ -101,17 +105,20 @@ EXPECTED_MATRIX = {
         "api_key": CRUD,
         "billing/invoice": READ_ONLY,
         "notification_channel": CRUD,
+        "training_setting": ["read", "update"],
     },
     "ml_engineer": {
         "model/model_version": CRUD,
         "baseline": CRUD,
         "alert_rule": CRUD,
         "api_key": READ_ONLY,
+        "training_setting": READ_ONLY,
     },
     "viewer": {
         "model/model_version": READ_ONLY,
         "baseline": READ_ONLY,
         "alert_rule": READ_ONLY,
+        "training_setting": READ_ONLY,
     },
     "billing_admin": {
         "billing/invoice": CRUD,

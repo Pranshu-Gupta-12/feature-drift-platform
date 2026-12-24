@@ -2,7 +2,7 @@
 
 import type { Client, ClientMeta, Options as Options2, RequestResult, TDataShape } from './client';
 import { client } from './client.gen';
-import type { CancelReprocessJobData, CancelReprocessJobErrors, CancelReprocessJobResponses, CreateAlertRuleData, CreateAlertRuleErrors, CreateAlertRuleResponses, CreateApiKeyData, CreateApiKeyErrors, CreateApiKeyResponses, CreateBaselineData, CreateBaselineResponses, CreateBatchUploadFileData, CreateBatchUploadFileErrors, CreateBatchUploadFileResponses, CreateModelData, CreateModelResponses, CreateModelVersionData, CreateModelVersionResponses, CreateNotificationChannelData, CreateNotificationChannelErrors, CreateNotificationChannelResponses, DeleteAlertRuleData, DeleteAlertRuleErrors, DeleteAlertRuleResponses, DeleteApiKeyData, DeleteApiKeyErrors, DeleteApiKeyResponses, DeleteUserData, DeleteUserErrors, DeleteUserResponses, DisableNotificationChannelData, DisableNotificationChannelErrors, DisableNotificationChannelResponses, DownloadAuditLogExportData, DownloadAuditLogExportErrors, DownloadAuditLogExportResponses, DownloadDriftExportData, DownloadDriftExportErrors, DownloadDriftExportResponses, ExportAuditLogData, ExportAuditLogErrors, ExportAuditLogResponses, ExportDriftResultsData, ExportDriftResultsErrors, ExportDriftResultsResponses, GetAuditLogExportData, GetAuditLogExportErrors, GetAuditLogExportResponses, GetBaselineData, GetBaselineResponses, GetBatchUploadData, GetBatchUploadErrors, GetBatchUploadResponses, GetDriftExportData, GetDriftExportErrors, GetDriftExportResponses, GetDriftTimeSeriesData, GetDriftTimeSeriesErrors, GetDriftTimeSeriesResponses, GetFeatureDistributionData, GetFeatureDistributionErrors, GetModelData, GetModelResponses, GetReprocessJobData, GetReprocessJobErrors, GetReprocessJobResponses, GetTenantData, GetTenantHealthData, GetTenantHealthResponses, GetTenantResponses, GetUsageData, GetUsageErrors, GetUsageResponses, IngestPredictionsData, IngestPredictionsErrors, IngestPredictionsResponses, InviteUserData, InviteUserErrors, InviteUserResponses, ListAlertRulesData, ListAlertRulesErrors, ListAlertRulesResponses, ListAlertsData, ListAlertsErrors, ListAlertsResponses, ListAuditLogData, ListAuditLogErrors, ListAuditLogResponses, ListBaselinesData, ListBaselinesErrors, ListBaselinesResponses, ListInvoicesData, ListInvoicesResponses, ListModelsData, ListModelsResponses, ListModelVersionsData, ListModelVersionsErrors, ListModelVersionsResponses, ListReprocessJobsData, ListReprocessJobsErrors, ListReprocessJobsResponses, RegisterBatchUploadData, RegisterBatchUploadErrors, RegisterBatchUploadResponses, RotateApiKeyData, RotateApiKeyErrors, RotateApiKeyResponses, SubmitGroundTruthData, SubmitGroundTruthErrors, SubmitGroundTruthResponses, SuspendTenantData, SuspendTenantResponses, TriggerReprocessData, TriggerReprocessErrors, TriggerReprocessResponses, UpdateAlertData, UpdateAlertErrors, UpdateAlertResponses, UpdateAlertRuleData, UpdateAlertRuleErrors, UpdateAlertRuleResponses, UpdateModelVersionData, UpdateModelVersionResponses, UpdateTenantData, UpdateTenantErrors, UpdateTenantResponses, UpdateUserRoleData, UpdateUserRoleErrors, UpdateUserRoleResponses, VerifyNotificationChannelData, VerifyNotificationChannelErrors, VerifyNotificationChannelResponses } from './types.gen';
+import type { ApproveRepairData, ApproveRepairErrors, ApproveRepairResponses, CancelReprocessJobData, CancelReprocessJobErrors, CancelReprocessJobResponses, CreateAlertRuleData, CreateAlertRuleErrors, CreateAlertRuleResponses, CreateApiKeyData, CreateApiKeyErrors, CreateApiKeyResponses, CreateBaselineData, CreateBaselineResponses, CreateBatchUploadFileData, CreateBatchUploadFileErrors, CreateBatchUploadFileResponses, CreateModelData, CreateModelResponses, CreateModelVersionData, CreateModelVersionResponses, CreateNotificationChannelData, CreateNotificationChannelErrors, CreateNotificationChannelResponses, CreateRepairData, CreateRepairErrors, CreateRepairResponses, DeleteAlertRuleData, DeleteAlertRuleErrors, DeleteAlertRuleResponses, DeleteApiKeyData, DeleteApiKeyErrors, DeleteApiKeyResponses, DeleteUserData, DeleteUserErrors, DeleteUserResponses, DisableNotificationChannelData, DisableNotificationChannelErrors, DisableNotificationChannelResponses, DownloadAuditLogExportData, DownloadAuditLogExportErrors, DownloadAuditLogExportResponses, DownloadDriftExportData, DownloadDriftExportErrors, DownloadDriftExportResponses, DownloadRepairModelData, DownloadRepairModelErrors, DownloadRepairModelResponses, ExportAuditLogData, ExportAuditLogErrors, ExportAuditLogResponses, ExportDriftResultsData, ExportDriftResultsErrors, ExportDriftResultsResponses, GetAuditLogExportData, GetAuditLogExportErrors, GetAuditLogExportResponses, GetBaselineData, GetBaselineResponses, GetBatchUploadData, GetBatchUploadErrors, GetBatchUploadResponses, GetDriftExportData, GetDriftExportErrors, GetDriftExportResponses, GetDriftTimeSeriesData, GetDriftTimeSeriesErrors, GetDriftTimeSeriesResponses, GetFeatureDistributionData, GetFeatureDistributionErrors, GetModelData, GetModelResponses, GetRepairData, GetRepairErrors, GetRepairResponses, GetReprocessJobData, GetReprocessJobErrors, GetReprocessJobResponses, GetTenantData, GetTenantHealthData, GetTenantHealthResponses, GetTenantResponses, GetTrainingSettingData, GetTrainingSettingErrors, GetTrainingSettingResponses, GetUsageData, GetUsageErrors, GetUsageResponses, IngestPredictionsData, IngestPredictionsErrors, IngestPredictionsResponses, InviteUserData, InviteUserErrors, InviteUserResponses, ListAlertRulesData, ListAlertRulesErrors, ListAlertRulesResponses, ListAlertsData, ListAlertsErrors, ListAlertsResponses, ListAuditLogData, ListAuditLogErrors, ListAuditLogResponses, ListBaselinesData, ListBaselinesErrors, ListBaselinesResponses, ListInvoicesData, ListInvoicesResponses, ListModelsData, ListModelsResponses, ListModelVersionsData, ListModelVersionsErrors, ListModelVersionsResponses, ListRepairsData, ListRepairsErrors, ListRepairsResponses, ListReprocessJobsData, ListReprocessJobsErrors, ListReprocessJobsResponses, RegisterBatchUploadData, RegisterBatchUploadErrors, RegisterBatchUploadResponses, RejectRepairData, RejectRepairErrors, RejectRepairResponses, RotateApiKeyData, RotateApiKeyErrors, RotateApiKeyResponses, SubmitGroundTruthData, SubmitGroundTruthErrors, SubmitGroundTruthResponses, SuspendTenantData, SuspendTenantResponses, TriggerReprocessData, TriggerReprocessErrors, TriggerReprocessResponses, UpdateAlertData, UpdateAlertErrors, UpdateAlertResponses, UpdateAlertRuleData, UpdateAlertRuleErrors, UpdateAlertRuleResponses, UpdateModelVersionData, UpdateModelVersionResponses, UpdateTenantData, UpdateTenantErrors, UpdateTenantResponses, UpdateTrainingSettingData, UpdateTrainingSettingErrors, UpdateTrainingSettingResponses, UpdateUserRoleData, UpdateUserRoleErrors, UpdateUserRoleResponses, VerifyNotificationChannelData, VerifyNotificationChannelErrors, VerifyNotificationChannelResponses } from './types.gen';
 
 export type Options<TData extends TDataShape = TDataShape, ThrowOnError extends boolean = boolean, TResponse = unknown> = Options2<TData, ThrowOnError, TResponse> & {
     /**
@@ -623,6 +623,112 @@ export const cancelReprocessJob = <ThrowOnError extends boolean = false>(options
     security: [{ scheme: 'bearer', type: 'http' }],
     url: '/reprocess-jobs/{id}/cancel',
     ...options
+});
+
+/**
+ * List the repairs of a model version
+ *
+ * Newest first, 20 a page, without `result`. `next_cursor` is present when more follow; pass it as `cursor`. Human credentials only (RBAC read).
+ *
+ */
+export const listRepairs = <ThrowOnError extends boolean = false>(options: Options<ListRepairsData, ThrowOnError>): RequestResult<ListRepairsResponses, ListRepairsErrors, ThrowOnError> => (options.client ?? client).get<ListRepairsResponses, ListRepairsErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/models/{id}/versions/{version_id}/repairs',
+    ...options
+});
+
+/**
+ * Try to repair a model version
+ *
+ * Queues a repair: a new model is trained on the version's stored inputs whose correct answers are known, for one performance_spec target, and compared with the current model on the newest of those rows, which the training did not see. Nothing changes until a person approves the result. The workspace must allow training on its stored data. A tenant has at most one running and three waiting repairs; a repair covers at most 92 days. Human credentials only (RBAC `model/model_version` update).
+ *
+ */
+export const createRepair = <ThrowOnError extends boolean = false>(options: Options<CreateRepairData, ThrowOnError>): RequestResult<CreateRepairResponses, CreateRepairErrors, ThrowOnError> => (options.client ?? client).post<CreateRepairResponses, CreateRepairErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/models/{id}/versions/{version_id}/repairs',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
+});
+
+/**
+ * Get a repair and its result
+ *
+ * Human credentials only (RBAC read).
+ */
+export const getRepair = <ThrowOnError extends boolean = false>(options: Options<GetRepairData, ThrowOnError>): RequestResult<GetRepairResponses, GetRepairErrors, ThrowOnError> => (options.client ?? client).get<GetRepairResponses, GetRepairErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/repairs/{id}',
+    ...options
+});
+
+/**
+ * Approve a better candidate
+ *
+ * Adds the next version of the model, with the same inputs and outputs, and records the decision. FDDP does not switch any model: the company's own system runs the old one until it is changed there. Human credentials only (RBAC `model/model_version` update).
+ *
+ */
+export const approveRepair = <ThrowOnError extends boolean = false>(options: Options<ApproveRepairData, ThrowOnError>): RequestResult<ApproveRepairResponses, ApproveRepairErrors, ThrowOnError> => (options.client ?? client).post<ApproveRepairResponses, ApproveRepairErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/repairs/{id}/approve',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
+});
+
+/**
+ * Reject a repair's result
+ *
+ * Records the decision; the trained file is deleted. Human credentials only (RBAC `model/model_version` update).
+ *
+ */
+export const rejectRepair = <ThrowOnError extends boolean = false>(options: Options<RejectRepairData, ThrowOnError>): RequestResult<RejectRepairResponses, RejectRepairErrors, ThrowOnError> => (options.client ?? client).post<RejectRepairResponses, RejectRepairErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/repairs/{id}/reject',
+    ...options
+});
+
+/**
+ * Download an approved new model
+ *
+ * The ONNX file of a repair whose new model was approved, for 30 days after the repair finished. It takes one input per feature, named like the feature. Human credentials only (RBAC `model/model_version` update).
+ *
+ */
+export const downloadRepairModel = <ThrowOnError extends boolean = false>(options: Options<DownloadRepairModelData, ThrowOnError>): RequestResult<DownloadRepairModelResponses, DownloadRepairModelErrors, ThrowOnError> => (options.client ?? client).get<DownloadRepairModelResponses, DownloadRepairModelErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/repairs/{id}/model',
+    ...options
+});
+
+/**
+ * Whether FDDP may train on this workspace's stored data
+ *
+ * Off until an owner or admin turns it on. Human credentials only (RBAC `training_setting` read).
+ */
+export const getTrainingSetting = <ThrowOnError extends boolean = false>(options?: Options<GetTrainingSettingData, ThrowOnError>): RequestResult<GetTrainingSettingResponses, GetTrainingSettingErrors, ThrowOnError> => (options?.client ?? client).get<GetTrainingSettingResponses, GetTrainingSettingErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/training-setting',
+    ...options
+});
+
+/**
+ * Allow or stop training on stored data
+ *
+ * Turning it off also stops waiting and running repairs. Human credentials only (RBAC `training_setting` update: owner and admin).
+ *
+ */
+export const updateTrainingSetting = <ThrowOnError extends boolean = false>(options: Options<UpdateTrainingSettingData, ThrowOnError>): RequestResult<UpdateTrainingSettingResponses, UpdateTrainingSettingErrors, ThrowOnError> => (options.client ?? client).patch<UpdateTrainingSettingResponses, UpdateTrainingSettingErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/training-setting',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
 });
 
 /**

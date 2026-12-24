@@ -6,31 +6,41 @@
 // listAlerts and updateAlert (Alert Rule Service), and since Task 39D
 // (ADR-0032) the three drift export operations (Query Service), and since
 // Task 39E (ADR-0033) those of the Models view: models and versions (Model
-// Registry), file uploads (Ingestion Service) and baselines. The only other
+// Registry), file uploads (Ingestion Service) and baselines, and since Task 43
+// (ADR-0035) the six repair and two training-setting operations (Model
+// Registry). The only other
 // requests are the API Gateway's browser-login endpoints in ./session.ts
 // (Task 24) and the file itself in ./upload.ts.
 import { createClient } from "./generated/client";
 import {
+  approveRepair,
   cancelReprocessJob,
   createBaseline,
   createBatchUploadFile,
   createModel,
   createModelVersion,
+  createRepair,
   downloadDriftExport,
+  downloadRepairModel,
   exportDriftResults,
   getBaseline,
   getBatchUpload,
   getDriftExport,
   getDriftTimeSeries,
+  getRepair,
   getReprocessJob,
+  getTrainingSetting,
   listAlerts,
   listBaselines,
   listModels,
   listModelVersions,
+  listRepairs,
   listReprocessJobs,
   registerBatchUpload,
+  rejectRepair,
   triggerReprocess,
   updateAlert,
+  updateTrainingSetting,
 } from "./generated/sdk.gen";
 import type {
   Alert,
@@ -49,10 +59,18 @@ import type {
   ModelVersion as GeneratedModelVersion,
   ModelVersionCreateRequest,
   ReprocessJob,
+  Repair as GeneratedRepair,
+  RepairCandidate,
+  RepairList,
+  RepairRequest,
+  RepairResult,
   ReprocessJobList,
+  TrainingSetting,
   ValidationError,
 } from "./generated/types.gen";
 
+export type { RepairCandidate, RepairRequest, RepairResult };
+export type Repair = GeneratedRepair;
 export type { Alert, AlertList, BaselineList, BaselineSummary, DriftExportRequest, DriftTimeSeries, ReprocessJob, ReprocessJobList };
 /** An export job as the client accepts it: always with its id and status. */
 export type ExportJob = GeneratedExportJob & Required<Pick<GeneratedExportJob, "job_id" | "status">>;
@@ -240,6 +258,51 @@ export function addBaseline(path: VersionPath, pointer: string, token: string): 
 
 export function fetchBaseline(path: VersionPath, id: string, token: string): Promise<ApiResult<Baseline>> {
   return settle(getBaseline({ client: apiClient(token), path: { ...path, baseline_id: id } }), 200, isBaseline);
+}
+
+const isRepair = (d: unknown): d is Repair => isObject(d) && typeof d.id === "string" && typeof d.status === "string";
+const isRepairList = (d: unknown): d is RepairList => isObject(d) && Array.isArray(d.repairs) && d.repairs.every(isRepair);
+const isTraining = (d: unknown): d is TrainingSetting => isObject(d) && typeof d.enabled === "boolean";
+
+/** Whether training on the workspace's stored data is allowed (Task 43). */
+export function fetchTraining(token: string): Promise<ApiResult<TrainingSetting>> {
+  return settle(getTrainingSetting({ client: apiClient(token) }), 200, isTraining);
+}
+
+export function allowTraining(enabled: boolean, token: string): Promise<ApiResult<TrainingSetting>> {
+  return settle(updateTrainingSetting({ client: apiClient(token), body: { enabled } }), 200, isTraining);
+}
+
+/** 202 with the new repair. */
+export function startRepair(path: VersionPath, body: RepairRequest, token: string): Promise<ApiResult<Repair>> {
+  return settle(createRepair({ client: apiClient(token), path, body }), 202, isRepair);
+}
+
+/** One page of a version's repairs, newest first, without their results. */
+export function fetchRepairs(path: VersionPath, query: { cursor?: string }, token: string): Promise<ApiResult<RepairList>> {
+  return settle(listRepairs({ client: apiClient(token), path, query }), 200, isRepairList);
+}
+
+export function fetchRepair(id: string, token: string): Promise<ApiResult<Repair>> {
+  return settle(getRepair({ client: apiClient(token), path: { id } }), 200, isRepair);
+}
+
+export function approve(id: string, body: { candidate: "quick_fix" | "new_model"; version_label: string }, token: string): Promise<ApiResult<Repair>> {
+  return settle(approveRepair({ client: apiClient(token), path: { id }, body }), 200, isRepair);
+}
+
+export function reject(id: string, token: string): Promise<ApiResult<Repair>> {
+  return settle(rejectRepair({ client: apiClient(token), path: { id } }), 200, isRepair);
+}
+
+/** An approved new model's file. */
+export function fetchRepairFile(id: string, token: string): Promise<ApiResult<Blob>> {
+  return settle(downloadRepairModel({ client: apiClient(token), path: { id }, parseAs: "blob" }) as Promise<Raw>, 200, isFile);
+}
+
+/** A baseline worked out every night from the version's own last days. */
+export function addRollingBaseline(path: VersionPath, days: number, token: string): Promise<ApiResult<Baseline>> {
+  return settle(createBaseline({ client: apiClient(token), path, body: { type: "rolling", rolling_window_config: { days } } }), 201, isBaseline);
 }
 
 function errorMessages(body: unknown): string[] {

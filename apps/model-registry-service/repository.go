@@ -73,4 +73,15 @@ type Repository interface {
 	ListReprocessJobs(ctx context.Context, tenantID, modelID, versionID string, limit int, after *jobCursor) ([]ReprocessJob, *jobCursor, error)
 	GetReprocessJob(ctx context.Context, tenantID, jobID string) (*ReprocessJob, error)
 	CancelReprocessJob(ctx context.Context, tenantID, jobID string) (*ReprocessJob, error)
+
+	// Task 43 (ADR-0035): model repairs; errors in repair.go. Get, approve and
+	// reject return the result too, a list does not.
+	CreateRepair(ctx context.Context, tenantID, modelID, versionID string, in repairInput) (*Repair, error)
+	ListRepairs(ctx context.Context, tenantID, modelID, versionID string, limit int, after *jobCursor) ([]Repair, *jobCursor, error)
+	GetRepair(ctx context.Context, tenantID, id string) (*Repair, error)
+	ApproveRepair(ctx context.Context, tenantID, id, candidate, versionLabel string) (*Repair, error)
+	RejectRepair(ctx context.Context, tenantID, id string) (*Repair, error)
+	RepairModelFile(ctx context.Context, tenantID, id string) ([]byte, error)
+	GetTrainingSetting(ctx context.Context, tenantID string) (*TrainingSetting, error)
+	SetTrainingSetting(ctx context.Context, tenantID string, enabled bool) (*TrainingSetting, error)
 }

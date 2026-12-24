@@ -51,7 +51,9 @@ func TestQueue_TopicsAreMadeOnce(t *testing.T) {
 func TestQueue_WritesInOrderToOnePartition(t *testing.T) {
 	ctx, cl, brokers := fakeQueue(t)
 	s := normalData(noon)[:writeChunk+500]
-	last, err := write(ctx, cl, stepNormal, s)
+	last, err := write(ctx, cl, stepNormal, modelID, len(s), func(i int) *eventsv1.PredictionEvent {
+		return event(stepNormal, i, s[i].At, modelID, versionID, s[i].example())
+	})
 	if err != nil {
 		t.Fatal(err)
 	}

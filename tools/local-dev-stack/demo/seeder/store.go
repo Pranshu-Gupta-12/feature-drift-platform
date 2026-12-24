@@ -19,6 +19,13 @@ import (
 // the seeder's own schema (what it has already done); no service reads it.
 type store struct{ db *pgxpool.Pool }
 
+const (
+	invented      = "Sample model of the local demo. Every prediction is invented."
+	insertModel   = `INSERT INTO models (id, tenant_id, name, description, owner_team) VALUES ($1, $2, $3, $4, 'demo') ON CONFLICT DO NOTHING`
+	insertVersion = `INSERT INTO model_versions (id, model_id, tenant_id, version_label, feature_schema, prediction_schema, performance_spec, status)
+	  VALUES ($1, $2, $3, 'v1', $4::jsonb, $5::jsonb, $6::jsonb, 'active') ON CONFLICT DO NOTHING`
+)
+
 // The rows of the sample workspace. The person is a pending invite for the demo
 // user's e-mail: the first sign-in links it, as for anybody invited (ADR-0024).
 // The channel is stored as verified: its address is the demo's own mailbox.
@@ -30,10 +37,8 @@ var sampleRows = []struct {
 		func(config, string) []any { return []any{tenantID, workspaceName} }},
 	{`INSERT INTO users (id, tenant_id, email, role) VALUES ($1, $2, $3, 'owner') ON CONFLICT DO NOTHING`,
 		func(c config, _ string) []any { return []any{userID, tenantID, c.email} }},
-	{`INSERT INTO models (id, tenant_id, name, description, owner_team) VALUES ($1, $2, $3, 'Sample model of the local demo. Every prediction is invented.', 'demo') ON CONFLICT DO NOTHING`,
-		func(config, string) []any { return []any{modelID, tenantID, modelName} }},
-	{`INSERT INTO model_versions (id, model_id, tenant_id, version_label, feature_schema, prediction_schema, performance_spec, status)
-	  VALUES ($1, $2, $3, 'v1', $4::jsonb, $5::jsonb, $6::jsonb, 'active') ON CONFLICT DO NOTHING`,
+	{insertModel, func(config, string) []any { return []any{modelID, tenantID, modelName, invented} }},
+	{insertVersion,
 		func(config, string) []any {
 			return []any{versionID, modelID, tenantID, featureSchema, predictionSchema, performanceSpec}
 		}},
@@ -70,6 +75,14 @@ func (s *store) makeWorkspace(ctx context.Context, c config, apiKey string) erro
 		for i, r := range sampleRows {
 			if _, err := tx.Exec(ctx, r.sql, r.args(c, hex.EncodeToString(h[:]))...); err != nil {
 				return fmt.Errorf("sample row %d: %w", i, err)
+			}
+		}
+		for _, m := range repairSamples {
+			if _, err := tx.Exec(ctx, insertModel, m.modelID, tenantID, m.name, m.about+" "+invented); err != nil {
+				return fmt.Errorf("%s: %w", m.name, err)
+			}
+			if _, err := tx.Exec(ctx, insertVersion, m.versionID, m.modelID, tenantID, m.features, m.outputs, m.spec); err != nil {
+				return fmt.Errorf("version of %s: %w", m.name, err)
 			}
 		}
 		return nil

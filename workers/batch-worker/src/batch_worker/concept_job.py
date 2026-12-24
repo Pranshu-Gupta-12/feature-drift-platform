@@ -153,6 +153,38 @@ def _limited(rows: Iterable[dict[str, Any]]) -> Iterator[dict[str, Any]]:
         yield row
 
 
+def judge(target: Target, label: tuple[str, Any] | None,
+          prediction: Mapping[str, tuple[str, Any]]) -> tuple[Any, Any, float | None] | None:
+    """(truth, answer, score) of one labelled prediction, or None if the
+    target cannot be judged on it. Yes/no answers are bool: is it the positive
+    answer. ``label`` and the values of ``prediction`` are (kind, value)."""
+    if label is None:
+        return None
+    kind, value = label
+    pv = prediction.get(target.label)
+    if target.task == "binary":
+        if isinstance(target.positive, bool) != (kind == "boolean") or kind not in ("boolean", "categorical"):
+            return None
+        truth = value == target.positive
+        if target.score:
+            sc = prediction.get(target.score)
+            if sc is None or sc[0] != "numeric" or not math.isfinite(sc[1]) or not 0.0 <= sc[1] <= 1.0:
+                return None
+            return truth, sc[1] >= target.threshold, float(sc[1])
+        if pv is None or pv[0] != kind:
+            return None
+        return truth, pv[1] == target.positive, None
+    if target.task == "regression":
+        if kind != "numeric" or pv is None or pv[0] != "numeric":
+            return None
+        if not math.isfinite(value) or not math.isfinite(pv[1]):
+            return None
+        return float(value), float(pv[1]), None
+    if kind != "categorical" or pv is None or pv[0] != "categorical":
+        return None
+    return value, pv[1], None
+
+
 def compute_target(target: Target, merged: list[_Merged], min_labels: int) -> dict[str, tuple[float, int]]:
     """The C4 metrics of one target over one day's labelled predictions."""
     y_true: list[Any] = []
@@ -160,42 +192,13 @@ def compute_target(target: Target, merged: list[_Merged], min_labels: int) -> di
     scores: list[float] = []
     for m in merged:
         lab = m.labels.get(target.label)
-        if lab is None:
+        judged = judge(target, lab[1] if lab else None, m.prediction)
+        if judged is None:
             continue
-        kind, value = lab[1]
-        if target.task == "binary":
-            if isinstance(target.positive, bool) != (kind == "boolean") or kind not in ("boolean", "categorical"):
-                continue
-            truth = value == target.positive
-            if target.score:
-                sc = m.prediction.get(target.score)
-                if sc is None or sc[0] != "numeric" or not math.isfinite(sc[1]) or not 0.0 <= sc[1] <= 1.0:
-                    continue
-                scores.append(float(sc[1]))
-                pred = sc[1] >= target.threshold
-            else:
-                pv = m.prediction.get(target.label)
-                if pv is None or pv[0] != kind:
-                    continue
-                pred = pv[1] == target.positive
-            y_true.append(truth)
-            y_pred.append(pred)
-        elif target.task == "regression":
-            pv = m.prediction.get(target.label)
-            if kind != "numeric" or pv is None or pv[0] != "numeric":
-                continue
-            if not math.isfinite(value) or not math.isfinite(pv[1]):
-                continue
-            y_true.append(float(value))
-            y_pred.append(float(pv[1]))
-        else:
-            if kind != "categorical":
-                continue
-            pv = m.prediction.get(target.label)
-            if pv is None or pv[0] != "categorical":
-                continue
-            y_true.append(value)
-            y_pred.append(pv[1])
+        y_true.append(judged[0])
+        y_pred.append(judged[1])
+        if judged[2] is not None:
+            scores.append(judged[2])
     n = len(y_true)
     if n == 0:
         return {}

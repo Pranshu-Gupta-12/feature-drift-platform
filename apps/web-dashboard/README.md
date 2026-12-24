@@ -67,6 +67,16 @@ another origin, without cookies. The signed-out page offers **Sign in** and
 **Create account** (`/auth/register`). Not included: editing or deleting
 models, a test in a real browser in CI.
 
+**Task 43 (Repair,
+[ADR-0035](../../docs/architecture/ADR-0035-model-repair.md)).** A view after Accuracy, **Repair**, also reached from the
+Accuracy view and from an open alert: allow training on stored data (owner or
+admin), choose the days, the answer to improve and optionally what mistakes cost,
+and start. The page follows the repair, shows the current model, the quick fix and
+the new model side by side on the same rows, and says in one sentence which is
+better or that none is. **Approve** adds the version, asks for its rolling
+baseline and offers the download; **Reject** closes it. Viewers see results only.
+The API calls are exactly twenty-eight generated operations.
+
 ## Stack
 
 - React 19, TypeScript (`strict`), Vite; Vitest + Testing Library +

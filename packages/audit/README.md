@@ -88,6 +88,9 @@ exact fields its payload may carry and the JSON kind of each:
 | `alert.acknowledged`, `alert.resolved` | before, after | `status` (string), `resolved_at` (nullable string, RFC 3339) (Task 33, the alert-rule service, the user as actor) |
 | `user.created`, `user.deleted` | after / before (snapshot) | `id` (UUID), `role`, `status` (strings) — never the e-mail or the SSO subject (Task 34, the RBAC service, the owner as actor) |
 | `user.role_changed` | before, after | `role` (string) (Task 34) |
+| `repair.created` | after | `id`, `model_version_id` (UUID), `from`, `to` (UTC days), `target`, `status` (string) — never costs, results or the file (Task 43, the model registry) |
+| `repair.approved`, `repair.rejected` | before, after | `decision`, `chosen` (nullable string), `created_version_id` (nullable UUID) (Task 43) |
+| `training_setting.updated` | before, after | `enabled` (bool) (Task 43) |
 | `tenant.updated` | before, after | the changed settings: `name` (string), `retention_policy` (object) (Task 35, the RBAC service) |
 | `api_key.created` | after (snapshot) | `id` (UUID), `scopes` (string, space-separated), `rotated_from` (nullable UUID) — never the key or its hash (Task 35) |
 | `api_key.rotated`, `api_key.revoked` | before, after | `revoked_at` (nullable string, RFC 3339) (Task 35) |
@@ -169,7 +172,8 @@ new resource field cannot reach the audit payload by accident.
    `alert.resolved`; Task 39A (system principal): `alert.escalated`; Task 34: `user.created`, `user.role_changed`,
    `user.deleted`; Task 35: `tenant.updated`, `api_key.created`,
    `api_key.rotated`, `api_key.revoked`; Task 36: `audit_export.created`;
-   Task 39C: `drift_export.created`.
+   Task 39C: `drift_export.created`; Task 43: `repair.created`,
+   `repair.approved`, `repair.rejected`, `training_setting.updated`.
 5. Payload: created → `After` = the full resource as returned to the
    client; updated → `Before` and `After` of the changed fields; deleted →
    `Before` = the full resource — each built from an audit DTO whose

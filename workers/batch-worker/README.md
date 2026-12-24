@@ -36,7 +36,8 @@ events. (The scaffold's earlier "planned language: Go" is superseded.)
 | `activities.py`, `workflows.py`, `schedules.py` | Temporal: `NightlyBatch`, `TenantDay`, `Purge`, and the schedules `fddp-batch-nightly` (02:00 UTC) and `fddp-batch-purge` (03:30 UTC) |
 | `concept.py`, `concept_job.py` | Task 27: concept metrics, the CUSUM and the label join (no Temporal) |
 | `backfill_job.py` | Task 28: one day of a reprocess job with the job's baseline (no Temporal) |
-| `__main__.py` | `python -m batch_worker worker \| run-day \| nightly \| purge \| concept-day \| backfill-worker \| backfill-purge` |
+| `repair.py`, `repair_job.py` | Task 43: training, the fair comparison and the model file (no input or output); one repair from claim to result |
+| `__main__.py` | `python -m batch_worker worker \| run-day \| nightly \| purge \| concept-day \| backfill-worker \| backfill-purge \| repair-worker` |
 
 ## Configuration
 
@@ -56,7 +57,11 @@ events. (The scaffold's earlier "planned language: Go" is superseded.)
 | `BACKFILL_POLL_SECONDS` | `10` | Task 28: how often pending jobs are picked up |
 | `BACKFILL_RESULT_DAYS` | `90` | Task 28: a job's results are deleted this many days after it finishes |
 | `BACKFILL_PURGE_CRON` | `45 3 * * *` | Task 28: the deletion of expired results (UTC) |
+| `REPAIR_POLL_SECONDS` | `10` | Task 43: how often a waiting repair is picked up |
+| `REPAIR_STALE_SECONDS` | `900` | Task 43: a repair without a sign of life for this long is taken over |
 
+The `repair-worker` command needs PostgreSQL and the archive only (login
+`fddp_repair`, no metrics database, no Temporal).
 The `backfill-*` commands default to the logins `fddp_backfill` and
 `fddp_metrics_backfill` (Task 28) instead of `fddp_batch` and
 `fddp_metrics_batch`.
@@ -127,6 +132,20 @@ After `ConceptDay` commits, every target-day it wrote inside the label
 lookback (metrics and CUSUM, new or revised) is queued for the alert engine
 through `concept_enqueue` (migration `0030`, as `fddp_batch`); the same
 values queued again are not new. The count is logged as `enqueued`.
+
+## Model repair (Task 43, ADR-0035)
+
+`python -m batch_worker repair-worker` takes the repairs people ask for, one per
+workspace at a time (login `fddp_repair`, functions of migration `0042` only). It
+reads the version's archived predictions of the chosen days inside the workspace's
+retention, joins the true outcomes as `ConceptDay` does, trains on the oldest
+60%, tunes on the next 20% and compares the current model, a quick fix and the new
+model on the newest 20%. The new model is written as an ONNX file and run again:
+if one answer differs, the repair fails. Every failure has a code; no value of the
+data reaches a log, and `onnxruntime`'s usage reports to Microsoft are switched off
+(`ORT_DISABLE_TELEMETRY=1`). The training tools are an optional extra:
+`pip install ".[repair]"`, or `EXTRAS=[repair]` for the image; without them the
+tests of `repair.py` are skipped.
 
 ## Not here
 

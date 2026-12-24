@@ -14,7 +14,7 @@
 #   http://localhost:9000            file uploads and downloads
 #   http://localhost:8025            the e-mails the platform sends
 #
-# Default: sign-in, Models, Drift and Alerts. `--profile full` adds the nightly
+# Default: sign-in, Models, Drift, Repair and Alerts. `--profile full` adds the nightly
 # batch (Accuracy), reprocess jobs, the audit log and usage. The two other
 # compose files of this directory are for development and do not run with it.
 #
@@ -384,6 +384,21 @@ services:
       POSTGRES_USER: fddp_dispatch
       POSTGRES_PASSWORD: fddp_dispatch_local_only
     volumes: ["demo-keys:/run/fddp-demo:ro"]
+    depends_on: *after-setup
+
+  repair-worker: # trains and tests a replacement for a model (Repair)
+    <<: *long-running
+    build:
+      context: ../..
+      dockerfile: workers/batch-worker/Dockerfile
+      args: { EXTRAS: "[repair]" }
+    command: ["repair-worker"]
+    environment:
+      <<: [*postgres, *archive-s3]
+      POSTGRES_USER: fddp_repair
+      POSTGRES_PASSWORD: fddp_repair_local_only
+      REPAIR_POLL_SECONDS: "3"
+      OMP_NUM_THREADS: "2" # the rest of the demo runs on the same computer
     depends_on: *after-setup
 
   # ---- The sample workspace; every prediction in it is invented ----

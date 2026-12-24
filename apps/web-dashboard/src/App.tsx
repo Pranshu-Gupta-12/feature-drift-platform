@@ -7,6 +7,7 @@ import { DriftQuery, type JobRef } from "./components/DriftQuery";
 import { DriftArt } from "./components/DriftArt";
 import { Footer } from "./components/Footer";
 import { ModelsView } from "./components/ModelsView";
+import { RepairView } from "./components/RepairView";
 import { ReprocessView } from "./components/ReprocessView";
 import { SessionBar } from "./components/SessionBar";
 import { SignInScreen } from "./components/SignInScreen";
@@ -22,7 +23,8 @@ import { DEFAULT_JOB_RESOLUTION, initialFormState, type QueryFormState } from ".
  * Task 32 (ADR-0022) adds a second view, Reprocess jobs, switched by tabs;
  * the model and version IDs are shared by the views. Task 33 (ADR-0023)
  * adds a third, Alerts; Task 39D (ADR-0032) Accuracy and the results
- * download; Task 39E (ADR-0033) Models, and picking a model by its name.
+ * download; Task 39E (ADR-0033) Models, and picking a model by its name;
+ * Task 43 (ADR-0035) Repair.
  *
  * Authentication: the API Gateway's browser login (Task 24, ADR-0014), in
  * development too (the dev server forwards /auth and /v1 to a gateway or
@@ -73,6 +75,7 @@ const VIEW_TEXT: Record<View, { title: string; lead: string }> = {
   models: { title: "Models", lead: "Add your model, show what normal data looks like, then upload new data to compare. Your model runs in your own system; only its inputs and answers come here." },
   drift: { title: "Drift", lead: "How far each feature has moved from its baseline, per 5-minute window or per day." },
   accuracy: { title: "Accuracy", lead: "How good the predictions were, day by day, once the true outcomes are known." },
+  repair: { title: "Repair", lead: "When a model gets worse, train a new one on your recent data and test both on the same rows. You decide; nothing is switched for you." },
   reprocess: { title: "Reprocess jobs", lead: "Recompute past days against another baseline. Results stay apart from the live series." },
   alerts: { title: "Alerts", lead: "Breaches of your alert rules. Acknowledge what you are handling; resolve what is fixed." },
 };
@@ -85,8 +88,8 @@ interface WorkspaceProps {
 }
 
 /**
- * The app shell and its views (Tasks 32, 33, 39D, 39E): Models, Drift,
- * Accuracy, Reprocess jobs and Alerts, switched in the header. All views
+ * The app shell and its views (Tasks 32, 33, 39D, 39E, 43): Models, Drift,
+ * Accuracy, Repair, Reprocess jobs and Alerts, switched in the header. All views
  * stay mounted so switching keeps their state; only the shown one is
  * visible, and the Reprocess view polls only while it is shown.
  */
@@ -178,6 +181,19 @@ function Workspace({ token, role, topbar, onUnauthorized }: WorkspaceProps) {
             modelId={form.modelId}
             versionId={form.versionId}
             active={view === "accuracy"}
+            onRepair={() => setView("repair")}
+            onUnauthorized={onUnauthorized}
+          />,
+        )}
+        {panel(
+          "repair",
+          <RepairView
+            token={token}
+            role={role}
+            modelId={form.modelId}
+            versionId={form.versionId}
+            catalog={catalog}
+            active={view === "repair"}
             onUnauthorized={onUnauthorized}
           />,
         )}
@@ -193,7 +209,19 @@ function Workspace({ token, role, topbar, onUnauthorized }: WorkspaceProps) {
             onUnauthorized={onUnauthorized}
           />,
         )}
-        {panel("alerts", <AlertsView token={token} role={role} versionId={form.versionId} onUnauthorized={onUnauthorized} />)}
+        {panel(
+          "alerts",
+          <AlertsView
+            token={token}
+            role={role}
+            versionId={form.versionId}
+            onRepair={(ids) => {
+              pick(ids);
+              setView("repair");
+            }}
+            onUnauthorized={onUnauthorized}
+          />,
+        )}
       </main>
       <Footer>All times are in UTC.</Footer>
     </div>

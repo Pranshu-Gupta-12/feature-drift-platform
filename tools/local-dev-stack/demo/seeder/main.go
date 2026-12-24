@@ -3,9 +3,9 @@
 // its owner, and every prediction it makes is invented.
 //
 //	seeder topics    make the queue's topics (before any consumer starts)
-//	seeder prepare   the sample workspace, its normal data and baseline, and one
-//	                 day of earlier predictions, written straight into the queue
-//	                 before the stream worker first starts
+//	seeder prepare   the sample workspace, its normal data and baseline, one day
+//	                 of earlier predictions and the models to repair, written
+//	                 straight into the queue before the stream worker first starts
 //	seeder run       keep sending predictions through the API Gateway with the
 //	                 sample API key; say when the demo is ready to look at
 //
@@ -25,6 +25,8 @@ import (
 	"strings"
 	"syscall"
 	"time"
+
+	eventsv1 "github.com/feature-drift-platform/tools/local-dev-stack/demo/seeder/gen/eventsv1"
 )
 
 const (
@@ -123,7 +125,9 @@ func runPrepare(ctx context.Context, c config) error {
 			return w, err
 		}
 		s := invented(now)
-		last, err := write(ctx, cl, step, s)
+		last, err := write(ctx, cl, step, modelID, len(s), func(i int) *eventsv1.PredictionEvent {
+			return event(step, i, s[i].At, modelID, versionID, s[i].example())
+		})
 		if err != nil {
 			return nil, err
 		}
@@ -131,6 +135,24 @@ func runPrepare(ctx context.Context, c config) error {
 		return &w, db.finish(ctx, step, w)
 	}
 
+	// First, because they are the oldest: the stream worker reads in this order.
+	for _, m := range repairSamples {
+		if w, err := db.done(ctx, m.name); err != nil {
+			return err
+		} else if w != nil {
+			continue
+		}
+		s := m.rows(now)
+		last, err := write(ctx, cl, m.name, m.modelID, len(s), func(i int) *eventsv1.PredictionEvent {
+			return event(m.name, i, s[i].At, m.modelID, m.versionID, s[i].example)
+		})
+		if err != nil {
+			return err
+		}
+		if err := db.finish(ctx, m.name, written{From: s[0].At, To: s[len(s)-1].At, Rows: len(s), Last: last}); err != nil {
+			return err
+		}
+	}
 	normal, err := put(stepNormal, normalData)
 	if err != nil {
 		return err
@@ -204,8 +226,14 @@ func runDemo(ctx context.Context, c config) error {
 			return err
 		}
 	}
-	if err := waitArchived(ctx, cl, earlier.Last); err != nil {
-		return err
+	for _, step := range append([]string{stepEarlier}, repairNames()...) {
+		w, err := db.done(ctx, step)
+		if err != nil {
+			return err
+		}
+		if err := waitArchived(ctx, cl, w.Last); err != nil {
+			return err
+		}
 	}
 	if err := os.WriteFile(readyFile, nil, 0o600); err != nil {
 		return err
@@ -213,6 +241,14 @@ func runDemo(ctx context.Context, c config) error {
 	fmt.Print(welcome(c))
 	<-ctx.Done()
 	return nil
+}
+
+func repairNames() []string {
+	names := make([]string, len(repairSamples))
+	for i, m := range repairSamples {
+		names[i] = m.name
+	}
+	return names
 }
 
 // chartReady: the chart shows the earlier predictions to their end. They leave
@@ -234,9 +270,12 @@ func welcome(c config) string {
    E-mails       %s
 
  Then choose the model %s: Drift shows what changed,
- Alerts the open alert. All of its data is invented.
+ Alerts the open alert.
+ To try a repair, open Repair and allow training, then choose
+   %s
+ Every prediction is invented.
  Local use only, not for production.
 ------------------------------------------------------------------
 
-`, c.site, c.email, c.passwordToShow, c.mail, modelName)
+`, c.site, c.email, c.passwordToShow, c.mail, modelName, strings.Join(repairNames(), "\n   "))
 }

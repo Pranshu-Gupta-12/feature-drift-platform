@@ -1,11 +1,12 @@
 import type { KeyboardEvent } from "react";
 
-export type View = "models" | "drift" | "accuracy" | "reprocess" | "alerts";
+export type View = "models" | "drift" | "accuracy" | "repair" | "reprocess" | "alerts";
 
 const TABS: { value: View; label: string }[] = [
   { value: "models", label: "Models" },
   { value: "drift", label: "Drift" },
   { value: "accuracy", label: "Accuracy" },
+  { value: "repair", label: "Repair" },
   { value: "reprocess", label: "Reprocess jobs" },
   { value: "alerts", label: "Alerts" },
 ];
@@ -14,7 +15,7 @@ export const tabId = (v: View) => `tab-${v}`;
 export const panelId = (v: View) => `panel-${v}`;
 
 /**
- * The views of the page (Task 32; Accuracy: Task 39D; Models: Task 39E): WAI-ARIA tabs. The selected tab lives
+ * The views of the page (Task 32; Accuracy: Task 39D; Models: Task 39E; Repair: Task 43): WAI-ARIA tabs. The selected tab lives
  * in React state only (no router, no history: the source guards forbid
  * them), so a reload returns to Drift.
  */

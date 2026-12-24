@@ -2,6 +2,7 @@ import { useEffect, useId, useState, type FormEvent } from "react";
 import { createExport, fetchExport, fetchExportFile, type ApiResult, type ExportJob } from "../api/client";
 import { EXPORT_POLL_MS, exportErrorText, exportFileName, exportProblem, exportStateText, isOpen, type ExportResolution } from "../lib/exports";
 import { utcDay } from "../lib/reprocess";
+import { saveFile } from "../lib/saveFile";
 
 interface Props {
   token: string;
@@ -10,16 +11,6 @@ interface Props {
   active: boolean;
   onUnauthorized?: () => void;
   pollMs?: number;
-}
-
-/** Hands a file to the browser's own download. */
-function save(file: Blob, name: string) {
-  const url = URL.createObjectURL(file);
-  const a = document.createElement("a");
-  a.href = url;
-  a.download = name;
-  a.click();
-  setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
 /**
@@ -98,7 +89,7 @@ export function DownloadResults({ token, versionId, active, onUnauthorized, poll
     const r = await fetchExportFile(job.id, token);
     setBusy(false);
     if (failed(r) || r.kind !== "ok") return;
-    save(r.data, job.name);
+    saveFile(r.data, job.name);
   };
 
   return (

@@ -31,6 +31,15 @@ func newServer(h *handlers, auth authmiddleware.Authenticator) http.Handler {
 	mux.HandleFunc("GET /v1/models/{id}/versions/{version_id}/reprocess-jobs", h.ListReprocessJobs)
 	mux.HandleFunc("GET /v1/reprocess-jobs/{id}", h.GetReprocessJob)
 	mux.HandleFunc("POST /v1/reprocess-jobs/{id}/cancel", h.CancelReprocessJob)
+	// Task 43 (ADR-0035): model repairs and the workspace's training setting.
+	mux.HandleFunc("POST /v1/models/{id}/versions/{version_id}/repairs", h.CreateRepair)
+	mux.HandleFunc("GET /v1/models/{id}/versions/{version_id}/repairs", h.ListRepairs)
+	mux.HandleFunc("GET /v1/repairs/{id}", h.GetRepair)
+	mux.HandleFunc("POST /v1/repairs/{id}/approve", h.ApproveRepair)
+	mux.HandleFunc("POST /v1/repairs/{id}/reject", h.RejectRepair)
+	mux.HandleFunc("GET /v1/repairs/{id}/model", h.DownloadRepairModel)
+	mux.HandleFunc("GET /v1/training-setting", h.GetTrainingSetting)
+	mux.HandleFunc("PATCH /v1/training-setting", h.UpdateTrainingSetting)
 
 	return authmiddleware.Middleware(auth)(mux)
 }

@@ -633,6 +633,153 @@ export type ReprocessJobList = {
     next_cursor?: string;
 };
 
+export type TrainingSetting = {
+    enabled: boolean;
+};
+
+export type RepairRequest = {
+    /**
+     * First UTC day (inclusive).
+     */
+    from: string;
+    /**
+     * Last UTC day (inclusive), not in the future.
+     */
+    to: string;
+    /**
+     * The label of a performance_spec target; required when the version has more than one.
+     */
+    target?: string;
+    /**
+     * What a mistake costs; then the cost per row decides. Yes or no answers: missed_yes and false_yes; groups: wrong; numbers: per_unit_off. All names of the target's kind, 0 or more, not all 0.
+     *
+     */
+    costs?: {
+        [key: string]: number;
+    };
+};
+
+export type RepairApproval = {
+    candidate: 'quick_fix' | 'new_model';
+    version_label: string;
+};
+
+export type Repair = {
+    id: string;
+    model_id: string;
+    model_version_id: string;
+    from: string;
+    to: string;
+    target: string;
+    costs?: {
+        [key: string]: number;
+    };
+    status: 'pending' | 'running' | 'completed' | 'failed';
+    /**
+     * Present when failed. A code; no tenant data.
+     */
+    error_code?: 'not_enough_rows' | 'not_enough_days' | 'not_enough_per_group' | 'one_answer_only' | 'no_usable_inputs' | 'too_many_groups' | 'file_mismatch' | 'too_large' | 'training_off' | 'archive_unreadable' | 'worker_lost' | 'internal';
+    /**
+     * Absent when nothing was better than the current model.
+     */
+    best?: 'quick_fix' | 'new_model';
+    result?: RepairResult;
+    decision?: 'approved' | 'rejected';
+    chosen?: 'quick_fix' | 'new_model';
+    created_version_id?: string;
+    created_at: string;
+    started_at?: string;
+    finished_at?: string;
+    decided_at?: string;
+    /**
+     * When the trained file is deleted.
+     */
+    file_expires_at?: string;
+};
+
+export type RepairList = {
+    repairs: Array<Repair>;
+    next_cursor?: string;
+};
+
+/**
+ * The fair comparison; every number is about the newest rows, which the training did not see.
+ */
+export type RepairResult = {
+    task: 'binary' | 'multiclass' | 'regression';
+    /**
+     * What decides. macro_f1 is better when higher, the others when lower.
+     */
+    measure: 'macro_f1' | 'mae' | 'cost_per_row';
+    rows: {
+        used: number;
+        learn: number;
+        tune: number;
+        test: number;
+    };
+    days: {
+        from: string;
+        to: string;
+        test_from: string;
+    };
+    /**
+     * Stored predictions of these days, and how many have a known correct answer.
+     */
+    answers?: {
+        predictions: number;
+        known: number;
+    };
+    candidates: Array<RepairCandidate>;
+    best?: 'quick_fix' | 'new_model' | null;
+    inputs: Array<RepairField>;
+    /**
+     * Features the new model does not use.
+     */
+    left_out: Array<{
+        name: string;
+        reason: 'always_the_same' | 'no_common_words' | 'unsupported';
+    }>;
+    /**
+     * Groups only; the order of the file's scores.
+     */
+    groups?: Array<string>;
+    outputs?: Array<RepairField>;
+    file?: {
+        format: string;
+        bytes: number;
+        sha256: string;
+    };
+};
+
+export type RepairField = {
+    name: string;
+    type: string;
+};
+
+export type RepairCandidate = {
+    name: 'current' | 'quick_fix' | 'new_model' | 'simple_guess';
+    metrics: {
+        [key: string]: number;
+    };
+    /**
+     * How much better than the current model by the deciding measure, with a 95% range.
+     */
+    gain?: {
+        value: number;
+        low: number;
+        high: number;
+    };
+    better?: boolean;
+    /**
+     * Yes or no answers; from this score on the answer is yes.
+     */
+    cut_off?: number;
+    /**
+     * Numbers; the quick fix adds this to every answer of the current model.
+     */
+    add?: number;
+};
+
 export type TenantHealth = {
     tenant_id?: string;
     status?: string;
@@ -2188,6 +2335,282 @@ export type CancelReprocessJobResponses = {
 };
 
 export type CancelReprocessJobResponse = CancelReprocessJobResponses[keyof CancelReprocessJobResponses];
+
+export type ListRepairsData = {
+    body?: never;
+    path: {
+        id: string;
+        version_id: string;
+    };
+    query?: {
+        cursor?: string;
+    };
+    url: '/models/{id}/versions/{version_id}/repairs';
+};
+
+export type ListRepairsErrors = {
+    /**
+     * Invalid cursor
+     */
+    400: ValidationError;
+    /**
+     * Model version not found
+     */
+    404: Error;
+};
+
+export type ListRepairsError = ListRepairsErrors[keyof ListRepairsErrors];
+
+export type ListRepairsResponses = {
+    /**
+     * Repairs, newest first
+     */
+    200: RepairList;
+};
+
+export type ListRepairsResponse = ListRepairsResponses[keyof ListRepairsResponses];
+
+export type CreateRepairData = {
+    body: RepairRequest;
+    path: {
+        id: string;
+        version_id: string;
+    };
+    query?: never;
+    url: '/models/{id}/versions/{version_id}/repairs';
+};
+
+export type CreateRepairErrors = {
+    /**
+     * Invalid days, target or costs
+     */
+    400: ValidationError;
+    /**
+     * Missing or invalid credentials
+     */
+    401: Error;
+    /**
+     * Authenticated but not authorized
+     */
+    403: Error;
+    /**
+     * Model version not found (identical for another tenant's)
+     */
+    404: Error;
+    /**
+     * The version has no performance_spec, or training on stored data is off
+     */
+    409: Error;
+    /**
+     * The tenant already has the maximum number of waiting repairs
+     */
+    429: Error;
+};
+
+export type CreateRepairError = CreateRepairErrors[keyof CreateRepairErrors];
+
+export type CreateRepairResponses = {
+    /**
+     * Repair accepted (status pending)
+     */
+    202: Repair;
+};
+
+export type CreateRepairResponse = CreateRepairResponses[keyof CreateRepairResponses];
+
+export type GetRepairData = {
+    body?: never;
+    path: {
+        id: string;
+    };
+    query?: never;
+    url: '/repairs/{id}';
+};
+
+export type GetRepairErrors = {
+    /**
+     * Malformed id
+     */
+    400: ValidationError;
+    /**
+     * Repair not found (identical for another tenant's)
+     */
+    404: Error;
+};
+
+export type GetRepairError = GetRepairErrors[keyof GetRepairErrors];
+
+export type GetRepairResponses = {
+    /**
+     * The repair
+     */
+    200: Repair;
+};
+
+export type GetRepairResponse = GetRepairResponses[keyof GetRepairResponses];
+
+export type ApproveRepairData = {
+    body: RepairApproval;
+    path: {
+        id: string;
+    };
+    query?: never;
+    url: '/repairs/{id}/approve';
+};
+
+export type ApproveRepairErrors = {
+    /**
+     * Invalid id, candidate or version_label
+     */
+    400: ValidationError;
+    /**
+     * Repair not found (identical for another tenant's)
+     */
+    404: Error;
+    /**
+     * No result yet, already decided, the candidate is not better, or the label is taken
+     */
+    409: Error;
+};
+
+export type ApproveRepairError = ApproveRepairErrors[keyof ApproveRepairErrors];
+
+export type ApproveRepairResponses = {
+    /**
+     * The approved repair, with created_version_id
+     */
+    200: Repair;
+};
+
+export type ApproveRepairResponse = ApproveRepairResponses[keyof ApproveRepairResponses];
+
+export type RejectRepairData = {
+    body?: never;
+    path: {
+        id: string;
+    };
+    query?: never;
+    url: '/repairs/{id}/reject';
+};
+
+export type RejectRepairErrors = {
+    /**
+     * Malformed id
+     */
+    400: ValidationError;
+    /**
+     * Repair not found (identical for another tenant's)
+     */
+    404: Error;
+    /**
+     * No result yet, or already decided
+     */
+    409: Error;
+};
+
+export type RejectRepairError = RejectRepairErrors[keyof RejectRepairErrors];
+
+export type RejectRepairResponses = {
+    /**
+     * The rejected repair
+     */
+    200: Repair;
+};
+
+export type RejectRepairResponse = RejectRepairResponses[keyof RejectRepairResponses];
+
+export type DownloadRepairModelData = {
+    body?: never;
+    path: {
+        id: string;
+    };
+    query?: never;
+    url: '/repairs/{id}/model';
+};
+
+export type DownloadRepairModelErrors = {
+    /**
+     * Malformed id
+     */
+    400: ValidationError;
+    /**
+     * Repair not found (identical for another tenant's)
+     */
+    404: Error;
+    /**
+     * The new model is not approved
+     */
+    409: Error;
+    /**
+     * The file has been deleted (30 days)
+     */
+    410: Error;
+};
+
+export type DownloadRepairModelError = DownloadRepairModelErrors[keyof DownloadRepairModelErrors];
+
+export type DownloadRepairModelResponses = {
+    /**
+     * The model file
+     */
+    200: Blob | File;
+};
+
+export type DownloadRepairModelResponse = DownloadRepairModelResponses[keyof DownloadRepairModelResponses];
+
+export type GetTrainingSettingData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/training-setting';
+};
+
+export type GetTrainingSettingErrors = {
+    /**
+     * Authenticated but not authorized
+     */
+    403: Error;
+};
+
+export type GetTrainingSettingError = GetTrainingSettingErrors[keyof GetTrainingSettingErrors];
+
+export type GetTrainingSettingResponses = {
+    /**
+     * The setting
+     */
+    200: TrainingSetting;
+};
+
+export type GetTrainingSettingResponse = GetTrainingSettingResponses[keyof GetTrainingSettingResponses];
+
+export type UpdateTrainingSettingData = {
+    body: TrainingSetting;
+    path?: never;
+    query?: never;
+    url: '/training-setting';
+};
+
+export type UpdateTrainingSettingErrors = {
+    /**
+     * enabled is missing
+     */
+    400: ValidationError;
+    /**
+     * Authenticated but not authorized
+     */
+    403: Error;
+};
+
+export type UpdateTrainingSettingError = UpdateTrainingSettingErrors[keyof UpdateTrainingSettingErrors];
+
+export type UpdateTrainingSettingResponses = {
+    /**
+     * The setting
+     */
+    200: TrainingSetting;
+};
+
+export type UpdateTrainingSettingResponse = UpdateTrainingSettingResponses[keyof UpdateTrainingSettingResponses];
 
 export type GetTenantHealthData = {
     body?: never;

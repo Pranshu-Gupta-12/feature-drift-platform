@@ -55,16 +55,12 @@ func (s *site) call(ctx context.Context, method, path string, body []byte, want 
 
 // predictionRequest is p as a customer's program would send it.
 func predictionRequest(p prediction) ([]byte, error) {
+	x := p.example()
 	return json.Marshal(map[string]any{
 		"model_id":         modelID,
 		"model_version_id": versionID,
 		"events": []any{map[string]any{
-			"features": map[string]any{
-				"amount": p.Amount, "account_age_days": p.AccountAgeDays,
-				"merchant_type": p.MerchantType, "card_present": p.CardPresent,
-			},
-			"prediction":   map[string]any{"fraud_score": p.FraudScore, "is_fraud": p.IsFraud},
-			"ground_truth": map[string]any{"is_fraud": p.WasFraud},
+			"features": x.features, "prediction": x.prediction, "ground_truth": x.label,
 		}},
 	})
 }

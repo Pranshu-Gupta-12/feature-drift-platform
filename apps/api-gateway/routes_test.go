@@ -79,8 +79,9 @@ func TestRouteTable_MatchesContract(t *testing.T) {
 	// Task 38: registerBatchUpload moved to built, two were added.
 	// Task 39C: the three drift export operations were added.
 	// Task 39E: listModelVersions was added.
-	if len(builtOperations) != 45 || len(contractOnlyOperations) != 3 {
-		t.Fatalf("built %d, contract-only %d; want 45 and 3", len(builtOperations), len(contractOnlyOperations))
+	// Task 43: the six repair and two training-setting operations were added.
+	if len(builtOperations) != 53 || len(contractOnlyOperations) != 3 {
+		t.Fatalf("built %d, contract-only %d; want 53 and 3", len(builtOperations), len(contractOnlyOperations))
 	}
 }
 
@@ -131,6 +132,9 @@ func TestMatchRoute(t *testing.T) {
 		{"GET", "/v1/internal/tenants/t1/health", routeNotImplemented, ""},
 		{"POST", "/v1/models/m1/versions/v1/reprocess", routeBuilt, "model-registry-service"}, // Task 28
 		{"POST", "/v1/reprocess-jobs/j1/cancel", routeBuilt, "model-registry-service"},
+		{"POST", "/v1/repairs/r1/approve", routeBuilt, "model-registry-service"}, // Task 43
+		{"DELETE", "/v1/repairs/r1", routeMethodNotAllowed, ""},
+		{"POST", "/v1/training-setting", routeMethodNotAllowed, ""},
 		{"GET", "/v1/tenant", routeBuilt, "rbac-service"},
 		{"PUT", "/v1/models", routeMethodNotAllowed, ""},
 		{"GET", "/v1/predictions", routeMethodNotAllowed, ""},

@@ -35,13 +35,13 @@ describe("source guards", () => {
     }
   });
 
-  it("W-15: no hand-written HTTP calls; the API is reached only via exactly eight generated operations (drift; Task 32: four reprocess-job operations and listBaselines; Task 33: listAlerts and updateAlert)", () => {
+  it("W-15: no hand-written HTTP calls; the API is reached only via exactly eleven generated operations (drift; Task 32: four reprocess-job operations and listBaselines; Task 33: listAlerts and updateAlert; Task 39D: the three drift export operations)", () => {
     for (const f of handWritten) {
       const src = code(f);
       const rel = relative(SRC, f);
       expect(/XMLHttpRequest|axios|new\s+Request\(/.test(src), rel).toBe(false);
       expect(/["'`][^"'`]*\/drift/.test(src), `${rel} contains a /drift URL literal`).toBe(false);
-      expect(/["'`][^"'`]*(\/models\/|\/reprocess-jobs|\/baselines)|["'`]\/(v1\/|alerts\b)/.test(src), `${rel} contains an API URL literal`).toBe(false);
+      expect(/["'`][^"'`]*(\/models\/|\/reprocess-jobs|\/baselines|\/export\b)|["'`]\/(v1\/|alerts\b)/.test(src), `${rel} contains an API URL literal`).toBe(false);
       const fetchCalls = src.match(/\bfetch\s*\(/g) ?? [];
       if (rel === join("api", "client.ts")) {
         // Exactly one: the transport handed to the generated client.
@@ -66,7 +66,7 @@ describe("source guards", () => {
         .split(",")
         .map((s) => s.trim())
         .filter((s) => s !== ""),
-    ).toEqual(["cancelReprocessJob", "getDriftTimeSeries", "getReprocessJob", "listAlerts", "listBaselines", "listReprocessJobs", "triggerReprocess", "updateAlert"]);
+    ).toEqual(["cancelReprocessJob", "downloadDriftExport", "exportDriftResults", "getDriftExport", "getDriftTimeSeries", "getReprocessJob", "listAlerts", "listBaselines", "listReprocessJobs", "triggerReprocess", "updateAlert"]);
     expect(client.match(/from "\.\/generated\/sdk\.gen"/g)).toHaveLength(1);
     expect(client).toMatch(/getDriftTimeSeries\(\{ client: apiClient\(token\), path, query \}\)/);
     for (const f of handWritten) {
@@ -87,7 +87,7 @@ describe("source guards", () => {
     expect(sdk).toContain("url: '/models/{id}/versions/{version_id}/drift'");
   });
 
-  it("Task 32/33: the generated SDK exposes the operations of the Reprocess jobs and Alerts views", () => {
+  it("Task 32/33/39D: the generated SDK exposes the operations of the Reprocess jobs and Alerts views and of the results download", () => {
     const sdk = readFileSync(join(GENERATED, "sdk.gen.ts"), "utf8");
     for (const [op, url] of [
       ["triggerReprocess", "/models/{id}/versions/{version_id}/reprocess"],
@@ -97,6 +97,9 @@ describe("source guards", () => {
       ["listBaselines", "/models/{id}/versions/{version_id}/baselines"],
       ["listAlerts", "/alerts"],
       ["updateAlert", "/alerts/{id}"],
+      ["exportDriftResults", "/export/drift"],
+      ["getDriftExport", "/export/drift/{job_id}"],
+      ["downloadDriftExport", "/export/drift/{job_id}/download"],
     ]) {
       expect(sdk).toContain(`export const ${op}`);
       expect(sdk).toContain(`url: '${url}'`);

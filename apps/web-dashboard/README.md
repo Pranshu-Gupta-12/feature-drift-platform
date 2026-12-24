@@ -35,8 +35,21 @@ owner 2026-12-21).** A third view, **Alerts**: the tenant's alerts newest first
 version above; each alert's feature, metric, last value against the rule,
 breach count and times as text; Acknowledge and Resolve update the row from
 the response (a 409 reloads the list). Viewers see alerts only. With
-`listAlerts` and `updateAlert` the API calls are exactly eight generated
+`listAlerts` and `updateAlert` the API calls became eight generated
 operations.
+
+**Task 39D (Accuracy charts,
+[ADR-0032](../../docs/architecture/ADR-0032-accuracy-view-and-results-download.md);
+complete, owner 2026-12-24).** A view after Drift, **Accuracy**: the daily
+metrics computed from the true outcomes, 7, 30 or 90 days back, one chart per
+label and metric with a plain name and which direction is worse; the user
+says whether the model predicts a category or a number, and can switch to the
+change signal, whose level 5 is marked. **Download results**, on the Drift and
+Accuracy views, prepares a CSV file (Task 39C), follows it while the view is
+shown, and downloads it. The API calls are exactly eleven generated
+operations, with `exportDriftResults`, `getDriftExport` and
+`downloadDriftExport`. Not included: comparing versions, a list of past
+downloads.
 
 ## Stack
 

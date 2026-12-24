@@ -32,7 +32,7 @@ const (
 	msgTooManyPoints   = "query matches more than 10000 points; narrow the window or add feature_name/metric_type filters"
 	msgMalformedQuery  = "malformed query string"
 	msgInvalidUUID     = "must be a valid UUID"
-	msgInvalidWindow   = "must be 1h-168h or 1d-7d and appear at most once"
+	msgInvalidWindow   = "must be 1h-168h or 1d-7d (up to 90d with resolution=1d) and appear at most once"
 	msgFeatureCount    = "at most 100 occurrences and 50 distinct values are allowed"
 	msgFeatureValue    = "each value must be 1-256 bytes of valid UTF-8 without NUL"
 	msgMetricCount     = "at most 8 occurrences are allowed"

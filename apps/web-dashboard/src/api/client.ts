@@ -3,11 +3,15 @@
 // (ADR-0004): getDriftTimeSeries (Query Service), since Task 32
 // (ADR-0022) the four reprocess-job operations (Model Registry) and
 // listBaselines (Baseline Service), and since Task 33 (ADR-0023)
-// listAlerts and updateAlert (Alert Rule Service). The only other requests are the API
+// listAlerts and updateAlert (Alert Rule Service), and since Task 39D
+// (ADR-0032) the three drift export operations (Query Service). The only other requests are the API
 // Gateway's browser-login endpoints in ./session.ts (Task 24).
 import { createClient } from "./generated/client";
 import {
   cancelReprocessJob,
+  downloadDriftExport,
+  exportDriftResults,
+  getDriftExport,
   getDriftTimeSeries,
   getReprocessJob,
   listAlerts,
@@ -21,7 +25,9 @@ import type {
   AlertList,
   BaselineList,
   BaselineSummary,
+  DriftExportRequest,
   DriftTimeSeries,
+  ExportJob as GeneratedExportJob,
   GetDriftTimeSeriesData,
   ListAlertsData,
   ReprocessJob,
@@ -29,7 +35,9 @@ import type {
   ValidationError,
 } from "./generated/types.gen";
 
-export type { Alert, AlertList, BaselineList, BaselineSummary, DriftTimeSeries, ReprocessJob, ReprocessJobList };
+export type { Alert, AlertList, BaselineList, BaselineSummary, DriftExportRequest, DriftTimeSeries, ReprocessJob, ReprocessJobList };
+/** An export job as the client accepts it: always with its id and status. */
+export type ExportJob = GeneratedExportJob & Required<Pick<GeneratedExportJob, "job_id" | "status">>;
 export type AlertQuery = NonNullable<ListAlertsData["query"]>;
 export type DriftQuery = NonNullable<GetDriftTimeSeriesData["query"]>;
 export type MetricType = NonNullable<DriftQuery["metric_type"]>[number];
@@ -137,6 +145,25 @@ export function fetchAlerts(query: AlertQuery, token: string): Promise<ApiResult
 /** PATCH /alerts/{id} (Task 33): acknowledge or resolve. */
 export function changeAlert(id: string, status: "acknowledged" | "resolved", token: string): Promise<ApiResult<Alert>> {
   return settle(updateAlert({ client: apiClient(token), path: { id }, body: { status } }), 200, isAlert);
+}
+
+const isExport = (d: unknown): d is ExportJob => isObject(d) && typeof d.job_id === "string" && typeof d.status === "string";
+/** By its tag, not `instanceof`: under Node 22 the tests' fetch and page have different Blob classes. */
+const isFile = (d: unknown): d is Blob => Object.prototype.toString.call(d) === "[object Blob]";
+
+/** POST …/drift under /export (Task 39C): 202 with the new job. */
+export function createExport(body: DriftExportRequest, token: string): Promise<ApiResult<ExportJob>> {
+  return settle(exportDriftResults({ client: apiClient(token), body }), 202, isExport);
+}
+
+/** One export job. */
+export function fetchExport(id: string, token: string): Promise<ApiResult<ExportJob>> {
+  return settle(getDriftExport({ client: apiClient(token), path: { job_id: id } }), 200, isExport);
+}
+
+/** A completed export's CSV file. */
+export function fetchExportFile(id: string, token: string): Promise<ApiResult<Blob>> {
+  return settle(downloadDriftExport({ client: apiClient(token), path: { job_id: id }, parseAs: "blob" }) as Promise<Raw>, 200, isFile);
 }
 
 function errorMessages(body: unknown): string[] {

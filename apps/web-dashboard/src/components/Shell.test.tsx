@@ -20,6 +20,8 @@ describe("app shell (signed in)", () => {
     expect(screen.getByRole("heading", { level: 2, name: "Drift" })).toBeTruthy();
     expect(screen.getByRole("tablist").getAttribute("aria-orientation")).toBe("vertical");
     fireEvent.keyDown(screen.getByRole("tab", { name: "Drift" }), { key: "ArrowDown" });
+    expect(screen.getByRole("heading", { level: 2, name: "Accuracy" })).toBeTruthy();
+    fireEvent.keyDown(screen.getByRole("tab", { name: "Accuracy" }), { key: "ArrowDown" });
     expect(screen.getByRole("heading", { level: 2, name: "Reprocess jobs" })).toBeTruthy();
     fireEvent.keyDown(screen.getByRole("tab", { name: "Reprocess jobs" }), { key: "ArrowDown" });
     expect(screen.getByRole("heading", { level: 2, name: "Alerts" })).toBeTruthy();
@@ -37,7 +39,7 @@ describe("app shell (signed in)", () => {
     expect(container.querySelector(".app")!.className).toContain("app--collapsed");
     expect(screen.getByRole("button", { name: "Show the sidebar" }).getAttribute("aria-expanded")).toBe("false");
     // collapsed, every view keeps its accessible name
-    expect(screen.getAllByRole("tab").map((t) => t.textContent)).toEqual(["Drift", "Reprocess jobs", "Alerts"]);
+    expect(screen.getAllByRole("tab").map((t) => t.textContent)).toEqual(["Drift", "Accuracy", "Reprocess jobs", "Alerts"]);
     fireEvent.click(screen.getByRole("button", { name: "Show the sidebar" }));
     expect(container.querySelector(".app")!.className).not.toContain("app--collapsed");
   });

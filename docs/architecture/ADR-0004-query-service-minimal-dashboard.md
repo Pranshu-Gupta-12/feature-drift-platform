@@ -16,6 +16,10 @@ Only then may it be marked Accepted.
 > (Task 39C):** the service also
 > stores export jobs with their audit events, and an export worker runs in
 > the same binary with its own two logins.
+>
+> **Amended by [ADR-0032](ADR-0032-accuracy-view-and-results-download.md)
+> (Task 39D):** `window` goes up to 90 days for daily results; the dashboard
+> has an Accuracy view and a results download.
 
 **Open security limitation.** The Task 17 security investigation confirmed
 that database-level tenant isolation does not protect tenants against

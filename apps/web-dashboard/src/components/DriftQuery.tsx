@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { fetchDrift, type DriftTimeSeries } from "../api/client";
 import { buildDriftRequest, type QueryFormState } from "../lib/query";
 import { seriesKey } from "../lib/series";
+import { DownloadResults } from "./DownloadResults";
 import { PointsTable } from "./PointsTable";
 import { QueryForm } from "./QueryForm";
 import { SeriesChart } from "./SeriesChart";
@@ -23,13 +24,15 @@ interface Props {
   onFormChange: (form: QueryFormState) => void;
   job: JobRef | null;
   onClearJob: () => void;
+  /** True while this view is shown. */
+  active: boolean;
   onLoadingChange?: (loading: boolean) => void;
   /** Called on a 401 (production: the session has ended). */
   onUnauthorized?: () => void;
 }
 
 /** The drift query form, its status and one chart per series. */
-export function DriftQuery({ token, form, onFormChange, job, onClearJob, onLoadingChange, onUnauthorized }: Props) {
+export function DriftQuery({ token, form, onFormChange, job, onClearJob, active, onLoadingChange, onUnauthorized }: Props) {
   const [status, setStatus] = useState<ViewStatus>({ kind: "idle" });
   const [series, setSeries] = useState<DriftTimeSeries[]>([]);
   const latest = useRef({ form, job });
@@ -86,6 +89,8 @@ export function DriftQuery({ token, form, onFormChange, job, onClearJob, onLoadi
           ))}
         </div>
       )}
+      {/* The file holds the live series, not a reprocess job's results. */}
+      {!job && <DownloadResults token={token} versionId={form.versionId} active={active} onUnauthorized={onUnauthorized} />}
     </>
   );
 }

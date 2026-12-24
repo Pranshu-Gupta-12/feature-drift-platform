@@ -6,9 +6,9 @@ predictions and delayed ground-truth labels, measures data drift and concept
 drift continuously and nightly, raises alerts, notifies people, and lets them
 acknowledge and resolve those alerts in a web dashboard.
 
-**Status:** Tasks 0–39C are complete and verified. Every run of the
+**Status:** Tasks 0–39D are complete and verified. Every run of the
 verification pipeline starts the real stack (PostgreSQL, TimescaleDB, Kafka,
-Redis, MinIO, Temporal, Keycloak, Envoy) and checks **583 requirements; the
+Redis, MinIO, Temporal, Keycloak, Envoy) and checks **594 requirements; the
 latest run passed with 0 failures** — see [How it is tested](#how-it-is-tested).
 It has not been deployed to a production environment.
 
@@ -39,8 +39,9 @@ It has not been deployed to a production environment.
 - **Escalate:** each rule can say when its warning becomes critical — at a
   worse value, or after a number of breaches in a row. People are told at
   once, and only once, even if the warning was already acknowledged.
-- **Act** in the dashboard: drift charts, reprocessing jobs, and an alerts
-  inbox to acknowledge and resolve alerts.
+- **Act** in the dashboard: drift charts, daily accuracy charts for up to 90
+  days, results as a CSV download, reprocessing jobs, and an alerts inbox to
+  acknowledge and resolve alerts.
 - **Sign up and manage a team:** people sign up through Keycloak and get their
   own workspace; owners invite teammates by e-mail, change their roles and
   remove them. Passwords stay in Keycloak; the platform keeps who belongs to
@@ -128,7 +129,7 @@ flowchart LR
 The full design is in
 [`docs/architecture/Feature_Drift_Detection_Platform_EDD.md`](docs/architecture/Feature_Drift_Detection_Platform_EDD.md),
 and every significant decision is recorded as an ADR in
-[`docs/architecture/`](docs/architecture/README.md) (ADR-0001 to ADR-0031).
+[`docs/architecture/`](docs/architecture/README.md) (ADR-0001 to ADR-0032).
 
 ## Engineering highlights
 
@@ -189,7 +190,7 @@ verification pipeline,
 [`fddp-task20-verify`](https://github.com/Pranshu-Gupta-12/fddp-task20-verify)
 ([runs](https://github.com/Pranshu-Gupta-12/fddp-task20-verify/actions)),
 builds this code, starts the real infrastructure and evaluates a checklist of
-**583 requirements** across Tasks 0–39C, including end-to-end scenarios such as:
+**594 requirements** across Tasks 0–39D, including end-to-end scenarios such as:
 
 - a breach raises an alert, the webhook is notified, a user acknowledges and
   resolves it through the gateway, and the next breach opens a new alert;
@@ -200,6 +201,8 @@ builds this code, starts the real infrastructure and evaluates a checklist of
   model's error metrics checked against a separate computation;
 - a results export compared with the database line by line, with the worker
   killed while it reads: no partial file, and the next attempt writes it whole;
+- 90 days of accuracy read with a browser session through the real gateway,
+  and a results file prepared, followed and downloaded;
 - two tenants' data, alerts and notifications never cross;
 - the narrowed database logins are refused everything outside their job;
 - reprocessing jobs, the nightly batch and concept-drift alerting on real

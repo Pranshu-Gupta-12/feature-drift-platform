@@ -87,6 +87,8 @@ describe("Reprocess jobs view (signed in)", () => {
     expect(drift.getAttribute("aria-selected")).toBe("true");
     fireEvent.change(screen.getByLabelText("Model ID"), { target: { value: MODEL } });
     fireEvent.keyDown(drift, { key: "ArrowRight" });
+    expect(screen.getByRole("tabpanel").id).toBe("panel-accuracy");
+    fireEvent.keyDown(screen.getByRole("tab", { name: "Accuracy" }), { key: "ArrowRight" });
     expect(screen.getByRole("tab", { name: "Reprocess jobs" }).getAttribute("aria-selected")).toBe("true");
     expect(screen.getByRole("tabpanel").id).toBe("panel-reprocess");
     expect((screen.getByLabelText("Model ID") as HTMLInputElement).value).toBe(MODEL);

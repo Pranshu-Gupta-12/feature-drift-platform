@@ -1,6 +1,6 @@
 # Feature Drift Detection Platform — Monorepo
 
-> **Build log.** This file is the task-by-task development record (Tasks 0–39C),
+> **Build log.** This file is the task-by-task development record (Tasks 0–39D),
 > kept as written during development. Some "not yet" items further down were
 > built in later tasks; the current overview is the top-level [README](README.md).
 
@@ -205,6 +205,13 @@ and deleted after 7 days. Migrations `0041` and `timeseries/0010`. Not
 included: raw predictions (the rest of FR-14), scheduled exports, a dashboard
 button. **Complete** (owner, 2026-12-24); `0041` and `timeseries/0010` are
 approved for deployment.
+
+**Task 39D** (Accuracy charts, ADR-0032): the dashboard has an Accuracy view,
+one plainly named chart per metric computed from the true outcomes, up to 90
+days back, and a "Download results" part for the CSV files of Task 39C. For
+this, daily results can be asked for up to 90 days back; finer results stay at
+7 days. No migration. Not included: comparing versions, alert limits on the
+charts. **Complete** (owner, 2026-12-24).
 
 What exists:
 

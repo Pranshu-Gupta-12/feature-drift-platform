@@ -29,6 +29,9 @@ const (
 // other units or upper case.
 var windowPattern = regexp.MustCompile(`^(([1-9]|[1-9][0-9]|1[0-5][0-9]|16[0-8])h|[1-7]d)$`)
 
+// dailyWindowPattern (Task 39D, ADR-0032): 8d–90d, with resolution=1d only.
+var dailyWindowPattern = regexp.MustCompile(`^([89]|[1-8][0-9]|90)d$`)
+
 var allowedMetricTypes = map[string]bool{"psi": true, "ks": true, "chi_squared": true, "js_divergence": true}
 
 // conceptMetricTypes (Task 27, ADR-0017) are the daily concept-drift
@@ -64,6 +67,15 @@ type driftQuery struct {
 	// ReprocessJob (Task 28): a reprocess job's results over its days; ""
 	// = the live series. Window is then unused.
 	ReprocessJob string
+}
+
+// parseDailyWindow is parseWindow plus 8d–90d, for daily results.
+func parseDailyWindow(s string) (time.Duration, bool) {
+	if !dailyWindowPattern.MatchString(s) {
+		return parseWindow(s)
+	}
+	n, err := strconv.Atoi(s[:len(s)-1])
+	return time.Duration(n) * 24 * time.Hour, err == nil
 }
 
 // parseWindow parses an already-decoded window value.
@@ -145,7 +157,11 @@ func parseDriftQuery(rawQuery string) (driftQuery, []fieldError) {
 	case 0:
 		q.Window = defaultWindow
 	case 1:
-		d, ok := parseWindow(ws[0])
+		parse := parseWindow
+		if rs := values[paramResolution]; len(rs) == 1 && rs[0] == "1d" {
+			parse = parseDailyWindow
+		}
+		d, ok := parse(ws[0])
 		if !ok {
 			errs = append(errs, fieldError{Field: paramWindow, Message: msgInvalidWindow})
 		}

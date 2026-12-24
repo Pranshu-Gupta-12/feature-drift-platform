@@ -18,6 +18,8 @@ export interface ChartGeometry {
   points: { x: number; y: number }[];
   minValue: number;
   maxValue: number;
+  /** y of the marked value, when one was asked for. */
+  markY?: number;
 }
 
 const PAD = 8;
@@ -25,15 +27,17 @@ const PAD = 8;
 /**
  * Projects one series into SVG coordinates. Time maps to x, value to y.
  * A zero range (single point, or all values equal) is padded so no
- * coordinate is ever NaN or infinite.
+ * coordinate is ever NaN or infinite. A marked value (Task 39D) is always
+ * inside the chart.
  */
-export function chartGeometry(s: DriftTimeSeries, width = 640, height = 160): ChartGeometry {
+export function chartGeometry(s: DriftTimeSeries, width = 640, height = 160, mark?: number): ChartGeometry {
   const times = s.points.map((p) => Date.parse(p.window_start));
   const values = s.points.map((p) => p.value);
   let minT = Math.min(...times);
   let maxT = Math.max(...times);
-  let minV = Math.min(...values);
-  let maxV = Math.max(...values);
+  const scale = mark === undefined ? values : [...values, mark];
+  let minV = Math.min(...scale);
+  let maxV = Math.max(...scale);
   if (!(maxT > minT)) {
     minT -= 1;
     maxT += 1;
@@ -43,12 +47,13 @@ export function chartGeometry(s: DriftTimeSeries, width = 640, height = 160): Ch
     minV -= pad;
     maxV += pad;
   }
+  const yOf = (v: number) => round(height - PAD - ((v - minV) / (maxV - minV)) * (height - 2 * PAD));
   const points = s.points.map((_, i) => ({
     x: round(PAD + ((times[i]! - minT) / (maxT - minT)) * (width - 2 * PAD)),
-    y: round(height - PAD - ((values[i]! - minV) / (maxV - minV)) * (height - 2 * PAD)),
+    y: yOf(values[i]!),
   }));
   const path = points.length >= 2 ? points.map((p, i) => `${i === 0 ? "M" : "L"}${p.x},${p.y}`).join(" ") : "";
-  return { width, height, path, points, minValue: Math.min(...values), maxValue: Math.max(...values) };
+  return { width, height, path, points, minValue: Math.min(...values), maxValue: Math.max(...values), ...(mark === undefined ? {} : { markY: yOf(mark) }) };
 }
 
 function round(n: number): number {

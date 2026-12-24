@@ -1,6 +1,7 @@
 import { useEffect, useState, type ReactNode } from "react";
 import type { ReprocessJob } from "./api/client";
 import { fetchSession, signOut, type SessionInfo } from "./api/session";
+import { AccuracyView } from "./components/AccuracyView";
 import { AlertsView } from "./components/AlertsView";
 import { DriftQuery, type JobRef } from "./components/DriftQuery";
 import { Icon } from "./components/Icons";
@@ -17,7 +18,8 @@ import { DEFAULT_JOB_RESOLUTION, initialFormState, type QueryFormState } from ".
  * GET /v1/models/{id}/versions/{version_id}/drift and one chart per series.
  * Task 32 (ADR-0022) adds a second view, Reprocess jobs, switched by tabs;
  * the model and version IDs are shared by the views. Task 33 (ADR-0023)
- * adds a third, Alerts.
+ * adds a third, Alerts; Task 39D (ADR-0032) Accuracy and the results
+ * download.
  *
  * Authentication: the API Gateway's browser login (Task 24, ADR-0014), in
  * development too (the dev server forwards /auth and /v1 to a gateway or
@@ -66,6 +68,7 @@ function SignedInApp({ navigate }: { navigate: (url: string) => void }) {
 
 const VIEW_TEXT: Record<View, { title: string; lead: string }> = {
   drift: { title: "Drift", lead: "How far each feature has moved from its baseline, per 5-minute window or per day." },
+  accuracy: { title: "Accuracy", lead: "How good the predictions were, day by day, once the true outcomes are known." },
   reprocess: { title: "Reprocess jobs", lead: "Recompute past days against another baseline. Results stay apart from the live series." },
   alerts: { title: "Alerts", lead: "Breaches of your alert rules. Acknowledge what you are handling; resolve what is fixed." },
 };
@@ -78,8 +81,8 @@ interface WorkspaceProps {
 }
 
 /**
- * The app shell and its views (Task 32, Task 33): Drift, Reprocess jobs and
- * Alerts, switched in the sidebar. All views stay mounted so switching keeps
+ * The app shell and its views (Tasks 32, 33, 39D): Drift, Accuracy, Reprocess
+ * jobs and Alerts, switched in the sidebar. All views stay mounted so switching keeps
  * their state; only the shown one is visible, and the Reprocess view polls
  * only while it is shown.
  */
@@ -146,8 +149,19 @@ function Workspace({ token, role, topbar, onUnauthorized }: WorkspaceProps) {
               form={form}
               onFormChange={setForm}
               job={job}
+              active={view === "drift"}
               onClearJob={() => setJob(null)}
               onLoadingChange={setDriftLoading}
+              onUnauthorized={onUnauthorized}
+            />,
+          )}
+          {panel(
+            "accuracy",
+            <AccuracyView
+              token={token}
+              modelId={form.modelId}
+              versionId={form.versionId}
+              active={view === "accuracy"}
               onUnauthorized={onUnauthorized}
             />,
           )}

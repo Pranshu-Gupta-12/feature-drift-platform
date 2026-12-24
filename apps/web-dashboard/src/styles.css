@@ -490,6 +490,49 @@ details table {
   margin-top: var(--space-2);
 }
 
+/* daily charts (accuracy): a plain name, the metric's own name, an explanation */
+.series-sub {
+  display: block;
+  font: 400 var(--text-sm) / 1.4 var(--font-body);
+  color: var(--muted);
+  letter-spacing: 0;
+}
+.series-help {
+  margin: var(--space-1) 0 0;
+  font-size: var(--text-sm);
+  color: var(--ink);
+}
+.series-mark {
+  stroke: var(--warn);
+  stroke-width: 2;
+  stroke-dasharray: 6 4;
+}
+
+/* results download, below the charts */
+.download {
+  margin-top: var(--space-6);
+  padding: var(--space-4) var(--space-5) var(--space-5);
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-2);
+}
+.download h3 {
+  font-size: var(--text-lg);
+}
+.download form {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+  gap: var(--space-4);
+  align-items: end;
+}
+.download form > button {
+  justify-self: start;
+  padding: 8px 18px;
+}
+.download .status button {
+  margin-top: var(--space-3);
+}
+
 /* ---------- tables (jobs, alerts, values) ---------- */
 
 table {
@@ -758,7 +801,7 @@ caption {
 
 @media (max-width: 820px) {
   .app {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
   }
   .sidebar {
     border-right: 0;

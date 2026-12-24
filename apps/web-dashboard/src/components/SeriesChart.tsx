@@ -19,6 +19,22 @@ function shortTime(iso: string): string {
   return Number.isNaN(d.getTime()) ? iso : d.toISOString().slice(5, 16).replace("T", " ");
 }
 
+/** Text of a daily chart (Task 39D): a plain name, the metric's own, an explanation. */
+export interface DailyText {
+  title: string;
+  subtitle: string;
+  help: string;
+}
+
+interface Props {
+  series: DriftTimeSeries;
+  colour?: number;
+  /** Set for one point per day: plain names, days instead of windows, no dashes. */
+  daily?: DailyText;
+  /** A value drawn as a line of its own instead of the starting value. */
+  mark?: number;
+}
+
 /**
  * One SVG chart per series — a series is (feature, metric, computed_by),
  * so stream and batch measurements are never joined into one line. Drawn
@@ -26,9 +42,9 @@ function shortTime(iso: string): string {
  * shaded area is everything under the trace. All API text is rendered as
  * React text (escaped), never as HTML.
  */
-export function SeriesChart({ series, colour = 0 }: { series: DriftTimeSeries; colour?: number }) {
-  const g = chartGeometry(series, W, H);
-  const label = seriesLabel(series);
+export function SeriesChart({ series, colour = 0, daily, mark }: Props) {
+  const g = chartGeometry(series, W, H, mark);
+  const label = daily ? `${daily.title}, ${daily.subtitle}` : seriesLabel(series);
   const first = series.points[0];
   const last = series.points[series.points.length - 1];
   const start = g.points[0];
@@ -37,14 +53,23 @@ export function SeriesChart({ series, colour = 0 }: { series: DriftTimeSeries; c
   const change = first && last ? last.value - first.value : 0;
   return (
     <figure className={`series series-${series.computed_by} series--c${colour % 4}`} data-testid="series">
-      <figcaption>{label}</figcaption>
+      {daily ? (
+        <figcaption>
+          {daily.title}
+          <span className="series-sub">{daily.subtitle}</span>
+        </figcaption>
+      ) : (
+        <figcaption>{label}</figcaption>
+      )}
+      {daily && daily.help !== "" && <p className="series-help">{daily.help}</p>}
       <svg width={g.width} height={g.height} viewBox={`0 0 ${g.width} ${g.height}`} role="img" aria-label={label}>
         <title>{label}</title>
         {[PAD, H / 2, H - PAD].map((y) => (
           <line key={y} className="series-grid-line" x1={0} x2={W} y1={y} y2={y} />
         ))}
         {area !== "" && <path className="series-area" d={area} />}
-        {start && g.points.length > 1 && <line className="series-baseline" x1={0} x2={W} y1={start.y} y2={start.y} />}
+        {g.markY !== undefined && <line className="series-mark" x1={0} x2={W} y1={g.markY} y2={g.markY} data-testid="mark" />}
+        {g.markY === undefined && start && g.points.length > 1 && <line className="series-baseline" x1={0} x2={W} y1={start.y} y2={start.y} />}
         {g.path !== "" && (
           <path
             d={g.path}
@@ -52,7 +77,7 @@ export function SeriesChart({ series, colour = 0 }: { series: DriftTimeSeries; c
             stroke="currentColor"
             strokeWidth={2}
             strokeLinejoin="round"
-            strokeDasharray={series.computed_by === "batch" ? "5 3" : undefined}
+            strokeDasharray={series.computed_by === "batch" && !daily ? "5 3" : undefined}
             data-series={label}
           />
         )}
@@ -91,8 +116,17 @@ export function SeriesChart({ series, colour = 0 }: { series: DriftTimeSeries; c
             </div>
           </dl>
           <p className="range">
-            {shortTime(first.window_start)} to {shortTime(last.window_end)} UTC, {series.points.length}{" "}
-            {series.points.length === 1 ? "window" : "windows"}, {series.computed_by === "batch" ? "batch (dashed line)" : "stream"}
+            {daily ? (
+              <>
+                {first.window_start.slice(0, 10)} to {last.window_start.slice(0, 10)}, {series.points.length}{" "}
+                {series.points.length === 1 ? "day" : "days"} with results
+              </>
+            ) : (
+              <>
+                {shortTime(first.window_start)} to {shortTime(last.window_end)} UTC, {series.points.length}{" "}
+                {series.points.length === 1 ? "window" : "windows"}, {series.computed_by === "batch" ? "batch (dashed line)" : "stream"}
+              </>
+            )}
           </p>
         </>
       )}

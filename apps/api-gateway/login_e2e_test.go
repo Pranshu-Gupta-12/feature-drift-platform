@@ -603,3 +603,82 @@ func TestLoginE2E_AlertsInboxAPI(t *testing.T) {
 		t.Errorf("resolve: %d %s", r.status, r.body)
 	}
 }
+
+// Task 39D (ADR-0032): the Accuracy view's and the download's API through the
+// real gateway with a session cookie: 90 days of daily accuracy in one
+// answer, refused at a finer resolution; a viewer prepares, follows and
+// downloads the CSV file; a cross-site request is refused by the gateway.
+func TestLoginE2E_AccuracyScreenAPI(t *testing.T) {
+	e := setupLoginE2E(t)
+	ctx := context.Background()
+	tsdb, err := pgxpool.New(ctx, os.Getenv("LOGIN_E2E_TSDB_DSN"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer tsdb.Close()
+	today := time.Now().UTC().Truncate(24 * time.Hour)
+	first := today.AddDate(0, 0, -89)
+	if _, err := tsdb.Exec(ctx, `INSERT INTO drift_metrics_rollups (tenant_id, model_version_id, feature_name, metric_type,
+		resolution, window_start, window_end, value, sample_count)
+		SELECT $1::uuid, $2::uuid, 'is_fraud', 'accuracy', '1d', d, d + interval '1 day', 0.9, 50
+		  FROM generate_series($3::timestamptz, $4::timestamptz, interval '1 day') d`, e.tenant, e.version, first, today); err != nil {
+		t.Fatal(err)
+	}
+	defer func() {
+		_, _ = tsdb.Exec(context.Background(), `DELETE FROM drift_metrics_rollups WHERE model_version_id = $1::uuid`, e.version)
+	}()
+	viewer := e.signIn(t, "viewer", kcSession{})
+	drift := e.url + "/v1/models/" + e.model + "/versions/" + e.version + "/drift?window=90d&metric_type=accuracy&metric_type=label_count"
+	r := e.do(t, "GET", drift+"&resolution=1d", nil, "", viewer)
+	var series []struct {
+		MetricType string `json:"metric_type"`
+		Points     []struct {
+			WindowStart time.Time `json:"window_start"`
+		} `json:"points"`
+	}
+	if err := json.Unmarshal([]byte(r.body), &series); r.status != 200 || !r.upstream() || err != nil {
+		t.Fatalf("90 days: %d upstream=%v %v", r.status, r.upstream(), err)
+	}
+	if len(series) != 1 || series[0].MetricType != "accuracy" || len(series[0].Points) != 90 ||
+		!series[0].Points[0].WindowStart.Equal(first) || !series[0].Points[89].WindowStart.Equal(today) {
+		t.Fatalf("90 days: %s", r.body)
+	}
+	psi := strings.Replace(drift, "metric_type=accuracy&metric_type=label_count", "metric_type=psi", 1)
+	for _, res := range []string{"", "&resolution=5m", "&resolution=1h"} {
+		if r := e.do(t, "GET", psi+res, nil, "", viewer); r.status != 400 || !r.upstream() || !strings.Contains(r.body, `"window"`) {
+			t.Errorf("90 days%s: %d %s, want 400 on window", res, r.status, r.body)
+		}
+	}
+
+	export := e.url + "/v1/export/drift"
+	body := `{"model_version_id":"` + e.version + `","resolution":"1d","from":"` + first.Format("2006-01-02") + `","to":"` + today.Format("2006-01-02") + `"}`
+	if r := e.do(t, "POST", export, map[string]string{"Origin": "https://evil.example", "Content-Type": "application/json"}, body, viewer); r.status != 403 || r.upstream() {
+		t.Errorf("cross-site export: %d upstream=%v, want 403 from the gateway", r.status, r.upstream())
+	}
+	r = e.do(t, "POST", export, map[string]string{"Origin": e.url, "Content-Type": "application/json"}, body, viewer)
+	var job struct {
+		JobID  string `json:"job_id"`
+		Status string `json:"status"`
+		Rows   *int   `json:"row_count"`
+	}
+	if err := json.Unmarshal([]byte(r.body), &job); r.status != 202 || err != nil || job.JobID == "" {
+		t.Fatalf("prepare: %d %s", r.status, r.body)
+	}
+	for end := time.Now().Add(60 * time.Second); job.Status != "completed"; time.Sleep(time.Second) {
+		if job.Status == "failed" || time.Now().After(end) {
+			t.Fatalf("the export is %s", job.Status)
+		}
+		r = e.do(t, "GET", export+"/"+job.JobID, nil, "", viewer)
+		if err := json.Unmarshal([]byte(r.body), &job); r.status != 200 || err != nil {
+			t.Fatalf("follow: %d %s", r.status, r.body)
+		}
+	}
+	r = e.do(t, "GET", export+"/"+job.JobID+"/download", nil, "", viewer)
+	lines := strings.Split(strings.TrimSpace(r.body), "\n")
+	if r.status != 200 || !strings.HasPrefix(r.header.Get("Content-Type"), "text/csv") || job.Rows == nil || *job.Rows != 90 || len(lines) != 91 {
+		t.Fatalf("download: %d %q, %d lines, want a header and 90 rows", r.status, r.header.Get("Content-Type"), len(lines))
+	}
+	if r := e.do(t, "GET", export+"/"+job.JobID+"/download", nil, ""); r.status != 401 {
+		t.Errorf("download without a session: %d, want 401", r.status)
+	}
+}

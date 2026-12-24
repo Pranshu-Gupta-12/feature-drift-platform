@@ -309,3 +309,8 @@ sequentially.
   version's stored results, daily or hourly, as a CSV file written in the
   background and kept 7 days; no raw data; migrations `0041` and
   `timeseries/0010`. Amends ADR-0004, ADR-0012 and ADR-0013.
+- [`ADR-0032-accuracy-view-and-results-download.md`](ADR-0032-accuracy-view-and-results-download.md)
+  — **Accepted** (owner, 2026-12-24; Task 39D **complete**; owner decision K1 "Up to 90 days"; the rest from
+  the EDD and earlier decisions): the dashboard shows the daily accuracy
+  metrics up to 90 days back and downloads the CSV files of ADR-0031; daily
+  results can be asked for up to 90 days back. No migration. Amends ADR-0004.

@@ -750,12 +750,12 @@ paths:
         - name: window
           in: query
           description: >
-            Relative range ending now: 1h–168h or 1d–7d (raw 5-minute
-            data; at most 7 days). Defaults to 24h. May appear at most
-            once.
+            Relative range ending now: 1h–168h or 1d–7d; with
+            `resolution=1d` also 8d–90d (Task 39D, ADR-0032; 400 with a
+            finer resolution). Defaults to 24h. May appear at most once.
           schema:
             type: string
-            pattern: "^(([1-9]|[1-9][0-9]|1[0-5][0-9]|16[0-8])h|[1-7]d)$"
+            pattern: "^(([1-9]|[1-9][0-9]|1[0-5][0-9]|16[0-8])h|([1-9]|[1-8][0-9]|90)d)$"
             default: 24h
         - name: feature_name
           in: query

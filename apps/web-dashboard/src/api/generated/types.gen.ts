@@ -1266,7 +1266,7 @@ export type GetDriftTimeSeriesData = {
     };
     query?: {
         /**
-         * Relative range ending now: 1h–168h or 1d–7d (raw 5-minute data; at most 7 days). Defaults to 24h. May appear at most once.
+         * Relative range ending now: 1h–168h or 1d–7d; with `resolution=1d` also 8d–90d (Task 39D, ADR-0032; 400 with a finer resolution). Defaults to 24h. May appear at most once.
          *
          */
         window?: string;

@@ -1,10 +1,11 @@
 import type { KeyboardEvent } from "react";
 import { Icon } from "./Icons";
 
-export type View = "drift" | "reprocess" | "alerts";
+export type View = "drift" | "accuracy" | "reprocess" | "alerts";
 
 const TABS: { value: View; label: string }[] = [
   { value: "drift", label: "Drift" },
+  { value: "accuracy", label: "Accuracy" },
   { value: "reprocess", label: "Reprocess jobs" },
   { value: "alerts", label: "Alerts" },
 ];
@@ -13,7 +14,7 @@ export const tabId = (v: View) => `tab-${v}`;
 export const panelId = (v: View) => `panel-${v}`;
 
 /**
- * The two views of the page (Task 32): WAI-ARIA tabs. The selected tab lives
+ * The views of the page (Task 32; Accuracy: Task 39D): WAI-ARIA tabs. The selected tab lives
  * in React state only (no router, no history: the source guards forbid
  * them), so a reload returns to Drift.
  */
@@ -42,7 +43,7 @@ export function ViewTabs({ value, onChange }: { value: View; onChange: (v: View)
           onClick={() => onChange(t.value)}
           onKeyDown={move}
         >
-          <Icon name={t.value === "drift" ? "drift" : t.value === "reprocess" ? "jobs" : "alerts"} />
+          <Icon name={t.value === "reprocess" ? "jobs" : t.value} />
           <span className="tab-label">{t.label}</span>
         </button>
       ))}

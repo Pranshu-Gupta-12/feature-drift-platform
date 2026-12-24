@@ -1,7 +1,7 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { fetchDrift, type DriftTimeSeries } from "../api/client";
 import { buildDriftRequest, type QueryFormState } from "../lib/query";
-import { seriesKey } from "../lib/series";
+import { seriesKey, sharedScales } from "../lib/series";
 import { DownloadResults } from "./DownloadResults";
 import { PointsTable } from "./PointsTable";
 import { QueryForm } from "./QueryForm";
@@ -21,6 +21,8 @@ interface Props {
   /** Development only: a pasted bearer token. Production: "" (the session cookie is sent instead). */
   token: string;
   form: QueryFormState;
+  /** The version's inputs; null when they are not known. */
+  featureNames: readonly string[] | null;
   onFormChange: (form: QueryFormState) => void;
   job: JobRef | null;
   onClearJob: () => void;
@@ -32,11 +34,12 @@ interface Props {
 }
 
 /** The drift query form, its status and one chart per series. */
-export function DriftQuery({ token, form, onFormChange, job, onClearJob, active, onLoadingChange, onUnauthorized }: Props) {
+export function DriftQuery({ token, form, featureNames, onFormChange, job, onClearJob, active, onLoadingChange, onUnauthorized }: Props) {
   const [status, setStatus] = useState<ViewStatus>({ kind: "idle" });
   const [series, setSeries] = useState<DriftTimeSeries[]>([]);
   const latest = useRef({ form, job });
   latest.current = { form, job };
+  const scales = useMemo(() => sharedScales(series), [series]);
 
   const submit = async () => {
     const { form: f, job: j } = latest.current;
@@ -77,13 +80,13 @@ export function DriftQuery({ token, form, onFormChange, job, onClearJob, active,
           </button>
         </p>
       )}
-      <QueryForm form={form} disabled={status.kind === "loading"} jobResults={job !== null} onChange={onFormChange} onSubmit={submit} />
+      <QueryForm form={form} featureNames={featureNames} disabled={status.kind === "loading"} jobResults={job !== null} onChange={onFormChange} onSubmit={submit} />
       <StatusBanner status={status} />
       {series.length > 0 && (
         <div className="series-grid">
-          {series.map((s, i) => (
+          {series.map((s) => (
             <section key={seriesKey(s)} className="series-block">
-              <SeriesChart series={s} colour={i} />
+              <SeriesChart series={s} scale={scales.get(s.metric_type)} />
               <PointsTable series={s} />
             </section>
           ))}

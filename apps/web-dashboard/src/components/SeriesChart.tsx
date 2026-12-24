@@ -1,9 +1,9 @@
+import { useEffect, useRef, useState, type PointerEvent, type RefObject } from "react";
 import type { DriftTimeSeries } from "../api/client";
-import { chartGeometry, seriesLabel } from "../lib/series";
+import { chartGeometry, clockText, dayText, metricScale, nearestPoint, seriesLabel, type ChartGeometry, type ChartScale } from "../lib/series";
 
-const W = 640;
-const H = 180;
-const PAD = 8;
+const WIDTH = 640;
+const HEIGHT = 200;
 
 /** Up to four significant digits; large or tiny values in exponent form. */
 export function formatValue(v: number): string {
@@ -28,91 +28,116 @@ export interface DailyText {
 
 interface Props {
   series: DriftTimeSeries;
-  colour?: number;
   /** Set for one point per day: plain names, days instead of windows, no dashes. */
   daily?: DailyText;
-  /** A value drawn as a line of its own instead of the starting value. */
-  mark?: number;
+  /** The value axis; by default the one that suits the measure. */
+  scale?: ChartScale;
+  /** What the marked value is, written beside its line. */
+  markName?: string;
+}
+
+/** The element's own width, so that text in a chart keeps its size. */
+function useWidth(ref: RefObject<HTMLElement | null>): number {
+  const [width, setWidth] = useState(WIDTH);
+  useEffect(() => {
+    if (!ref.current || typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(([entry]) => {
+      const w = Math.floor(entry?.contentRect.width ?? 0);
+      if (w > 0) setWidth(w); // 0: the view is hidden
+    });
+    observer.observe(ref.current);
+    return () => observer.disconnect();
+  }, [ref]);
+  return width;
 }
 
 /**
  * One SVG chart per series — a series is (feature, metric, computed_by),
- * so stream and batch measurements are never joined into one line. Drawn
- * like a recorder trace: the dotted line is where the series started, the
- * shaded area is everything under the trace. All API text is rendered as
- * React text (escaped), never as HTML.
+ * so stream and batch measurements are never joined into one line. The
+ * axes carry round values and times (UTC); pointing at the chart shows the
+ * nearest value, and every value is in the table below it. All API text is
+ * rendered as React text (escaped), never as HTML.
  */
-export function SeriesChart({ series, colour = 0, daily, mark }: Props) {
-  const g = chartGeometry(series, W, H, mark);
+export function SeriesChart({ series, daily, scale = metricScale(series.metric_type), markName }: Props) {
+  const box = useRef<HTMLElement>(null);
+  const [at, setAt] = useState<number | null>(null);
+  const g = chartGeometry(series, useWidth(box), HEIGHT, scale);
   const label = daily ? `${daily.title}, ${daily.subtitle}` : seriesLabel(series);
   const first = series.points[0];
   const last = series.points[series.points.length - 1];
-  const start = g.points[0];
   const end = g.points[g.points.length - 1];
-  const area = g.path !== "" && start && end ? `${g.path} L${end.x},${H - PAD} L${start.x},${H - PAD} Z` : "";
   const change = first && last ? last.value - first.value : 0;
+
+  const point = (e: PointerEvent<SVGSVGElement>) => {
+    const area = e.currentTarget.getBoundingClientRect();
+    if (area.width > 0) setAt(nearestPoint(g.points, ((e.clientX - area.left) * g.width) / area.width));
+  };
+
   return (
-    <figure className={`series series-${series.computed_by} series--c${colour % 4}`} data-testid="series">
+    <figure ref={box} className="series" data-testid="series">
       {daily ? (
         <figcaption>
           {daily.title}
           <span className="series-sub">{daily.subtitle}</span>
         </figcaption>
       ) : (
-        <figcaption>{label}</figcaption>
+        <figcaption>
+          {series.feature_name}
+          <span className="visually-hidden"> · </span>
+          <span className="series-sub">
+            {series.metric_type} · {series.computed_by}
+          </span>
+        </figcaption>
+      )}
+      {last && (
+        <p className="series-now">
+          <b>{formatValue(last.value)}</b> latest
+        </p>
       )}
       {daily && daily.help !== "" && <p className="series-help">{daily.help}</p>}
-      <svg width={g.width} height={g.height} viewBox={`0 0 ${g.width} ${g.height}`} role="img" aria-label={label}>
-        <title>{label}</title>
-        {[PAD, H / 2, H - PAD].map((y) => (
-          <line key={y} className="series-grid-line" x1={0} x2={W} y1={y} y2={y} />
-        ))}
-        {area !== "" && <path className="series-area" d={area} />}
-        {g.markY !== undefined && <line className="series-mark" x1={0} x2={W} y1={g.markY} y2={g.markY} data-testid="mark" />}
-        {g.markY === undefined && start && g.points.length > 1 && <line className="series-baseline" x1={0} x2={W} y1={start.y} y2={start.y} />}
-        {g.path !== "" && (
-          <path
-            d={g.path}
-            fill="none"
-            stroke="currentColor"
-            strokeWidth={2}
-            strokeLinejoin="round"
-            strokeDasharray={series.computed_by === "batch" && !daily ? "5 3" : undefined}
-            data-series={label}
-          />
+      <svg
+        width={g.width}
+        height={g.height}
+        viewBox={`0 0 ${g.width} ${g.height}`}
+        role="img"
+        aria-label={label}
+        onPointerMove={point}
+        onPointerDown={point}
+        onPointerLeave={() => setAt(null)}
+      >
+        <Axes g={g} />
+        {g.area !== "" && <path className="series-area" d={g.area} />}
+        {g.markY !== undefined && (
+          <>
+            <line className="series-mark" x1={g.plot.left} x2={g.plot.right} y1={g.markY} y2={g.markY} data-testid="mark" />
+            {markName && (
+              <text className="series-mark-name" x={g.plot.left + 6} y={g.markY - 6}>
+                {markName}
+              </text>
+            )}
+          </>
         )}
-        {g.points.length === 1 && <circle cx={g.points[0]!.x} cy={g.points[0]!.y} r={3} fill="currentColor" data-series={label} />}
-        {end && g.points.length > 1 && <circle className="series-last" cx={end.x} cy={end.y} r={3.5} />}
+        {g.path !== "" && <path className="series-line" d={g.path} strokeDasharray={series.computed_by === "batch" && !daily ? "5 3" : undefined} data-series={label} />}
+        {end && <circle className="series-last" cx={end.x} cy={end.y} r={4.5} data-series={g.points.length === 1 ? label : undefined} />}
+        {at !== null && <Readout g={g} series={series} at={at} daily={daily !== undefined} />}
       </svg>
       {first && last && (
         <>
           <dl className="series-stats">
             <div>
-              <dt>Latest</dt>
-              <dd>
-                <b>{formatValue(last.value)}</b>
-              </dd>
-            </div>
-            <div>
               <dt>Change since start</dt>
               <dd>
-                <b>
-                  {change > 0 ? "+" : ""}
-                  {formatValue(change)}
-                </b>
+                {change > 0 ? "+" : ""}
+                {formatValue(change)}
               </dd>
             </div>
             <div>
-              <dt>Peak</dt>
-              <dd>
-                <b>{formatValue(g.maxValue)}</b>
-              </dd>
+              <dt>Highest</dt>
+              <dd>{formatValue(g.maxValue)}</dd>
             </div>
             <div>
-              <dt>Low</dt>
-              <dd>
-                <b>{formatValue(g.minValue)}</b>
-              </dd>
+              <dt>Lowest</dt>
+              <dd>{formatValue(g.minValue)}</dd>
             </div>
           </dl>
           <p className="range">
@@ -131,5 +156,55 @@ export function SeriesChart({ series, colour = 0, daily, mark }: Props) {
         </>
       )}
     </figure>
+  );
+}
+
+function Axes({ g }: { g: ChartGeometry }) {
+  const { left, right, bottom } = g.plot;
+  return (
+    <>
+      {g.valueTicks.map((t) => (
+        <g key={`v${t.at}`}>
+          <line className="series-grid-line" x1={left} x2={right} y1={t.at} y2={t.at} />
+          <text className="series-axis" x={left - 8} y={t.at + 4} textAnchor="end">
+            {t.label}
+          </text>
+        </g>
+      ))}
+      {g.timeTicks.map((t) => (
+        <text key={`t${t.at}`} className="series-axis" x={t.at} y={bottom + 18} textAnchor="middle">
+          {t.label}
+        </text>
+      ))}
+    </>
+  );
+}
+
+const TIP_WIDTH = 128;
+const TIP_HEIGHT = 58;
+
+/** The value nearest to the pointer: a line, a dot and a small label. */
+function Readout({ g, series, at, daily }: { g: ChartGeometry; series: DriftTimeSeries; at: number; daily: boolean }) {
+  const p = series.points[at];
+  const spot = g.points[at];
+  if (!p || !spot) return null;
+  const t = Date.parse(p.window_start);
+  const right = spot.x + 12 + TIP_WIDTH <= g.width;
+  const x = right ? spot.x + 12 : Math.max(0, spot.x - 12 - TIP_WIDTH);
+  return (
+    <g className="readout" data-testid="readout">
+      <line className="readout-line" x1={spot.x} x2={spot.x} y1={g.plot.top} y2={g.plot.bottom} />
+      <circle className="series-last" cx={spot.x} cy={spot.y} r={4.5} />
+      <rect className="readout-box" x={x} y={g.plot.top} width={TIP_WIDTH} height={TIP_HEIGHT} rx={6} />
+      <text className="readout-value" x={x + 10} y={g.plot.top + 20}>
+        {formatValue(p.value)}
+      </text>
+      <text className="readout-text" x={x + 10} y={g.plot.top + 35}>
+        {daily ? dayText(t) : `${dayText(t)}, ${clockText(t)} UTC`}
+      </text>
+      <text className="readout-text" x={x + 10} y={g.plot.top + 49}>
+        {p.sample_count} {p.sample_count === 1 ? "sample" : "samples"}
+      </text>
+    </g>
   );
 }

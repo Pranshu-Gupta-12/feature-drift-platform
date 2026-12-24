@@ -22,7 +22,7 @@ UTC days at most 92 days apart; lists the version's jobs newest first (20
 per page, Load more) with each state as text, progress, the failure reason;
 cancels with an inline confirmation; refreshes every 10 s while a job is
 active, the tab shown and the page visible; and opens a job's results in the
-drift view (`reprocess_job_id`, resolution 1d by default, Window off, a
+drift view (`reprocess_job_id`, resolution 1d by default, Time range off, a
 Clear chip). Viewers see jobs only. The API calls are exactly six generated
 operations: `getDriftTimeSeries`, `triggerReprocess`, `listReprocessJobs`,
 `getReprocessJob`, `cancelReprocessJob` and `listBaselines`. Not included:
@@ -31,8 +31,9 @@ live and job results side by side; a real-browser test.
 **Task 33 (Alerts,
 [ADR-0023](../../docs/architecture/ADR-0023-alerts-inbox.md); complete,
 owner 2026-12-21).** A third view, **Alerts**: the tenant's alerts newest first
-(Load alerts, Load more), filtered by status, severity and optionally the
-version above; each alert's feature, metric, last value against the rule,
+(Load alerts, Load more), filtered by one or more statuses (the operation
+takes one, so each is its own request and the page merges them), severity and
+optionally the version above; each alert's feature, metric, last value against the rule,
 breach count and times as text; Acknowledge and Resolve update the row from
 the response (a 409 reloads the list). Viewers see alerts only. With
 `listAlerts` and `updateAlert` the API calls became eight generated
@@ -81,7 +82,9 @@ models, a test in a real browser in CI.
   differs.
 - Hand-built SVG charts (no chart library), one chart per series. A
   series is (feature, metric, computed_by): stream and batch measurements
-  are never drawn as one line (batch is dashed).
+  are never drawn as one line (batch is dashed). The axes carry round values
+  and UTC times; drift charts start at 0 and those of one measure share one
+  scale; pointing at a chart shows the nearest value, its time and samples.
 - No router, state library or CSS framework.
 
 ## Authentication
@@ -111,12 +114,16 @@ models, a test in a real browser in CI.
   dev` forwards `/auth` and `/v1` to `QUERY_SERVICE_URL` (an API Gateway, or
   a local mock), so development shows the same sign-in page and session as
   production. API keys are never used by the dashboard.
-- **Design:** an app shell with a collapsible sidebar (icons only when
-  collapsed), a top bar with the signed-in user and Sign out, a page title
-  per view, and drift charts drawn like recorder traces, one colour per
-  chart. Light and dark themes follow the system setting. Fonts come from
-  the device (Bahnschrift, DIN Alternate), since the page's policy allows no
-  external origin.
+- **Design:** modelled on the calm of large banks' own sites: white pages, a
+  header with the views and the signed-in user, large light serif titles cut
+  into a picture, thin lines instead of boxes, pill buttons, and one soft
+  band for the filters. The picture is drawn in code
+  (`src/components/DriftArt.tsx`): features that stay in their normal range
+  and one that leaves it. Filters with several choices are drop-downs with
+  checkboxes (`src/components/MultiSelect.tsx`); nothing ticked means all.
+  The page is light for everyone, whatever the system setting. Fonts come
+  from the device (Sitka Display, Iowan Old Style or Georgia for titles),
+  since the page's policy allows no external origin.
 
 All API text (feature names, error messages) is rendered as React text,
 never as HTML. This is development-grade assurance, not a production
@@ -132,9 +139,10 @@ QUERY_SERVICE_URL=http://localhost:8080 npm run dev   # proxies /v1 to the Query
 
 The API base is `/v1` on the page's own origin: the Vite dev server
 proxies it to the Query Service, so the service needs no CORS. Pick a
-model and a version by name, or enter their IDs, then a window
-(1h / 24h / 7d — raw 5-minute data, at most 7 days), optional feature
-names (one per line) and metric types.
+model and a version by name, or enter their IDs, then a time range
+(1h / 24h / 7d — raw 5-minute data, at most 7 days), and optionally some
+features (a list to tick; one name per line when only IDs were entered) and
+measures.
 
 The Reprocess jobs view (Task 32), the Models view and the names (Task 39E)
 call other services, which the dev proxy does not reach (it sends all of `/v1` to

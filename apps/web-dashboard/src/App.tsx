@@ -1,10 +1,11 @@
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
 import type { ReprocessJob } from "./api/client";
 import { fetchSession, signOut, type SessionInfo } from "./api/session";
 import { AccuracyView } from "./components/AccuracyView";
 import { AlertsView } from "./components/AlertsView";
 import { DriftQuery, type JobRef } from "./components/DriftQuery";
-import { Icon } from "./components/Icons";
+import { DriftArt } from "./components/DriftArt";
+import { Footer } from "./components/Footer";
 import { ModelsView } from "./components/ModelsView";
 import { ReprocessView } from "./components/ReprocessView";
 import { SessionBar } from "./components/SessionBar";
@@ -85,13 +86,12 @@ interface WorkspaceProps {
 
 /**
  * The app shell and its views (Tasks 32, 33, 39D, 39E): Models, Drift,
- * Accuracy, Reprocess jobs and Alerts, switched in the sidebar. All views stay mounted so switching keeps
- * their state; only the shown one is visible, and the Reprocess view polls
- * only while it is shown.
+ * Accuracy, Reprocess jobs and Alerts, switched in the header. All views
+ * stay mounted so switching keeps their state; only the shown one is
+ * visible, and the Reprocess view polls only while it is shown.
  */
 function Workspace({ token, role, topbar, onUnauthorized }: WorkspaceProps) {
   const [view, setView] = useState<View>("drift");
-  const [collapsed, setCollapsed] = useState(false);
   const [form, setForm] = useState<QueryFormState>(initialFormState);
   const [job, setJob] = useState<JobRef | null>(null);
   const [driftLoading, setDriftLoading] = useState(false);
@@ -99,9 +99,13 @@ function Workspace({ token, role, topbar, onUnauthorized }: WorkspaceProps) {
   const catalog = useCatalog(token, form.modelId, onUnauthorized);
 
   const pick = (ids: { modelId: string; versionId: string }) => {
-    setForm((f) => ({ ...f, ...ids }));
+    // Another version has other features.
+    setForm((f) => ({ ...f, ...ids, features: ids.versionId === f.versionId ? f.features : "" }));
     if (job && (ids.modelId !== form.modelId || ids.versionId !== form.versionId)) setJob(null);
   };
+
+  const schema = catalog.versions?.find((v) => v.id === form.versionId)?.feature_schema;
+  const featureNames = useMemo(() => (schema ? Object.keys(schema).sort() : null), [schema]);
 
   const viewResults = (j: ReprocessJob) => {
     setForm((f) => ({ ...f, resolution: DEFAULT_JOB_RESOLUTION }));
@@ -116,92 +120,82 @@ function Workspace({ token, role, topbar, onUnauthorized }: WorkspaceProps) {
   );
 
   return (
-    <div className={collapsed ? "app app--collapsed" : "app"}>
-      <aside className="sidebar" id="sidebar">
-        <h1 className="brand">
-          <span className="brand-mark" aria-hidden="true" />
-          <span className="brand-name">Feature drift</span>
-        </h1>
-        <ViewTabs value={view} onChange={setView} />
-      </aside>
-      <div className="main">
-        <header className="topbar">
-          <button
-            type="button"
-            className="icon-button"
-            aria-controls="sidebar"
-            aria-expanded={!collapsed}
-            aria-label={collapsed ? "Show the sidebar" : "Hide the sidebar"}
-            onClick={() => setCollapsed((c) => !c)}
-          >
-            <Icon name="sidebar" />
-          </button>
+    <div className="app">
+      <header className="masthead">
+        <div className="masthead-row">
+          <h1 className="wordmark">Feature Drift</h1>
+          <ViewTabs value={view} onChange={setView} />
           {topbar}
+        </div>
+      </header>
+      <div className="banner">
+        <DriftArt />
+      </div>
+      <main className="content">
+        <header className="view-head">
+          <h2>{VIEW_TEXT[view].title}</h2>
+          <p className="lead">{VIEW_TEXT[view].lead}</p>
         </header>
-        <main className="content">
-          <header className="view-head">
-            <h2>{VIEW_TEXT[view].title}</h2>
-            <p>{VIEW_TEXT[view].lead}</p>
-          </header>
-          <VersionPicker
+        <VersionPicker
+          modelId={form.modelId}
+          versionId={form.versionId}
+          catalog={catalog}
+          disabled={driftLoading || uploading}
+          onChange={pick}
+        />
+        {panel(
+          "models",
+          <ModelsView
+            token={token}
+            role={role}
             modelId={form.modelId}
             versionId={form.versionId}
             catalog={catalog}
-            disabled={driftLoading || uploading}
-            onChange={pick}
-          />
-          {panel(
-            "models",
-            <ModelsView
-              token={token}
-              role={role}
-              modelId={form.modelId}
-              versionId={form.versionId}
-              catalog={catalog}
-              active={view === "models"}
-              onPick={pick}
-              onUploading={setUploading}
-              onUnauthorized={onUnauthorized}
-            />,
-          )}
-          {panel(
-            "drift",
-            <DriftQuery
-              token={token}
-              form={form}
-              onFormChange={setForm}
-              job={job}
-              active={view === "drift"}
-              onClearJob={() => setJob(null)}
-              onLoadingChange={setDriftLoading}
-              onUnauthorized={onUnauthorized}
-            />,
-          )}
-          {panel(
-            "accuracy",
-            <AccuracyView
-              token={token}
-              modelId={form.modelId}
-              versionId={form.versionId}
-              active={view === "accuracy"}
-              onUnauthorized={onUnauthorized}
-            />,
-          )}
-          {panel(
-            "reprocess",
-            <ReprocessView
-              token={token}
-              role={role}
-              modelId={form.modelId}
-              versionId={form.versionId}
-              active={view === "reprocess"}
-              onViewResults={viewResults}
-              onUnauthorized={onUnauthorized}
-            />,
-          )}
-          {panel("alerts", <AlertsView token={token} role={role} versionId={form.versionId} onUnauthorized={onUnauthorized} />)}
-        </main>
-      </div>
+            active={view === "models"}
+            onPick={pick}
+            onUploading={setUploading}
+            onUnauthorized={onUnauthorized}
+          />,
+        )}
+        {panel(
+          "drift",
+          <DriftQuery
+            token={token}
+            form={form}
+            featureNames={featureNames}
+            onFormChange={setForm}
+            job={job}
+            active={view === "drift"}
+            onClearJob={() => setJob(null)}
+            onLoadingChange={setDriftLoading}
+            onUnauthorized={onUnauthorized}
+          />,
+        )}
+        {panel(
+          "accuracy",
+          <AccuracyView
+            token={token}
+            modelId={form.modelId}
+            versionId={form.versionId}
+            active={view === "accuracy"}
+            onUnauthorized={onUnauthorized}
+          />,
+        )}
+        {panel(
+          "reprocess",
+          <ReprocessView
+            token={token}
+            role={role}
+            modelId={form.modelId}
+            versionId={form.versionId}
+            active={view === "reprocess"}
+            onViewResults={viewResults}
+            onUnauthorized={onUnauthorized}
+          />,
+        )}
+        {panel("alerts", <AlertsView token={token} role={role} versionId={form.versionId} onUnauthorized={onUnauthorized} />)}
+      </main>
+      <Footer>All times are in UTC.</Footer>
     </div>
   );
 }

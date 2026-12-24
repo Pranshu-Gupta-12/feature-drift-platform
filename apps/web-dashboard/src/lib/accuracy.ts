@@ -50,13 +50,21 @@ export interface AccuracyForm {
   days: RangeDays;
   kind: TargetKind;
   changes: boolean;
+  /** The measures to show; none (or absent) means all of them. */
+  measures?: MetricType[];
 }
 
 export const initialAccuracyForm: AccuracyForm = { days: DEFAULT_RANGE, kind: "category", changes: false };
 
+/** Every measure there is for what the model predicts. */
+export function accuracyMeasures(f: AccuracyForm): MetricType[] {
+  return f.changes ? CHANGE[f.kind] : [...(f.kind === "category" ? CATEGORY : NUMBER), "label_count" as const];
+}
+
 export function accuracyQuery(f: AccuracyForm): DriftQuery {
-  const metrics = f.changes ? CHANGE[f.kind] : [...(f.kind === "category" ? CATEGORY : NUMBER), "label_count" as const];
-  return { resolution: "1d", window: `${f.days}d`, metric_type: metrics };
+  const all = accuracyMeasures(f);
+  const chosen = all.filter((m) => f.measures?.includes(m));
+  return { resolution: "1d", window: `${f.days}d`, metric_type: chosen.length > 0 ? chosen : all };
 }
 
 /** Series by label, then in the order the metrics were asked for. */
@@ -73,7 +81,8 @@ export function accuracyNote(series: DriftTimeSeries[], f: AccuracyForm): string
       ? "No change signal in this range. It needs 14 days of results first."
       : "No results in this range. They need the true outcomes (labels) of at least 30 predictions a day, and appear after the nightly run. Also check what the model predicts.";
   }
-  if (!f.changes && series.every((s) => s.metric_type === "label_count")) {
+  const asked = accuracyQuery(f).metric_type ?? [];
+  if (asked.some((m) => m !== "label_count") && series.every((s) => s.metric_type === "label_count")) {
     return "Only the number of correct answers is known: a day needs at least 30, and the model version must say how it is scored. Also check what the model predicts.";
   }
   return null;

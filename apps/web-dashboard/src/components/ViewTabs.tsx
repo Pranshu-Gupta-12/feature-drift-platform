@@ -1,5 +1,4 @@
 import type { KeyboardEvent } from "react";
-import { Icon } from "./Icons";
 
 export type View = "models" | "drift" | "accuracy" | "reprocess" | "alerts";
 
@@ -30,7 +29,7 @@ export function ViewTabs({ value, onChange }: { value: View; onChange: (v: View)
     document.getElementById(tabId(next.value))?.focus();
   };
   return (
-    <div role="tablist" aria-label="Views" aria-orientation="vertical" className="tabs">
+    <div role="tablist" aria-label="Views" aria-orientation="horizontal" className="tabs">
       {TABS.map((t) => (
         <button
           key={t.value}
@@ -44,8 +43,7 @@ export function ViewTabs({ value, onChange }: { value: View; onChange: (v: View)
           onClick={() => onChange(t.value)}
           onKeyDown={move}
         >
-          <Icon name={t.value === "reprocess" ? "jobs" : t.value} />
-          <span className="tab-label">{t.label}</span>
+          {t.label}
         </button>
       ))}
     </div>

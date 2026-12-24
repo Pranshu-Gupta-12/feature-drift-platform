@@ -1,0 +1,499 @@
+# tools/local-dev-stack/docker-compose.demo.yml (Task 41, ADR-0034)
+#
+# The whole platform on one computer, with sample data. From the repository
+# root:
+#
+#   docker compose -f tools/local-dev-stack/docker-compose.demo.yml up
+#
+# LOCAL USE ONLY, not for production: its passwords are written in this file,
+# and nothing is encrypted on the way. Every port is open to this computer
+# only (127.0.0.1):
+#
+#   http://localhost:8000            the site (API Gateway)
+#   http://keycloak.localhost:8180   sign-in and sign-up
+#   http://localhost:9000            file uploads and downloads
+#   http://localhost:8025            the e-mails the platform sends
+#
+# Default: sign-in, Models, Drift and Alerts. `--profile full` adds the nightly
+# batch (Accuracy), reprocess jobs, the audit log and usage. The two other
+# compose files of this directory are for development and do not run with it.
+#
+# A part with `build` has no `image` name on purpose: with one, Compose looks for
+# that name in the public registry before it builds.
+
+name: fddp-demo
+
+x-long-running: &long-running
+  restart: unless-stopped
+  attach: false # `up` shows the set-up and the sample data's progress only
+  logging: { driver: json-file, options: { max-size: 5m, max-file: "2" } }
+
+x-owner: &owner
+  POSTGRES_USER: fddp_dev
+  POSTGRES_PASSWORD: fddp_dev_local_only
+
+x-postgres: &postgres { POSTGRES_HOST: postgres, POSTGRES_PORT: "5432", POSTGRES_DB: fddp }
+x-timescale: &timescale { TIMESCALE_HOST: timescaledb, TIMESCALE_PORT: "5432", TIMESCALE_DB: fddp_metrics }
+x-kafka: &kafka { KAFKA_BOOTSTRAP_SERVERS: "kafka:9092" }
+x-redis: &redis { REDIS_ADDR: "redis:6379", REDIS_PASSWORD: fddp_dev_local_only }
+
+# The one address of sign-in, for the browser and for the services: the realm's
+# issuer has to be the same for both.
+x-oidc: &oidc
+  OIDC_ISSUER_URL: http://keycloak.localhost:8180/realms/fddp
+  OIDC_CLIENT_ID: fddp-api
+
+x-s3: &s3
+  S3_ENDPOINT: http://minio:9000
+  S3_ACCESS_KEY_ID: fddp_dev
+  S3_SECRET_ACCESS_KEY: fddp_dev_local_only
+x-archive-s3: &archive-s3
+  ARCHIVE_S3_ENDPOINT: http://minio:9000
+  ARCHIVE_S3_ACCESS_KEY_ID: fddp_dev
+  ARCHIVE_S3_SECRET_ACCESS_KEY: fddp_dev_local_only
+  ARCHIVE_BUCKET: fddp-raw-predictions
+
+# E-mail goes to the demo's own mailbox, without encryption. That needs the
+# delivery package's test mode, which also refuses every Slack and PagerDuty
+# address: the demo can send e-mail only.
+x-mail: &mail
+  FDDP_ENVIRONMENT: test
+  SMTP_HOST: mailpit
+  SMTP_PORT: "1025"
+  SMTP_REQUIRE_STARTTLS: "false"
+  SMTP_FROM: alerts@fddp.localhost
+  SMTP_MESSAGE_ID_DOMAIN: fddp.localhost
+
+x-demo-user: &demo-user
+  DEMO_USER_EMAIL: demo@fddp.localhost
+  DEMO_USER_PASSWORD: fddp_demo_local_only
+
+x-after-setup: &after-setup
+  setup-databases: { condition: service_completed_successfully }
+  setup-signin: { condition: service_completed_successfully }
+  setup-queue: { condition: service_completed_successfully }
+  minio: { condition: service_healthy }
+
+x-seeder: &seeder
+  build: { context: ../.., dockerfile: tools/local-dev-stack/demo/seeder/Dockerfile }
+  volumes: ["demo-keys:/run/fddp-demo:ro"]
+  environment:
+    <<: [*owner, *postgres, *kafka, *demo-user]
+    ARCHIVE_BUCKET: fddp-raw-predictions
+    DEMO_API_KEY_FILE: /run/fddp-demo/api-key
+    DEMO_GATEWAY_URL: http://envoy:8000
+    DEMO_SITE_URL: http://localhost:8000
+    DEMO_MAIL_URL: http://localhost:8025
+
+services:
+  # ---- What the platform runs on ----
+  postgres:
+    <<: *long-running
+    image: postgres:16-alpine
+    command: ["postgres", "-c", "max_connections=300"]
+    environment: { <<: *owner, POSTGRES_DB: fddp }
+    volumes: ["postgres-data:/var/lib/postgresql/data"]
+    healthcheck: # over TCP: the image's first start answers on its socket before it is ready
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "fddp_dev", "-d", "fddp"]
+      interval: 3s
+      timeout: 5s
+      retries: 40
+
+  timescaledb:
+    <<: *long-running
+    image: timescale/timescaledb:2.15.2-pg16
+    command: ["postgres", "-c", "max_connections=300"]
+    environment: { <<: *owner, POSTGRES_DB: fddp_metrics, TS_TUNE_MEMORY: 1GB, TIMESCALEDB_TELEMETRY: "off" }
+    volumes: ["timescaledb-data:/var/lib/postgresql/data"]
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "fddp_dev", "-d", "fddp_metrics"]
+      interval: 3s
+      timeout: 5s
+      retries: 40
+
+  kafka:
+    <<: *long-running
+    image: apache/kafka:3.7.0
+    environment:
+      KAFKA_HEAP_OPTS: -Xms128m -Xmx384m
+      KAFKA_NODE_ID: 1
+      KAFKA_PROCESS_ROLES: broker,controller
+      KAFKA_CONTROLLER_QUORUM_VOTERS: 1@localhost:9093
+      KAFKA_LISTENERS: PLAINTEXT://0.0.0.0:9092,CONTROLLER://0.0.0.0:9093
+      KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://kafka:9092
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: CONTROLLER:PLAINTEXT,PLAINTEXT:PLAINTEXT
+      KAFKA_CONTROLLER_LISTENER_NAMES: CONTROLLER
+      KAFKA_INTER_BROKER_LISTENER_NAME: PLAINTEXT
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: 1
+      KAFKA_LOG_DIRS: /var/lib/kafka/data
+      CLUSTER_ID: fddp-local-dev-cluster # 22 characters: Kafka reads it as a UUID
+    volumes: ["kafka-data:/var/lib/kafka/data"]
+    healthcheck:
+      test: ["CMD", "bash", "-c", "</dev/tcp/127.0.0.1/9092"]
+      interval: 3s
+      timeout: 5s
+      retries: 40
+
+  redis:
+    <<: *long-running
+    image: redis:7-alpine
+    command: ["redis-server", "--requirepass", "fddp_dev_local_only", "--save", ""]
+    tmpfs: ["/data"] # counters and short-lived copies only
+
+  minio:
+    <<: *long-running
+    build: { context: ./minio }
+    command: ["server", "/data"]
+    environment: { MINIO_ROOT_USER: fddp_dev, MINIO_ROOT_PASSWORD: fddp_dev_local_only }
+    ports: ["127.0.0.1:9000:9000"]
+    volumes: ["minio-data:/data"]
+    healthcheck:
+      test: ["CMD", "curl", "-fs", "http://127.0.0.1:9000/minio/health/live"]
+      interval: 3s
+      timeout: 5s
+      retries: 40
+
+  keycloak:
+    <<: *long-running
+    image: quay.io/keycloak/keycloak:26.8.2@sha256:b12c63c23040beff917078db3d32acfefae21383dc96362cd4b47dd7a9e3ec43
+    command: ["start-dev", "--http-port=8180", "--http-management-port=9180"]
+    environment:
+      KC_HOSTNAME: http://keycloak.localhost:8180
+      KC_BOOTSTRAP_ADMIN_USERNAME: admin
+      KC_BOOTSTRAP_ADMIN_PASSWORD: fddp_keycloak_admin_local_only
+      JAVA_OPTS_KC_HEAP: -Xms128m -Xmx512m
+    ports: ["127.0.0.1:8180:8180"]
+    networks: { default: { aliases: [keycloak.localhost] } }
+    volumes:
+      - ./keycloak/themes/fddp:/opt/keycloak/themes/fddp:ro
+      - keycloak-data:/opt/keycloak/data
+
+  mailpit:
+    <<: *long-running
+    image: axllent/mailpit:v1.35.1@sha256:1f1a10999bb1ff72519f4d2693b1e08d878dd90f3beeb6abb5ecf1889f960721
+    ports: ["127.0.0.1:8025:8025"]
+
+  # ---- Set-up: each runs once at every start and finds its work done ----
+  setup-databases:
+    build: { context: ../.., dockerfile: tools/local-dev-stack/demo/setup/Dockerfile }
+    command: ["bash", "databases.sh"]
+    environment:
+      <<: [*owner, *postgres, *timescale]
+      TIMESCALE_USER: fddp_dev
+      TIMESCALE_PASSWORD: fddp_dev_local_only
+    volumes: ["demo-keys:/run/fddp-demo"]
+    depends_on:
+      postgres: { condition: service_healthy }
+      timescaledb: { condition: service_healthy }
+
+  setup-signin:
+    build: { context: ../.., dockerfile: tools/local-dev-stack/demo/setup/Dockerfile }
+    command: ["python3", "signin.py"]
+    environment:
+      <<: *demo-user
+      KC: http://keycloak:8180
+      KC_ADMIN_PW: fddp_keycloak_admin_local_only
+      REALM: fddp
+      ORIGIN: http://localhost:8000
+      DASHBOARD_SECRET: fddp_dashboard_local_only
+      ACCOUNTS_SECRET: fddp_accounts_local_only
+      VERIFY_EMAIL: "true"
+      SMTP_HOST: mailpit
+      SMTP_PORT: "1025"
+    depends_on:
+      keycloak: { condition: service_started }
+
+  setup-queue:
+    <<: *seeder
+    command: ["topics"]
+    depends_on:
+      kafka: { condition: service_healthy }
+
+  # ---- The site ----
+  envoy:
+    <<: *long-running
+    image: envoyproxy/envoy:v1.39.6@sha256:1fde8efee875e4e4f6a39a90fe49d9338e1caacce5762034ef9fb4bbb9ad6aed
+    command: ["envoy", "-c", "/etc/envoy/envoy.yaml", "--concurrency", "2", "--log-level", "warning"]
+    environment: { UPLOAD_STORAGE_ORIGIN: "http://localhost:9000" }
+    ports: ["127.0.0.1:8000:8000"]
+    volumes: ["../../apps/api-gateway/envoy/envoy.yaml:/etc/envoy/envoy.yaml:ro"]
+    depends_on: *after-setup
+
+  auth:
+    <<: *long-running
+    build: { context: ../.., dockerfile: apps/api-gateway/Dockerfile }
+    network_mode: "service:envoy" # Envoy calls it at 127.0.0.1:8080 (envoy.yaml)
+    command: ["sh", "-c", ". /run/fddp-demo/gateway.env && exec api-gateway"]
+    environment:
+      <<: [*postgres, *redis, *oidc]
+      POSTGRES_USER: fddp_gateway
+      POSTGRES_PASSWORD: fddp_gateway_local_only
+      LOGIN_CLIENT_ID: fddp-dashboard
+      LOGIN_CLIENT_SECRET: fddp_dashboard_local_only
+      PUBLIC_ORIGIN: http://localhost:8000
+      ACCOUNTS_URL: http://rbac-service:8080
+    volumes: ["demo-keys:/run/fddp-demo:ro"]
+    depends_on:
+      <<: *after-setup
+      envoy: { condition: service_started }
+
+  web-dashboard:
+    <<: *long-running
+    build: { context: ../.., dockerfile: apps/web-dashboard/Dockerfile }
+
+  # ---- The API ----
+  model-registry-service:
+    <<: *long-running
+    build: { context: ../.., dockerfile: apps/model-registry-service/Dockerfile }
+    environment:
+      <<: [*postgres, *oidc]
+      POSTGRES_USER: fddp_registry
+      POSTGRES_PASSWORD: fddp_registry_local_only
+    depends_on: *after-setup
+
+  ingestion-service: # the API and the upload worker
+    <<: *long-running
+    build: { context: ../.., dockerfile: apps/ingestion-service/Dockerfile }
+    environment:
+      <<: [*postgres, *redis, *kafka, *oidc, *s3]
+      POSTGRES_USER: fddp_ingestion
+      POSTGRES_PASSWORD: fddp_ingestion_local_only
+      BATCH_UPLOAD_ENABLED: "true"
+      BATCH_UPLOAD_WORKER_ENABLED: "true"
+      BATCH_UPLOAD_S3_PUBLIC_ENDPOINT: http://localhost:9000
+      BATCH_UPLOAD_POSTGRES_PASSWORD: fddp_batch_upload_local_only
+      ARCHIVE_BUCKET: fddp-raw-predictions
+    depends_on: *after-setup
+
+  baseline-service:
+    <<: *long-running
+    build: { context: ../.., dockerfile: apps/baseline-service/Dockerfile }
+    environment:
+      <<: [*postgres, *oidc]
+      POSTGRES_USER: fddp_baseline
+      POSTGRES_PASSWORD: fddp_baseline_local_only
+    depends_on: *after-setup
+
+  query-service: # the API and the export worker
+    <<: *long-running
+    build: { context: ../.., dockerfile: apps/query-service/Dockerfile }
+    environment:
+      <<: [*postgres, *timescale, *redis, *oidc, *s3]
+      POSTGRES_USER: fddp_query
+      POSTGRES_PASSWORD: fddp_query_local_only
+      TIMESCALE_USER: fddp_metrics_reader
+      TIMESCALE_PASSWORD: fddp_metrics_reader_local_only
+      DRIFT_EXPORT_ENABLED: "true"
+      DRIFT_EXPORT_WORKER_ENABLED: "true"
+      DRIFT_EXPORT_POSTGRES_PASSWORD: fddp_drift_exporter_local_only
+      DRIFT_EXPORT_TIMESCALE_PASSWORD: fddp_metrics_exporter_local_only
+    depends_on: *after-setup
+
+  alert-rule-service:
+    <<: *long-running
+    build: { context: ../.., dockerfile: apps/alert-rule-service/Dockerfile }
+    environment:
+      <<: [*postgres, *oidc]
+      POSTGRES_USER: fddp_alert_rules
+      POSTGRES_PASSWORD: fddp_alert_rules_local_only
+    depends_on: *after-setup
+
+  rbac-service:
+    <<: *long-running
+    build: { context: ../.., dockerfile: apps/rbac-service/Dockerfile }
+    command: ["sh", "-c", ". /run/fddp-demo/accounts.env && exec rbac-service"]
+    environment:
+      <<: [*postgres, *oidc]
+      POSTGRES_USER: fddp_rbac
+      POSTGRES_PASSWORD: fddp_rbac_local_only
+      KEYCLOAK_URL: http://keycloak.localhost:8180
+      KEYCLOAK_REALM: fddp
+      KEYCLOAK_CLIENT_ID: fddp-accounts
+      KEYCLOAK_CLIENT_SECRET: fddp_accounts_local_only
+    volumes: ["demo-keys:/run/fddp-demo:ro"]
+    depends_on: *after-setup
+
+  notification-service: # the API, the alert router and the relay
+    <<: *long-running
+    build: { context: ../.., dockerfile: apps/notification-service/Dockerfile }
+    command: ["sh", "-c", ". /run/fddp-demo/notifications.env && exec notification-service"]
+    environment:
+      <<: [*postgres, *kafka, *oidc, *mail]
+      POSTGRES_USER: fddp_notification
+      POSTGRES_PASSWORD: fddp_notification_local_only
+      NOTIFICATION_ROUTER_POSTGRES_USER: fddp_notification_router
+      NOTIFICATION_ROUTER_POSTGRES_PASSWORD: fddp_notification_router_local_only
+      NOTIFICATION_RELAY_POSTGRES_USER: fddp_notification_relay
+      NOTIFICATION_RELAY_POSTGRES_PASSWORD: fddp_notification_relay_local_only
+    volumes: ["demo-keys:/run/fddp-demo:ro"]
+    depends_on: *after-setup
+
+  # ---- The workers ----
+  archival-worker:
+    <<: *long-running
+    build: { context: ../.., dockerfile: workers/archival-worker/Dockerfile }
+    environment:
+      <<: [*kafka, *archive-s3]
+      ARCHIVE_RETENTION_ENABLED: "false" # a demo's archive stays until `down -v`
+    depends_on: *after-setup
+
+  baseline-stats-worker:
+    <<: *long-running
+    build: { context: ../.., dockerfile: workers/baseline-stats-worker/Dockerfile }
+    environment:
+      <<: [*postgres, *archive-s3]
+      POSTGRES_USER: fddp_baseline_stats
+      POSTGRES_PASSWORD: fddp_baseline_stats_local_only
+      STATS_POLL_INTERVAL: 5s
+    depends_on: *after-setup
+
+  stream-worker:
+    <<: *long-running
+    build: { context: ../.., dockerfile: workers/stream-worker/Dockerfile }
+    environment:
+      <<: [*postgres, *timescale, *kafka]
+      POSTGRES_USER: fddp_stream
+      POSTGRES_PASSWORD: fddp_stream_local_only
+      TIMESCALE_USER: fddp_metrics_app
+      TIMESCALE_PASSWORD: fddp_metrics_app_local_only
+    depends_on:
+      <<: *after-setup
+      # The earlier predictions must be in the queue, and their baseline made,
+      # before this worker reads the queue for the first time.
+      sample-data: { condition: service_completed_successfully }
+
+  alert-engine:
+    <<: *long-running
+    build: { context: ../.., dockerfile: workers/alert-engine/Dockerfile }
+    environment:
+      <<: [*postgres, *kafka]
+      POSTGRES_USER: fddp_alert_engine
+      POSTGRES_PASSWORD: fddp_alert_engine_local_only
+      ALERT_RELAY_POSTGRES_USER: fddp_alert_relay
+      ALERT_RELAY_POSTGRES_PASSWORD: fddp_alert_relay_local_only
+    depends_on: *after-setup
+
+  notification-dispatch-worker:
+    <<: *long-running
+    build: { context: ../.., dockerfile: workers/notification-dispatch-worker/Dockerfile }
+    command: ["sh", "-c", ". /run/fddp-demo/notifications.env && exec notification-dispatch-worker"]
+    environment:
+      <<: [*postgres, *kafka, *mail]
+      POSTGRES_USER: fddp_dispatch
+      POSTGRES_PASSWORD: fddp_dispatch_local_only
+    volumes: ["demo-keys:/run/fddp-demo:ro"]
+    depends_on: *after-setup
+
+  # ---- The sample workspace; every prediction in it is invented ----
+  sample-data:
+    <<: *seeder
+    command: ["prepare"]
+    depends_on:
+      <<: *after-setup
+      archival-worker: { condition: service_started }
+      baseline-stats-worker: { condition: service_started }
+
+  demo: # goes on sending predictions, and says when the demo is ready
+    <<: *seeder
+    command: ["run"]
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "test", "-f", "/tmp/ready"]
+      interval: 5s
+      timeout: 5s
+      retries: 240
+    depends_on:
+      sample-data: { condition: service_completed_successfully }
+      auth: { condition: service_started }
+      web-dashboard: { condition: service_started }
+      ingestion-service: { condition: service_started }
+      query-service: { condition: service_started }
+      stream-worker: { condition: service_started }
+      alert-engine: { condition: service_started }
+
+  # ---- --profile full ----
+  temporal:
+    <<: *long-running
+    profiles: [full]
+    image: temporalio/temporal:1.10.2@sha256:ab03d4a30532dab7c630599232e4c85b860e8bc874e0d3cb839855d7c373ac00
+    command: ["server", "start-dev", "--ip", "0.0.0.0", "--port", "7233", "--headless"]
+
+  batch-worker:
+    <<: *long-running
+    profiles: [full]
+    build: { context: ../.., dockerfile: workers/batch-worker/Dockerfile }
+    command: ["worker"]
+    environment: &batch
+      <<: [*postgres, *timescale, *archive-s3]
+      POSTGRES_USER: fddp_batch
+      POSTGRES_PASSWORD: fddp_batch_local_only
+      TIMESCALE_USER: fddp_metrics_batch
+      TIMESCALE_PASSWORD: fddp_metrics_batch_local_only
+      TEMPORAL_ADDRESS: temporal:7233
+    depends_on:
+      <<: *after-setup
+      temporal: { condition: service_started }
+
+  backfill-worker:
+    <<: *long-running
+    profiles: [full]
+    build: { context: ../.., dockerfile: workers/batch-worker/Dockerfile }
+    command: ["backfill-worker"]
+    environment:
+      <<: *batch
+      POSTGRES_USER: fddp_backfill
+      POSTGRES_PASSWORD: fddp_backfill_local_only
+      TIMESCALE_USER: fddp_metrics_backfill
+      TIMESCALE_PASSWORD: fddp_metrics_backfill_local_only
+    depends_on:
+      <<: *after-setup
+      temporal: { condition: service_started }
+
+  first-nightly-batch: # the last two nights, so that Accuracy has data at once
+    profiles: [full]
+    attach: false
+    build: { context: ../.., dockerfile: workers/batch-worker/Dockerfile }
+    entrypoint: ["sh", "-c"]
+    command:
+      - for d in 2 1; do python -m batch_worker nightly --day "$$(date -u -d "$$d days ago" +%F)"; done
+    environment: *batch
+    depends_on:
+      batch-worker: { condition: service_started }
+      demo: { condition: service_healthy }
+
+  audit-service:
+    <<: *long-running
+    profiles: [full]
+    build: { context: ../.., dockerfile: apps/audit-service/Dockerfile }
+    environment:
+      <<: [*postgres, *kafka, *oidc, *s3]
+      AUDIT_RELAY_POSTGRES_USER: fddp_audit_relay
+      AUDIT_RELAY_POSTGRES_PASSWORD: fddp_audit_relay_local_only
+      AUDIT_SINK_POSTGRES_USER: fddp_audit_writer
+      AUDIT_SINK_POSTGRES_PASSWORD: fddp_audit_writer_local_only
+      AUDIT_API_ENABLED: "true"
+      AUDIT_API_POSTGRES_PASSWORD: fddp_audit_reader_local_only
+      AUDIT_EXPORT_ENABLED: "true"
+      AUDIT_EXPORT_POSTGRES_PASSWORD: fddp_audit_exporter_local_only
+    depends_on: *after-setup
+
+  billing-service: # usage only (Task 23)
+    <<: *long-running
+    profiles: [full]
+    build: { context: ../.., dockerfile: apps/billing-service/Dockerfile }
+    environment:
+      <<: [*postgres, *kafka, *oidc, *s3]
+      USAGE_METER_POSTGRES_PASSWORD: fddp_usage_meter_local_only
+      USAGE_API_POSTGRES_PASSWORD: fddp_usage_local_only
+      ARCHIVE_BUCKET: fddp-raw-predictions
+    depends_on: *after-setup
+
+volumes:
+  postgres-data:
+  timescaledb-data:
+  kafka-data:
+  minio-data:
+  keycloak-data:
+  demo-keys:

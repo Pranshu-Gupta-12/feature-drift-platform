@@ -19,7 +19,9 @@ KEYCLOAK_COMPOSE_CMD := docker compose -f $(KEYCLOAK_DIR)/docker-compose.keycloa
 KEYCLOAK_PORT ?= 8180
 DASHBOARD_ORIGIN ?= http://localhost:5173
 
-.PHONY: help verify-structure dev-up dev-down dev-status dev-logs dev-keycloak-up dev-keycloak-down
+DEMO_COMPOSE_CMD := docker compose -f $(DEV_STACK_DIR)/docker-compose.demo.yml
+
+.PHONY: help verify-structure dev-up dev-down dev-status dev-logs dev-keycloak-up dev-keycloak-down demo-up demo-down
 
 help: ## Show available targets
 	@echo "Feature Drift Detection Platform — available targets:"
@@ -51,3 +53,9 @@ dev-keycloak-up: ## Start local sign-in/sign-up (Keycloak + Mailpit, Task 34) an
 
 dev-keycloak-down: ## Stop local sign-in/sign-up (Keycloak data volume preserved)
 	@$(KEYCLOAK_COMPOSE_CMD) down
+
+demo-up: ## Start the whole platform with sample data (Task 41); Ctrl+C stops it
+	@$(DEMO_COMPOSE_CMD) up
+
+demo-down: ## Remove the demo's containers (its data is kept)
+	@$(DEMO_COMPOSE_CMD) --profile full down

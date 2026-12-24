@@ -1,8 +1,9 @@
 # Feature Drift Detection Platform — Monorepo
 
-> **Build log.** This file is the task-by-task development record (Tasks 0–39E),
-> kept as written during development. Some "not yet" items further down were
-> built in later tasks; the current overview is the top-level [README](README.md).
+> **Build log.** This file is the task-by-task development record
+> (Tasks 0–39E and 41), kept as written during development. Some "not yet"
+> items further down were built in later tasks; the current overview is the
+> top-level [README](README.md).
 
 This repository implements the **Feature Drift Detection Platform (FDDP)**
 per the approved Engineering Design Document (EDD), which is the
@@ -10,6 +11,28 @@ authoritative architectural source of truth for this project.
 
 - Full EDD: [`docs/architecture/Feature_Drift_Detection_Platform_EDD.md`](docs/architecture/Feature_Drift_Detection_Platform_EDD.md)
 - Architecture decision record for the stack: [`docs/architecture/ADR-0001-stack-authority.md`](docs/architecture/ADR-0001-stack-authority.md)
+
+## Try it
+
+You need [Docker](https://docs.docker.com/get-started/get-docker/) with Compose
+2.20 or later, and nothing else. From the repository's folder:
+
+```bash
+docker compose -f tools/local-dev-stack/docker-compose.demo.yml up
+```
+
+The first start downloads and builds everything, so it takes much longer than
+later ones. When it prints "The demo is ready", open <http://localhost:8000> in
+Chrome or Edge and sign in with the user it shows. You see a sample fraud model
+whose incoming data changed a few hours ago: the Drift page shows what changed,
+Alerts the open alert, and <http://localhost:8025> its e-mail. "Create account"
+gives you an empty workspace, where you can add a model and upload files; its
+confirmation e-mail arrives at the same place, and then you choose a password.
+
+The services, the sign-in and the permissions are the real ones; the sample
+model's data is invented. The demo is for local use only, not for production.
+More, including how to stop and reset it:
+[`tools/local-dev-stack/README.md`](tools/local-dev-stack/README.md#the-demo-task-41).
 
 ## Current Status
 
@@ -221,6 +244,13 @@ The signed-out page has separate "Sign in" and "Create account" buttons. No
 migration. Not included: editing or deleting models, a page for alert limits.
 **Complete** (owner, 2026-12-24).
 
+**Task 41** (Local demo, ADR-0034): one command starts the whole platform on one
+computer with a sample workspace ("Try it" above). For this every service,
+worker and the dashboard has a `Dockerfile`. By default sign-in, Models, Drift
+and Alerts work; `--profile full` adds the nightly batch, reprocess jobs, the
+audit log and usage. No change to the product's behaviour, database or API. Not
+included: hosting, ready-made images. **Complete** (owner, 2026-12-25).
+
 What exists:
 
 - **Foundations:** CI workflows (`.github/workflows/`), the local dev stack
@@ -238,7 +268,8 @@ What exists:
 
 Start the local infrastructure (PostgreSQL, TimescaleDB, Kafka, Redis,
 MinIO) with `make dev-up`; `make dev-status` shows its health and
-`make dev-down` stops it (volumes are kept). Each component's `README.md`
+`make dev-down` stops it (volumes are kept). `make demo-up` starts the demo
+instead. Each component's `README.md`
 says how to run and test it.
 
 The CI workflows (`.github/workflows/`) are described in
@@ -266,7 +297,7 @@ fddp-platform/
 ├── sdks/               # Public client SDKs (Python, Node, Go)
 ├── infra/              # Terraform, Kubernetes manifests, CI/CD config
 ├── docs/                # This EDD, ADRs, and future runbooks
-└── tools/               # Schema codegen and the local dev stack (docker-compose, Task 3)
+└── tools/               # Schema codegen and the local dev stack (docker-compose, Tasks 3 and 41)
 ```
 
 Every subdirectory contains its own `README.md` explaining its specific

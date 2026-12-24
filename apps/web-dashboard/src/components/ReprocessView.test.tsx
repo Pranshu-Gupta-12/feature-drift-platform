@@ -283,12 +283,12 @@ describe("Reprocess jobs view (signed in)", () => {
     expect(drift.searchParams.get("resolution")).toBe("1d");
     expect(drift.searchParams.has("window")).toBe(false);
     expect(screen.getByTestId("job-chip").textContent).toContain("Results of job 2026-11-01 – 2026-11-30");
-    expect((screen.getByLabelText("Window") as HTMLSelectElement).disabled).toBe(true);
+    expect((screen.getByLabelText("Time range") as HTMLSelectElement).disabled).toBe(true);
     expect((screen.getByLabelText("Resolution") as HTMLSelectElement).value).toBe("1d");
     fireEvent.click(screen.getByRole("button", { name: "Clear" }));
     expect(screen.queryByTestId("job-chip")).toBeNull();
     expect(screen.queryByLabelText("Resolution")).toBeNull();
-    expect((screen.getByLabelText("Window") as HTMLSelectElement).disabled).toBe(false);
+    expect((screen.getByLabelText("Time range") as HTMLSelectElement).disabled).toBe(false);
   });
 
   it("Load more appends the next page with the cursor", async () => {

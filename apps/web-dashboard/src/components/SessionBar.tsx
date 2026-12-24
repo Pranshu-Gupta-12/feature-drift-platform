@@ -21,15 +21,18 @@ export function SessionBar({ info, busy, onSignOut }: Props) {
     );
   }
   return (
-    <p className="session" data-testid="session-bar">
-      <span>
-        Signed in as <strong>{info.subject}</strong>
-      </span>
-      <span className="num">tenant {info.tenant_id}</span>
-      <span>role {info.role}</span>
-      <button type="button" onClick={onSignOut} disabled={busy}>
+    <div className="session" data-testid="session-bar">
+      <p className="session-who">
+        <span>
+          Signed in as <strong>{info.subject}</strong>
+        </span>{" "}
+        <span className="session-where" title={info.tenant_id}>
+          role {info.role}, tenant {info.tenant_id}
+        </span>
+      </p>
+      <button type="button" className="secondary" onClick={onSignOut} disabled={busy}>
         Sign out
       </button>
-    </p>
+    </div>
   );
 }

@@ -62,6 +62,14 @@ async function openAlerts() {
   fireEvent.click(await screen.findByRole("tab", { name: "Alerts" }));
 }
 
+/** Opens a drop-down, ticks choices and closes it. */
+function choose(label: string, ...choices: string[]) {
+  const button = screen.getByRole("button", { name: new RegExp(`^${label}`) });
+  fireEvent.click(button);
+  for (const c of choices) fireEvent.click(screen.getByLabelText(c));
+  fireEvent.keyDown(button, { key: "Escape" });
+}
+
 async function loadAlerts() {
   fireEvent.click(screen.getByRole("button", { name: "Load alerts" }));
   await waitFor(() => expect(screen.queryByRole("button", { name: "Loading…" })).toBeNull());
@@ -121,8 +129,8 @@ describe("Alerts view (signed in)", () => {
     expect(only().disabled).toBe(true);
     fireEvent.change(screen.getByLabelText("Model version ID"), { target: { value: VERSION } });
     expect(only().disabled).toBe(false);
-    fireEvent.change(screen.getByLabelText("Status"), { target: { value: "acknowledged" } });
-    fireEvent.change(screen.getByLabelText("Severity"), { target: { value: "critical" } });
+    choose("Status", "Acknowledged");
+    choose("Severity", "Critical");
     fireEvent.click(only());
     await loadAlerts();
     expect(screen.getByText("No alerts match these filters.")).toBeTruthy();
@@ -130,6 +138,40 @@ describe("Alerts view (signed in)", () => {
     expect(url.searchParams.get("status")).toBe("acknowledged");
     expect(url.searchParams.get("severity")).toBe("critical");
     expect(url.searchParams.get("model_version_id")).toBe(VERSION);
+  });
+
+  it("several statuses: one request each, shown as one list; both severities are no filter", async () => {
+    const at = (day: number, status: Alert["status"]) => alert({ status, triggered_at: `2026-12-${day}T10:00:00Z`, feature_name: `f${day}` });
+    const pages: Record<string, unknown> = {
+      new: { alerts: [at(20, "new"), at(17, "new")], next_cursor: "older" },
+      older: { alerts: [at(12, "new")] },
+      resolved: { alerts: [at(19, "resolved"), at(15, "resolved")] },
+    };
+    const seen = stub({
+      "GET /v1/alerts": (req) => {
+        const q = new URL(req.url).searchParams;
+        return json(pages[q.get("cursor") ?? q.get("status")!]);
+      },
+    });
+    render(<App />);
+    await screen.findByTestId("session-bar");
+    await openAlerts();
+    choose("Status", "New", "Resolved");
+    choose("Severity", "Warning", "Critical");
+    await loadAlerts();
+    const names = () => screen.getAllByTestId("alert-row").map((r) => /f\d+/.exec(r.textContent!)![0]);
+    // f15 waits: a new alert between f17 and f15 may be on the next page.
+    expect(names()).toEqual(["f20", "f19", "f17"]);
+    expect(seen.map((r) => new URL(r.url).searchParams.get("status"))).toEqual(["new", "resolved"]);
+    expect(seen.every((r) => !new URL(r.url).searchParams.has("severity"))).toBe(true);
+    // Changing the filters does not change what "Load more" continues.
+    choose("Severity", "Critical");
+    fireEvent.click(screen.getByRole("button", { name: "Load more" }));
+    await waitFor(() => expect(names()).toEqual(["f20", "f19", "f17", "f15", "f12"]));
+    expect(seen).toHaveLength(3);
+    expect(new URL(seen[2]!.url).searchParams.get("status")).toBe("new");
+    expect(new URL(seen[2]!.url).searchParams.has("severity")).toBe(false);
+    expect(screen.queryByRole("button", { name: "Load more" })).toBeNull();
   });
 
   it("Acknowledge then Resolve update the row from the response", async () => {

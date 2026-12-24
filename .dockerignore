@@ -1,0 +1,12 @@
+# What image builds never need from the repository root (Task 41).
+.git
+.github
+docs
+infra
+**/node_modules
+**/dist
+**/__pycache__
+**/.venv
+**/*_test.go
+**/tests
+**/testdata

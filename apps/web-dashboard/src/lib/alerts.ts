@@ -1,9 +1,8 @@
 // Pure helpers of the Alerts view (Task 33, ADR-0023).
-import type { Alert } from "../api/client";
+import type { Alert, AlertQuery } from "../api/client";
+import type { Choice } from "../components/MultiSelect";
 
 export const ALERT_PAGE = 20;
-export const STATUS_FILTERS = ["", "new", "escalated", "acknowledged", "resolved"] as const;
-export const SEVERITY_FILTERS = ["", "warning", "critical"] as const;
 
 export const STATUS_TEXT: Record<Alert["status"], string> = {
   new: "New",
@@ -11,6 +10,36 @@ export const STATUS_TEXT: Record<Alert["status"], string> = {
   acknowledged: "Acknowledged",
   resolved: "Resolved",
 };
+
+export const STATUS_CHOICES: readonly Choice<Alert["status"]>[] = (["new", "escalated", "acknowledged", "resolved"] as const).map((s) => ({ value: s, label: STATUS_TEXT[s] }));
+export const SEVERITY_CHOICES: readonly Choice<Alert["severity"]>[] = [
+  { value: "warning", label: "Warning" },
+  { value: "critical", label: "Critical" },
+];
+
+/**
+ * The alerts of one request and where its next page starts. The operation
+ * filters by one status, so several chosen statuses are several lists.
+ */
+export interface AlertPages {
+  query: AlertQuery;
+  alerts: Alert[];
+  cursor?: string;
+}
+
+const triggered = (a: Alert): number => Date.parse(a.triggered_at);
+
+/**
+ * The lists as one, newest first like the server's (time, then ID). While a
+ * list has more pages, alerts older than its last one wait: something
+ * between them may not be loaded yet.
+ */
+export function newestFirst(lists: readonly AlertPages[]): Alert[] {
+  if (lists.length === 1) return lists[0]!.alerts;
+  const known = Math.max(...lists.map((l) => (l.cursor && l.alerts.length > 0 ? triggered(l.alerts[l.alerts.length - 1]!) : -Infinity)));
+  const byId = new Map(lists.flatMap((l) => l.alerts).map((a) => [a.id, a]));
+  return [...byId.values()].filter((a) => triggered(a) >= known).sort((a, b) => triggered(b) - triggered(a) || (a.id < b.id ? 1 : -1));
+}
 
 export const canAcknowledge = (a: Alert): boolean => a.status === "new" || a.status === "escalated";
 export const canResolve = (a: Alert): boolean => a.status !== "resolved";

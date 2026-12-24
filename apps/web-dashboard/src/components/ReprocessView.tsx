@@ -24,6 +24,7 @@ import {
   startProblem,
   utcDay,
 } from "../lib/reprocess";
+import { Arrow } from "./Icons";
 
 interface Props {
   token: string;
@@ -227,9 +228,10 @@ export function ReprocessView({ token, role, modelId, versionId, active, onViewR
 
   return (
     <div className="reprocess">
-      <p>
+      <p className="load-row">
         <button type="button" onClick={() => void load()} disabled={!idsValid || loading}>
           {loading ? "Loading…" : "Load jobs"}
+          <Arrow />
         </button>
       </p>
       {!editable && <p className="note">Your role can view jobs but not start or cancel them.</p>}

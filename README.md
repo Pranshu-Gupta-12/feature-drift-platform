@@ -6,11 +6,33 @@ predictions and delayed ground-truth labels, measures data drift and concept
 drift continuously and nightly, raises alerts, notifies people, and lets them
 acknowledge and resolve those alerts in a web dashboard.
 
-**Status:** Tasks 0–39E are complete and verified. Every run of the
+**Status:** Tasks 0–39E and 41 are complete and verified. Every run of the
 verification pipeline starts the real stack (PostgreSQL, TimescaleDB, Kafka,
 Redis, MinIO, Temporal, Keycloak, Envoy) and checks **607 requirements; the
 latest run passed with 0 failures** — see [How it is tested](#how-it-is-tested).
 It has not been deployed to a production environment.
+
+## Try it
+
+You need [Docker](https://docs.docker.com/get-started/get-docker/) with Compose
+2.20 or later, and nothing else. From the repository's folder:
+
+```bash
+docker compose -f tools/local-dev-stack/docker-compose.demo.yml up
+```
+
+The first start downloads and builds everything, so it takes much longer than
+later ones. When it prints "The demo is ready", open <http://localhost:8000> in
+Chrome or Edge and sign in with the user it shows. You see a sample fraud model
+whose incoming data changed a few hours ago: the Drift page shows what changed,
+Alerts the open alert, and <http://localhost:8025> its e-mail. "Create account"
+gives you an empty workspace, where you can add a model and upload files; its
+confirmation e-mail arrives at the same place, and then you choose a password.
+
+The services, the sign-in and the permissions are the real ones; the sample
+model's data is invented. The demo is for local use only, not for production.
+More, including how to stop and reset it:
+[`tools/local-dev-stack/README.md`](tools/local-dev-stack/README.md#the-demo-task-41).
 
 ## What it does
 
@@ -133,7 +155,7 @@ flowchart LR
 The full design is in
 [`docs/architecture/Feature_Drift_Detection_Platform_EDD.md`](docs/architecture/Feature_Drift_Detection_Platform_EDD.md),
 and every significant decision is recorded as an ADR in
-[`docs/architecture/`](docs/architecture/README.md) (ADR-0001 to ADR-0033).
+[`docs/architecture/`](docs/architecture/README.md) (ADR-0001 to ADR-0034).
 
 ## Engineering highlights
 
@@ -180,7 +202,7 @@ and every significant decision is recorded as an ADR in
 | `workers/` | archival, stream, batch (also the backfill pool), baseline-stats, alert engine, notification dispatch |
 | `packages/` | database migrations (`db-schema`), API and event contracts (`schema-contracts`), the drift engine, audit, auth middleware, RBAC policy, notification delivery |
 | `docs/architecture/` | the design document (EDD) and ADRs |
-| `tools/local-dev-stack/` | Docker Compose for the local infrastructure; local Keycloak with sign-up |
+| `tools/local-dev-stack/` | the one-command demo; Docker Compose for the local infrastructure; local Keycloak with sign-up |
 | `DEVELOPMENT_STATUS.md` | the task-by-task build log |
 
 `packages/common-types`, `packages/observability-sdk`, `sdks/*` and `tools/schema-codegen` are
@@ -223,10 +245,15 @@ builds this code, starts the real infrastructure and evaluates a checklist of
 - a model added by a signed-in person, a file sent to the object store from the
   page's address, and a baseline that holds exactly its accepted rows; a viewer
   and another workspace refused;
+- the one-command demo started on a clean machine: sign-in, sign-up with its
+  confirmation e-mail, a drift chart, an alert and its e-mail, and nothing lost
+  or written twice when it is stopped and started again;
 - a 200,000-row file uploaded and the worker killed in the middle of it: every
   row arrives, with at most one small block sent twice.
 
 ## Running locally
+
+To see the platform at work, use the demo above ([Try it](#try-it)). To develop it:
 
 Prerequisites: Docker, Go 1.22 or later, Python 3.12, Node 22, `make` and `bash`
 (on Windows, use WSL2).

@@ -1,12 +1,15 @@
 # tools/local-dev-stack
 
-**Status:** Implemented (Phase 0, Task 3).
+**Status:** Implemented (Phase 0, Task 3; sign-in, Task 34; the demo, Task 41).
+
+To see the whole platform working, start [the demo](#the-demo-task-41). The rest
+of this page is about the development stack.
 
 **Purpose (EDD §25):** docker-compose definitions for local development —
 Postgres, Redis, Kafka, a TSDB, and MinIO (S3-compatible object storage
 for local dev), per the root README's stack section.
 
-This directory provisions **infrastructure only**. It does not create
+`docker-compose.yml` provisions **infrastructure only**. It does not create
 application schemas, Kafka topics, buckets, tenants, or RBAC data —
 those belong to later tasks:
 
@@ -16,8 +19,63 @@ those belong to later tasks:
 - RBAC model — Task 7
 - Authentication — Task 8+
 
-No application/service code and no Go/Python/Node dependency manifests
-are introduced by this directory.
+Apart from the demo's own helpers (`demo/`), no application/service code and
+no Go/Python/Node dependency manifests are introduced by this directory.
+
+## The demo (Task 41)
+
+One command, from the repository root, with Docker only (Compose 2.20 or later;
+ADR-0034):
+
+```bash
+docker compose -f tools/local-dev-stack/docker-compose.demo.yml up
+```
+
+It builds every part, sets up the databases and sign-in, writes sample data and
+prints "The demo is ready" with the address and the user to sign in with.
+`make demo-up` is the same.
+
+| Address | What |
+|---|---|
+| <http://localhost:8000> | the site |
+| <http://keycloak.localhost:8180> | sign-in and sign-up (the site leads there) |
+| <http://localhost:9000> | uploads and downloads (the site uses it) |
+| <http://localhost:8025> | the e-mails the platform sends |
+
+All four are open to this computer only, and must be free: stop the development
+stack first. Use Chrome or Edge; other browsers have not been tried.
+
+| To | Command |
+|---|---|
+| stop it | Ctrl+C |
+| start it again, data kept | the same command |
+| remove its containers, data kept | `make demo-down`, or `docker compose -f tools/local-dev-stack/docker-compose.demo.yml --profile full down` |
+| start from nothing | the same with `down -v`, which also deletes its data |
+| free the disk space too | the same with `down -v --rmi local`, which also deletes what it built |
+| use a newer version of the code | the first command with `--build` at the end |
+| turn everything on | `docker compose -f tools/local-dev-stack/docker-compose.demo.yml --profile full up` |
+
+**What is real:** the services, the gateway, sign-in, permissions and
+calculations. **What is not:** the sample model `sample-card-fraud`. Its normal
+data, one earlier day and the predictions that keep arriving are invented; six
+hours before the first start larger amounts and other shops begin to appear. The
+earlier day is written straight into the queue, so that the first chart is not
+empty; everything after it goes through the gateway with an API key.
+
+**Default or everything:** by default the Accuracy and Reprocess jobs pages open
+but have no results. `--profile full` adds Temporal, the nightly batch (run once
+at the start for the last two days), reprocess jobs, the audit log and usage,
+and needs more memory. Labels sent later through `POST /v1/ground-truth` are
+accepted but not used: the demo does not archive them.
+
+**Not for production:** the passwords are in the compose file and nothing is
+encrypted on the way. The signing keys and the sample API key are random, made
+at the first start and kept in a Docker volume. The demo sends e-mail only, and
+only to its own mailbox; Slack and PagerDuty are refused.
+
+If a part does not start, `docker compose -f
+tools/local-dev-stack/docker-compose.demo.yml logs <part>` shows why; `up` itself
+shows the set-up and the sample data only.
 
 ## Services provided
 
@@ -35,6 +93,8 @@ projects are archived). `minio/Dockerfile` builds the same release
 (`RELEASE.2024-07-16T23-46-41Z`, commit `3535197f`) from
 `github.com/minio/minio`, the way upstream `make build` does. The first
 `make dev-up` builds it, which takes a few minutes and needs network access.
+Compose never looks for it in a registry (`pull_policy: never`): the name
+`fddp-local` is not ours there.
 It is for local and test use only: it receives no security updates.
 
 ## Prerequisites

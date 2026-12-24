@@ -1,30 +1,33 @@
 import type { FormEvent } from "react";
 import type { MetricType, Resolution } from "../api/client";
-import { METRIC_TYPES, RESOLUTIONS, WINDOW_PRESETS, type QueryFormState, type WindowPreset } from "../lib/query";
+import { chosenFeatures, METRIC_HINTS, METRIC_TYPES, RESOLUTIONS, WINDOW_PRESETS, WINDOW_TEXT, type QueryFormState, type WindowPreset } from "../lib/query";
+import { Arrow } from "./Icons";
+import { MultiSelect } from "./MultiSelect";
 
 interface Props {
   form: QueryFormState;
+  /** The version's inputs; null when they are not known (IDs typed by hand). */
+  featureNames: readonly string[] | null;
   disabled: boolean;
-  /** Task 32: the form shows a reprocess job's results (Window off, Resolution on). */
+  /** Task 32: the form shows a reprocess job's results (Time range off, Resolution on). */
   jobResults: boolean;
   onChange: (form: QueryFormState) => void;
   onSubmit: () => void;
 }
 
-export function QueryForm({ form, disabled, jobResults, onChange, onSubmit }: Props) {
+const METRICS = METRIC_TYPES.map((m) => ({ value: m, label: m, hint: METRIC_HINTS[m] }));
+
+export function QueryForm({ form, featureNames, disabled, jobResults, onChange, onSubmit }: Props) {
   const submit = (e: FormEvent) => {
     e.preventDefault();
     onSubmit();
   };
-  const toggleMetric = (m: MetricType) =>
-    onChange({
-      ...form,
-      metrics: form.metrics.includes(m) ? form.metrics.filter((x) => x !== m) : [...form.metrics, m],
-    });
+  // Without a version there is nothing to choose from yet.
+  const names = featureNames ?? (form.versionId === "" ? [] : null);
   return (
     <form className="query-form" onSubmit={submit} aria-label="Drift query">
       <label>
-        Window
+        Time range
         <select
           value={form.window}
           onChange={(e) => onChange({ ...form, window: e.target.value as WindowPreset })}
@@ -32,7 +35,7 @@ export function QueryForm({ form, disabled, jobResults, onChange, onSubmit }: Pr
         >
           {WINDOW_PRESETS.map((w) => (
             <option key={w} value={w}>
-              {w}
+              {WINDOW_TEXT[w]}
             </option>
           ))}
         </select>
@@ -49,23 +52,27 @@ export function QueryForm({ form, disabled, jobResults, onChange, onSubmit }: Pr
           </select>
         </label>
       )}
-      <label className="wide">
-        Features (one per line; empty = all)
-        <textarea value={form.features} rows={3} onChange={(e) => onChange({ ...form, features: e.target.value })} disabled={disabled} />
-      </label>
-      <fieldset disabled={disabled} className="wide">
-        <legend>Metric types (none = all)</legend>
-        {METRIC_TYPES.map((m) => (
-          <label key={m} className="inline">
-            <input type="checkbox" checked={form.metrics.includes(m)} onChange={() => toggleMetric(m)} />
-            {m}
-          </label>
-        ))}
-      </fieldset>
+      {names ? (
+        <MultiSelect
+          label="Features"
+          all="All features"
+          choices={names.map((f) => ({ value: f, label: f }))}
+          value={chosenFeatures(form.features)}
+          disabled={disabled || names.length === 0}
+          onChange={(f) => onChange({ ...form, features: f.join("\n") })}
+        />
+      ) : (
+        <label>
+          Features (one per line)
+          <textarea placeholder="All features" value={form.features} rows={1} onChange={(e) => onChange({ ...form, features: e.target.value })} disabled={disabled} />
+        </label>
+      )}
+      <MultiSelect<MetricType> label="Measures" all="All measures" choices={METRICS} value={form.metrics} disabled={disabled} onChange={(metrics) => onChange({ ...form, metrics })} />
       <button type="submit" disabled={disabled}>
-        Query
+        Show charts
+        <Arrow />
       </button>
-      <p className="note">{jobResults ? "The job's results over its days." : "Raw 5-minute metrics; maximum 7 days."}</p>
+      <p className="note">{jobResults ? "The job's results over its days." : "One value every 5 minutes. Charts of the same measure share one scale, so you can compare them."}</p>
     </form>
   );
 }

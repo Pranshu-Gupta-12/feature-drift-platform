@@ -2,17 +2,21 @@ import { useState } from "react";
 import { changeAlert, fetchAlerts, type Alert, type AlertQuery, type ApiResult } from "../api/client";
 import {
   ALERT_PAGE,
-  SEVERITY_FILTERS,
-  STATUS_FILTERS,
+  SEVERITY_CHOICES,
+  STATUS_CHOICES,
   STATUS_TEXT,
   canAcknowledge,
   canResolve,
   listErrorText,
+  newestFirst,
   timeText,
   updateErrorText,
   valueText,
+  type AlertPages,
 } from "../lib/alerts";
 import { canEdit, isUuid } from "../lib/reprocess";
+import { Arrow } from "./Icons";
+import { MultiSelect } from "./MultiSelect";
 
 interface Props {
   token: string;
@@ -33,11 +37,10 @@ type Msg = { kind: "alert" | "status"; text: string } | null;
  */
 export function AlertsView({ token, role, versionId, onUnauthorized }: Props) {
   const editable = canEdit(role);
-  const [status, setStatus] = useState<string>("");
-  const [severity, setSeverity] = useState<string>("");
+  const [statuses, setStatuses] = useState<Alert["status"][]>([]);
+  const [severities, setSeverities] = useState<Alert["severity"][]>([]);
   const [thisVersion, setThisVersion] = useState(false);
-  const [alerts, setAlerts] = useState<Alert[] | null>(null);
-  const [cursor, setCursor] = useState<string | undefined>(undefined);
+  const [lists, setLists] = useState<AlertPages[] | null>(null);
   const [loading, setLoading] = useState(false);
   const [busy, setBusy] = useState<string | null>(null);
   const [msg, setMsg] = useState<Msg>(null);
@@ -50,40 +53,43 @@ export function AlertsView({ token, role, versionId, onUnauthorized }: Props) {
     return false;
   };
 
-  const query = (): AlertQuery => {
-    const q: AlertQuery = { limit: ALERT_PAGE };
-    if (status) q.status = status as AlertQuery["status"];
-    if (severity) q.severity = severity as AlertQuery["severity"];
-    if (thisVersion && isUuid(versionId)) q.model_version_id = versionId;
-    return q;
+  const alerts = lists && newestFirst(lists);
+
+  /** One page of each list; null (and the reason on screen) when one failed. */
+  const fetchPages = async (wanted: Pick<AlertPages, "query" | "cursor">[]): Promise<AlertPages[] | null> => {
+    const answers = await Promise.all(wanted.map((w) => fetchAlerts(w.cursor ? { ...w.query, cursor: w.cursor } : w.query, token)));
+    const pages: AlertPages[] = [];
+    for (const [i, r] of answers.entries()) {
+      if (unauthorized(r)) return null;
+      if (r.kind !== "ok") {
+        setMsg({ kind: "alert", text: listErrorText(r.kind === "error" ? r.status : 0) });
+        return null;
+      }
+      pages.push({ query: wanted[i]!.query, alerts: r.data.alerts, cursor: r.data.next_cursor });
+    }
+    return pages;
   };
 
   /** keepMessage: a reload after a 409 keeps its message on screen. */
   const load = async (keepMessage = false) => {
     setLoading(true);
     if (!keepMessage) setMsg(null);
-    const r = await fetchAlerts(query(), token);
+    const q: AlertQuery = { limit: ALERT_PAGE };
+    if (severities.length === 1) q.severity = severities[0];
+    if (thisVersion && isUuid(versionId)) q.model_version_id = versionId;
+    setLists(await fetchPages(statuses.length > 0 ? statuses.map((status) => ({ query: { ...q, status } })) : [{ query: q }]));
     setLoading(false);
-    if (unauthorized(r)) return;
-    if (r.kind !== "ok") {
-      setAlerts(null);
-      setMsg({ kind: "alert", text: listErrorText(r.kind === "error" ? r.status : 0) });
-      return;
-    }
-    setAlerts(r.data.alerts);
-    setCursor(r.data.next_cursor);
   };
 
   const loadMore = async () => {
-    if (!cursor) return;
-    const r = await fetchAlerts({ ...query(), cursor }, token);
-    if (unauthorized(r)) return;
-    if (r.kind !== "ok") {
-      setMsg({ kind: "alert", text: listErrorText(r.kind === "error" ? r.status : 0) });
-      return;
-    }
-    setAlerts((cur) => [...(cur ?? []), ...r.data.alerts.filter((a) => !(cur ?? []).some((c) => c.id === a.id))]);
-    setCursor(r.data.next_cursor);
+    const more = await fetchPages((lists ?? []).filter((l) => l.cursor));
+    if (!more) return;
+    setLists((cur) =>
+      (cur ?? []).map((l) => {
+        const next = more.find((m) => m.query === l.query);
+        return next ? { ...next, alerts: [...l.alerts, ...next.alerts.filter((a) => !l.alerts.some((c) => c.id === a.id))] } : l;
+      }),
+    );
   };
 
   const change = async (a: Alert, to: "acknowledged" | "resolved") => {
@@ -93,7 +99,7 @@ export function AlertsView({ token, role, versionId, onUnauthorized }: Props) {
     setBusy(null);
     if (unauthorized(r)) return;
     if (r.kind === "ok") {
-      setAlerts((cur) => (cur ?? []).map((x) => (x.id === r.data.id ? r.data : x)));
+      setLists((cur) => (cur ?? []).map((l) => ({ ...l, alerts: l.alerts.map((x) => (x.id === r.data.id ? r.data : x)) })));
       setMsg({ kind: "status", text: to === "acknowledged" ? "Alert acknowledged." : "Alert resolved." });
       return;
     }
@@ -111,37 +117,16 @@ export function AlertsView({ token, role, versionId, onUnauthorized }: Props) {
           void load();
         }}
       >
-        <div className="days">
-          <label>
-            Status
-            <select value={status} onChange={(e) => setStatus(e.target.value)}>
-              {STATUS_FILTERS.map((s) => (
-                <option key={s} value={s}>
-                  {s === "" ? "All" : STATUS_TEXT[s]}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label>
-            Severity
-            <select value={severity} onChange={(e) => setSeverity(e.target.value)}>
-              {SEVERITY_FILTERS.map((s) => (
-                <option key={s} value={s}>
-                  {s === "" ? "All" : s}
-                </option>
-              ))}
-            </select>
-          </label>
-        </div>
+        <MultiSelect label="Status" all="All statuses" choices={STATUS_CHOICES} value={statuses} onChange={setStatuses} />
+        <MultiSelect label="Severity" all="All severities" choices={SEVERITY_CHOICES} value={severities} onChange={setSeverities} />
         <label className="inline">
           <input type="checkbox" checked={thisVersion} disabled={!isUuid(versionId)} onChange={(e) => setThisVersion(e.target.checked)} />
           Only the model version above
         </label>
-        <p>
-          <button type="submit" disabled={loading}>
-            {loading ? "Loading…" : "Load alerts"}
-          </button>
-        </p>
+        <button type="submit" disabled={loading}>
+          {loading ? "Loading…" : "Load alerts"}
+          <Arrow />
+        </button>
       </form>
       {!editable && <p className="note">Your role can view alerts but not acknowledge or resolve them.</p>}
       {msg && (
@@ -202,7 +187,7 @@ export function AlertsView({ token, role, versionId, onUnauthorized }: Props) {
           </tbody>
         </table>
       )}
-      {alerts !== null && cursor && (
+      {lists?.some((l) => l.cursor) && (
         <button type="button" className="text-button" onClick={() => void loadMore()}>
           Load more
         </button>

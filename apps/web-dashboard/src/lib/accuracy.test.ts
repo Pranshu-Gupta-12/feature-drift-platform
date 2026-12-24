@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { DriftTimeSeries } from "../api/client";
-import { accuracyNote, accuracyQuery, initialAccuracyForm, metricText, RANGES, sortSeries, type TargetKind } from "./accuracy";
+import { accuracyMeasures, accuracyNote, accuracyQuery, initialAccuracyForm, metricText, RANGES, sortSeries, type TargetKind } from "./accuracy";
 import { chartGeometry } from "./series";
 
 const s = (feature: string, metric: string, values = [0.9]): DriftTimeSeries =>
@@ -52,8 +52,19 @@ describe("Task 39D: accuracy helpers", () => {
     expect(accuracyNote([s("a", "accuracy")], initialAccuracyForm)).toBeNull();
   });
 
+  it("asks only for the chosen measures; none, or none that fit, means all", () => {
+    expect(accuracyQuery({ ...initialAccuracyForm, measures: ["auc", "f1"] }).metric_type).toEqual(["f1", "auc"]);
+    expect(accuracyQuery({ ...initialAccuracyForm, measures: [] }).metric_type).toEqual(accuracyMeasures(initialAccuracyForm));
+    expect(accuracyQuery({ days: 30, kind: "number", changes: false, measures: ["auc"] }).metric_type).toEqual(["mae", "rmse", "bias", "label_count"]);
+  });
+
+  it("label counts alone are only explained when more was asked for", () => {
+    expect(accuracyNote([s("a", "label_count")], { ...initialAccuracyForm, measures: ["label_count"] })).toBeNull();
+    expect(accuracyNote([s("a", "label_count")], { ...initialAccuracyForm, measures: ["label_count", "auc"] })).toContain("at least 30");
+  });
+
   it("a marked value is always inside the chart and does not change the peak", () => {
-    const g = chartGeometry(s("a", "cusum_accuracy", [0, 1, 2]), 640, 180, 5);
+    const g = chartGeometry(s("a", "cusum_accuracy", [0, 1, 2]), 640, 180, { mark: 5 });
     expect(g.markY).toBeGreaterThanOrEqual(0);
     expect(g.markY!).toBeLessThan(g.points[2]!.y);
     expect([g.minValue, g.maxValue]).toEqual([0, 2]);

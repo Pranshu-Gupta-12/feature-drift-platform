@@ -45,10 +45,11 @@ function series(feature: string, by: "stream" | "batch", values: number[], metri
 async function fillAndSubmit(opts: { features?: string; window?: string; metrics?: string[] } = {}) {
   fireEvent.change(await screen.findByLabelText("Model ID"), { target: { value: MODEL } });
   fireEvent.change(screen.getByLabelText("Model version ID"), { target: { value: VERSION } });
-  if (opts.window) fireEvent.change(screen.getByLabelText("Window"), { target: { value: opts.window } });
+  if (opts.window) fireEvent.change(screen.getByLabelText("Time range"), { target: { value: opts.window } });
   if (opts.features !== undefined) fireEvent.change(screen.getByLabelText(/Features/), { target: { value: opts.features } });
+  if (opts.metrics) fireEvent.click(screen.getByRole("button", { name: /^Measures/ }));
   for (const m of opts.metrics ?? []) fireEvent.click(screen.getByLabelText(m));
-  fireEvent.click(screen.getByRole("button", { name: "Query" }));
+  fireEvent.click(screen.getByRole("button", { name: "Show charts" }));
 }
 
 describe("App (signed in)", () => {
@@ -72,6 +73,53 @@ describe("App (signed in)", () => {
     expect(url.searchParams.getAll("metric_type")).toEqual(["psi", "ks"]);
   });
 
+  it("a chosen version's features are ticked in a drop-down; another version starts again with all", async () => {
+    const other = "b2b2b2b2-b2b2-4b2b-8b2b-b2b2b2b2b2b2";
+    const version = (id: string, label: string, features: string[]) => ({
+      id,
+      model_id: MODEL,
+      version_label: label,
+      status: "active",
+      feature_schema: Object.fromEntries(features.map((f) => [f, { type: "number" }])),
+      created_at: "2026-10-01T00:00:00Z",
+    });
+    const seen = routeFetch({
+      "/auth/session": session(ALICE),
+      [`/v1/models/${MODEL}/versions/`]: session([]),
+      [`/v1/models/${MODEL}/versions`]: session([version(VERSION, "v1", ["income", "age"]), version(other, "v2", ["price"])]),
+      "/v1/models": session([{ id: MODEL, name: "loans", created_at: "2026-10-01T00:00:00Z" }]),
+    });
+    render(<App />);
+    const features = () => screen.getByRole("button", { name: /^Features/ }) as HTMLButtonElement;
+    await screen.findByRole("option", { name: "loans" });
+    expect(features().disabled).toBe(true); // no version yet
+    fireEvent.change(screen.getByLabelText("Model"), { target: { value: MODEL } });
+    await screen.findByRole("option", { name: "v1" });
+    fireEvent.change(screen.getByLabelText("Version"), { target: { value: VERSION } });
+    fireEvent.click(features());
+    expect(screen.getByLabelText("income")).toBeTruthy();
+    fireEvent.click(screen.getByLabelText("age"));
+    fireEvent.click(screen.getByRole("button", { name: "Show charts" }));
+    await screen.findByText("No metrics in this window.");
+    const asked = new URL(seen.find((r) => r.url.includes("/drift"))!.url);
+    expect(asked.searchParams.getAll("feature_name")).toEqual(["age"]);
+    fireEvent.change(screen.getByLabelText("Version"), { target: { value: other } });
+    expect(features().textContent).toBe("All features");
+  });
+
+  it("pointing at a chart shows the nearest value, its time and its samples", async () => {
+    stubFetch(200, [series("age", "stream", [0.1, 0.4, 0.2])]);
+    render(<App />);
+    await fillAndSubmit();
+    const svg = (await screen.findByTestId("series")).querySelector("svg")!;
+    svg.getBoundingClientRect = () => ({ left: 0, top: 0, width: 640, height: 200 }) as DOMRect;
+    expect(screen.queryByTestId("readout")).toBeNull();
+    fireEvent(svg, new MouseEvent("pointermove", { bubbles: true, clientX: 330 }));
+    expect(screen.getByTestId("readout").textContent).toBe("0.47 Oct, 11:05 UTC10 samples");
+    fireEvent.pointerOut(svg, { relatedTarget: document.body });
+    expect(screen.queryByTestId("readout")).toBeNull();
+  });
+
   it("default window is 24h", async () => {
     const fn = stubFetch(200, []);
     render(<App />);
@@ -86,7 +134,7 @@ describe("App (signed in)", () => {
     render(<App />);
     await fillAndSubmit();
     expect(await screen.findByText("Loading…")).toBeTruthy();
-    expect((screen.getByRole("button", { name: "Query" }) as HTMLButtonElement).disabled).toBe(true);
+    expect((screen.getByRole("button", { name: "Show charts" }) as HTMLButtonElement).disabled).toBe(true);
     resolve(new Response("[]", { status: 200, headers: { "Content-Type": "application/json" } }));
     expect(await screen.findByText("No metrics in this window.")).toBeTruthy();
   });
@@ -149,10 +197,10 @@ describe("App (signed in)", () => {
     }
     expect(container.querySelector("script")).toBeNull();
     expect(container.querySelector("img")).toBeNull();
-    // only the four chart SVGs and the interface's own icons
+    // only the four chart SVGs, the picture and the interface's own icons
     expect(container.querySelectorAll("[data-testid=series] svg").length).toBe(4);
     for (const svg of Array.from(container.querySelectorAll("svg"))) {
-      expect(svg.closest("[data-testid=series]") !== null || svg.getAttribute("class") === "icon").toBe(true);
+      expect(svg.closest("[data-testid=series]") !== null || ["art", "icon"].includes(svg.getAttribute("class") ?? "")).toBe(true);
     }
     for (const el of Array.from(container.querySelectorAll("*"))) {
       for (const attr of Array.from(el.attributes)) {
@@ -237,7 +285,7 @@ describe("App (production mode)", () => {
     expect(link.getAttribute("href")).toBe("/auth/login");
     expect(screen.queryByTestId("dev-token-input")).toBeNull();
     expect(screen.queryByLabelText(/OIDC bearer token/)).toBeNull();
-    expect(screen.queryByRole("button", { name: "Query" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Show charts" })).toBeNull();
     expect(seen.map((r) => new URL(r.url).pathname)).toEqual(["/auth/session"]);
     expect(seen[0]!.credentials).toBe("same-origin");
   });
@@ -257,7 +305,7 @@ describe("App (production mode)", () => {
     expect(screen.queryByTestId("dev-token-input")).toBeNull();
     fireEvent.change(screen.getByLabelText("Model ID"), { target: { value: MODEL } });
     fireEvent.change(screen.getByLabelText("Model version ID"), { target: { value: VERSION } });
-    fireEvent.click(screen.getByRole("button", { name: "Query" }));
+    fireEvent.click(screen.getByRole("button", { name: "Show charts" }));
     await waitFor(() => expect(screen.getAllByTestId("series")).toHaveLength(1));
     const drift = seen.find((r) => new URL(r.url).pathname.endsWith("/drift"))!;
     expect(new URL(drift.url).pathname).toBe(`/v1/models/${MODEL}/versions/${VERSION}/drift`);
@@ -296,9 +344,9 @@ describe("App (production mode)", () => {
     await screen.findByTestId("session-bar");
     fireEvent.change(screen.getByLabelText("Model ID"), { target: { value: MODEL } });
     fireEvent.change(screen.getByLabelText("Model version ID"), { target: { value: VERSION } });
-    fireEvent.click(screen.getByRole("button", { name: "Query" }));
+    fireEvent.click(screen.getByRole("button", { name: "Show charts" }));
     expect(await screen.findByRole("link", { name: "Sign in" })).toBeTruthy();
-    expect(screen.queryByRole("button", { name: "Query" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Show charts" })).toBeNull();
   });
 
   it("T39E: a 401 while the names load returns to Sign in; any other failure leaves the IDs usable", async () => {
@@ -320,6 +368,6 @@ describe("App (production mode)", () => {
     routeFetch({ "/auth/session": answer });
     render(<App navigate={vi.fn()} />);
     expect((await screen.findByRole("alert")).textContent).toContain("Sign-in is unavailable");
-    expect(screen.queryByRole("button", { name: "Query" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Show charts" })).toBeNull();
   });
 });

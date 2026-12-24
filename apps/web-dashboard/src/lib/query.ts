@@ -3,8 +3,16 @@ import type { DriftQuery, MetricType, Resolution } from "../api/client";
 export const WINDOW_PRESETS = ["1h", "24h", "7d"] as const;
 export type WindowPreset = (typeof WINDOW_PRESETS)[number];
 export const DEFAULT_WINDOW: WindowPreset = "24h";
+export const WINDOW_TEXT: Record<WindowPreset, string> = { "1h": "Last hour", "24h": "Last 24 hours", "7d": "Last 7 days" };
 
 export const METRIC_TYPES: readonly MetricType[] = ["psi", "ks", "chi_squared", "js_divergence"];
+/** What each drift measure says (packages/drift-engine, detectors.py). */
+export const METRIC_HINTS: Partial<Record<MetricType, string>> = {
+  psi: "Number features: how far the whole spread moved",
+  ks: "Number features: the largest gap, from 0 to 1",
+  chi_squared: "Category features: grows with the amount of data",
+  js_divergence: "Category features: 0 is the same, 1 nothing in common",
+};
 
 /** Resolutions offered for a reprocess job's results (Task 32); daily by default. */
 export const RESOLUTIONS: readonly Resolution[] = ["5m", "1h", "1d"];
@@ -30,6 +38,9 @@ export const initialFormState: QueryFormState = {
   resolution: DEFAULT_JOB_RESOLUTION,
 };
 
+/** The feature names in the form's text. */
+export const chosenFeatures = (features: string): string[] => features.split("\n").filter((f) => f !== "");
+
 /**
  * Builds the generated operation's path and query from the form. With a
  * reprocess job (Task 32) the query asks for that job's results at the
@@ -43,7 +54,7 @@ export function buildDriftRequest(
   query: DriftQuery;
 } {
   const query: DriftQuery = reprocessJobId ? { reprocess_job_id: reprocessJobId, resolution: form.resolution } : { window: form.window };
-  const features = form.features.split("\n").filter((f) => f !== "");
+  const features = chosenFeatures(form.features);
   if (features.length > 0) {
     query.feature_name = features;
   }

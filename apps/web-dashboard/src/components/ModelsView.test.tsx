@@ -177,7 +177,7 @@ describe("Models view", () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     upload("New data file", "Upload new data");
     await vi.advanceTimersByTimeAsync(3_100);
-    expect(await screen.findByText(/^Uploaded\. Open Drift in about \d+ minutes? and press Query\.$/)).toBeTruthy();
+    expect(await screen.findByText(/^Uploaded\. Open Drift in about \d+ minutes? and press Show charts\.$/)).toBeTruthy();
     expect(seen.some((r) => r.method === "POST" && r.url.endsWith("/baselines"))).toBe(false);
     status = 503;
     upload("New data file", "Upload new data");

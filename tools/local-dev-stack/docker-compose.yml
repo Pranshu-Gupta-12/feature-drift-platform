@@ -133,8 +133,11 @@ services:
   minio:
     # Built locally from MinIO's official source at the same release
     # (minio/Dockerfile): the published minio/minio images are no longer
-    # distributed. `up` builds it once if the image is missing.
+    # distributed. `up` builds it once if the image is missing. Never pulled:
+    # Compose would otherwise look for this name in the public registry first,
+    # where it is not ours.
     image: fddp-local/minio:RELEASE.2024-07-16T23-46-41Z
+    pull_policy: never
     build:
       context: ./minio
     container_name: fddp-minio

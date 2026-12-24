@@ -437,8 +437,8 @@ function FileUpload({ kind, label, button, busy, disabled, progress, result, res
           {kind === "normal"
             ? "Normal data is ready."
             : resultsIn > 0
-              ? `Uploaded. Open Drift in about ${resultsIn} ${resultsIn === 1 ? "minute" : "minutes"} and press Query.`
-              : "Uploaded. Open Drift and press Query to see the differences."}
+              ? `Uploaded. Open Drift in about ${resultsIn} ${resultsIn === 1 ? "minute" : "minutes"} and press Show charts.`
+              : "Uploaded. Open Drift and press Show charts to see the differences."}
         </p>
       )}
       {job && (job.rows_accepted > 0 || job.rows_rejected > 0) && (

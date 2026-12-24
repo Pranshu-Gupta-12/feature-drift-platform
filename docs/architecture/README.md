@@ -319,3 +319,7 @@ sequentially.
   engineers may upload files, and N2: separate Sign in and Create account): a
   Models page, picking models by name, normal data as a static baseline. No
   migration. Amends ADR-0004, ADR-0013, ADR-0014 and ADR-0028.
+- [`ADR-0034-one-command-local-demo.md`](ADR-0034-one-command-local-demo.md)
+  — **Accepted** (owner, 2026-12-25; Task 41 **complete**; owner decision L1 "Build light demo"): one command
+  starts the whole platform on one computer with a sample workspace; every
+  component gets a `Dockerfile`. No change to behaviour, database or API.

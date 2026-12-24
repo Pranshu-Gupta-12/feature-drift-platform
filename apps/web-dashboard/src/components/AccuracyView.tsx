@@ -1,6 +1,7 @@
 import { useRef, useState, type FormEvent } from "react";
 import { fetchDrift, type DriftTimeSeries } from "../api/client";
 import {
+  accuracyMeasures,
   accuracyNote,
   accuracyQuery,
   CHANGE_LEVEL,
@@ -15,6 +16,8 @@ import {
 import { isUuid } from "../lib/reprocess";
 import { seriesKey } from "../lib/series";
 import { DownloadResults } from "./DownloadResults";
+import { Arrow } from "./Icons";
+import { MultiSelect } from "./MultiSelect";
 import { PointsTable } from "./PointsTable";
 import { SeriesChart } from "./SeriesChart";
 import { StatusBanner, type ViewStatus } from "./StatusBanner";
@@ -78,17 +81,26 @@ export function AccuracyView({ token, modelId, versionId, active, onUnauthorized
         </label>
         <label>
           What the model predicts
-          <select value={form.kind} disabled={loading} onChange={(e) => setForm({ ...form, kind: e.target.value as TargetKind })}>
+          <select value={form.kind} disabled={loading} onChange={(e) => setForm({ ...form, kind: e.target.value as TargetKind, measures: [] })}>
             <option value="category">A category</option>
             <option value="number">A number</option>
           </select>
         </label>
+        <MultiSelect
+          label="Measures"
+          all="All measures"
+          choices={accuracyMeasures(form).map((m) => ({ value: m, label: metricText(m).name }))}
+          value={form.measures ?? []}
+          disabled={loading}
+          onChange={(measures) => setForm({ ...form, measures })}
+        />
         <label className="inline">
-          <input type="checkbox" checked={form.changes} disabled={loading} onChange={(e) => setForm({ ...form, changes: e.target.checked })} />
+          <input type="checkbox" checked={form.changes} disabled={loading} onChange={(e) => setForm({ ...form, changes: e.target.checked, measures: [] })} />
           Show the change signal
         </label>
         <button type="submit" disabled={loading || !idsValid}>
           Show charts
+          <Arrow />
         </button>
         <p className="note">{idsValid ? "One point per day (UTC), from the nightly run. A category is an answer like fraud or not fraud; a number is one like a price." : "Enter a model ID and a model version ID above."}</p>
       </form>
@@ -100,15 +112,14 @@ export function AccuracyView({ token, modelId, versionId, active, onUnauthorized
       )}
       {current && current.series.length > 0 && (
         <div className="series-grid">
-          {current.series.map((s, i) => {
+          {current.series.map((s) => {
             const text = metricText(s.metric_type);
             return (
               <section key={seriesKey(s)} className="series-block">
                 <SeriesChart
                   series={s}
-                  colour={i}
                   daily={{ title: text.name, subtitle: `${s.feature_name} · ${s.metric_type}`, help: text.help }}
-                  mark={current.form.changes ? CHANGE_LEVEL : s.metric_type === "bias" ? 0 : undefined}
+                  markName={current.form.changes ? `Clear change: ${CHANGE_LEVEL}` : undefined}
                 />
                 <PointsTable series={s} />
               </section>

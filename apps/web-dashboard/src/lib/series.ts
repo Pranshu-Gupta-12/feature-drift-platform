@@ -1,5 +1,7 @@
 import type { DriftTimeSeries } from "../api/client";
 import { CHANGE_LEVEL } from "./accuracy";
+import { isRecalculated, metricName } from "./query";
+import { clockText, dayText, IST_OFFSET_MS } from "./time";
 
 /** A series is identified by (feature_name, metric_type, computed_by). */
 export function seriesKey(s: DriftTimeSeries): string {
@@ -7,7 +9,7 @@ export function seriesKey(s: DriftTimeSeries): string {
 }
 
 export function seriesLabel(s: DriftTimeSeries): string {
-  return `${s.feature_name} · ${s.metric_type} · ${s.computed_by}`;
+  return `${s.feature_name}, ${metricName(s.metric_type)}${isRecalculated(s) ? " (recalculated)" : ""}`;
 }
 
 /** How a chart's value axis is chosen. Without any of it: just around the values. */
@@ -166,7 +168,7 @@ const HOUR = 60 * MINUTE;
 const DAY = 24 * HOUR;
 const TIME_STEPS = [5 * MINUTE, 10 * MINUTE, 15 * MINUTE, 30 * MINUTE, HOUR, 2 * HOUR, 3 * HOUR, 6 * HOUR, 12 * HOUR, DAY, 2 * DAY, 5 * DAY, 10 * DAY, 15 * DAY, 30 * DAY];
 
-/** Round times (UTC), at most about one per 90 pixels; only days for daily values. */
+/** Round times (IST), at most about one per 90 pixels; only days for daily values. */
 function timeTicks(s: DriftTimeSeries, min: number, max: number, width: number): Tick[] {
   const first = s.points[0];
   if (!first) return [];
@@ -177,24 +179,10 @@ function timeTicks(s: DriftTimeSeries, min: number, max: number, width: number):
   const step = TIME_STEPS.find((t) => (!daily || t >= DAY) && (max - min) / t <= room) ?? Math.ceil((max - min) / room / DAY) * DAY;
   const ticks: Tick[] = [];
   // Daily values are counted from the first day shown, clock times from midnight.
-  for (let t = daily ? min : Math.ceil(min / step) * step; t <= max; t += step) {
-    ticks.push({ at: t, label: t % DAY === 0 || step >= DAY ? dayText(t) : clockText(t) });
+  for (let t = daily ? min : Math.ceil((min + IST_OFFSET_MS) / step) * step - IST_OFFSET_MS; t <= max; t += step) {
+    ticks.push({ at: t, label: (t + IST_OFFSET_MS) % DAY === 0 || step >= DAY ? dayText(t) : clockText(t) });
   }
   return ticks;
-}
-
-const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
-
-/** "24 Dec" (UTC). */
-export function dayText(t: number): string {
-  const d = new Date(t);
-  return Number.isNaN(d.getTime()) ? "" : `${d.getUTCDate()} ${MONTHS[d.getUTCMonth()]}`;
-}
-
-/** "09:15" (UTC). */
-export function clockText(t: number): string {
-  const d = new Date(t);
-  return Number.isNaN(d.getTime()) ? "" : d.toISOString().slice(11, 16);
 }
 
 function round(n: number): number {

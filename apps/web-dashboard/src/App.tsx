@@ -4,7 +4,6 @@ import { fetchSession, signOut, type SessionInfo } from "./api/session";
 import { AccuracyView } from "./components/AccuracyView";
 import { AlertsView } from "./components/AlertsView";
 import { DriftQuery, type JobRef } from "./components/DriftQuery";
-import { DriftArt } from "./components/DriftArt";
 import { Footer } from "./components/Footer";
 import { ModelsView } from "./components/ModelsView";
 import { RepairView } from "./components/RepairView";
@@ -16,6 +15,7 @@ import { signInReason } from "./lib/signin";
 import { VersionPicker } from "./components/VersionPicker";
 import { panelId, tabId, ViewTabs, type View } from "./components/ViewTabs";
 import { DEFAULT_JOB_RESOLUTION, initialFormState, type QueryFormState } from "./lib/query";
+import { TIME_NOTE } from "./lib/time";
 
 /**
  * Minimal drift dashboard (EDD §33, ADR-0004): one query against
@@ -72,12 +72,12 @@ function SignedInApp({ navigate }: { navigate: (url: string) => void }) {
 }
 
 const VIEW_TEXT: Record<View, { title: string; lead: string }> = {
-  models: { title: "Models", lead: "Add your model, show what normal data looks like, then upload new data to compare. Your model runs in your own system; only its inputs and answers come here." },
-  drift: { title: "Drift", lead: "How far each feature has moved from its baseline, per 5-minute window or per day." },
-  accuracy: { title: "Accuracy", lead: "How good the predictions were, day by day, once the true outcomes are known." },
-  repair: { title: "Repair", lead: "When a model gets worse, train a new one on your recent data and test both on the same rows. You decide; nothing is switched for you." },
-  reprocess: { title: "Reprocess jobs", lead: "Recompute past days against another baseline. Results stay apart from the live series." },
-  alerts: { title: "Alerts", lead: "Breaches of your alert rules. Acknowledge what you are handling; resolve what is fixed." },
+  models: { title: "Models", lead: "Register a model and upload its data." },
+  drift: { title: "Drift", lead: "Identify which model inputs have changed." },
+  accuracy: { title: "Accuracy", lead: "Monitor prediction accuracy over time." },
+  repair: { title: "Repair", lead: "Train a replacement model and compare it with the current one." },
+  reprocess: { title: "Reprocess jobs", lead: "Recalculate drift results for earlier dates using a different baseline." },
+  alerts: { title: "Alerts", lead: "Review and manage alerts." },
 };
 
 interface WorkspaceProps {
@@ -131,9 +131,6 @@ function Workspace({ token, role, topbar, onUnauthorized }: WorkspaceProps) {
           {topbar}
         </div>
       </header>
-      <div className="banner">
-        <DriftArt />
-      </div>
       <main className="content">
         <header className="view-head">
           <h2>{VIEW_TEXT[view].title}</h2>
@@ -215,6 +212,7 @@ function Workspace({ token, role, topbar, onUnauthorized }: WorkspaceProps) {
             token={token}
             role={role}
             versionId={form.versionId}
+            models={catalog.models}
             onRepair={(ids) => {
               pick(ids);
               setView("repair");
@@ -223,7 +221,7 @@ function Workspace({ token, role, topbar, onUnauthorized }: WorkspaceProps) {
           />,
         )}
       </main>
-      <Footer>All times are in UTC.</Footer>
+      <Footer>{TIME_NOTE}</Footer>
     </div>
   );
 }

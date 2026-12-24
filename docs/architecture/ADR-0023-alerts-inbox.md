@@ -59,7 +59,7 @@ update locks the row as the engine does. Each real change writes
 as actor. No notification is sent on acknowledge or resolve.
 
 **A5 — the view and the evidence.** The dashboard's third tab, **Alerts**:
-status, severity and "this version only" filters, Load alerts and Load more,
+status, severity and "selected version only" filters, Load alerts and Load more,
 each alert's context as text, Acknowledge and Resolve (the row is updated
 from the response; a 409 reloads the list), viewers read-only. A new harness
 step, `alerts-e2e`, proves the loop on the real stack.

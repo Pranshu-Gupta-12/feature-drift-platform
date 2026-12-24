@@ -96,7 +96,7 @@ describe("Reprocess jobs view (signed in)", () => {
     expect(screen.getByRole("tab", { name: "Reprocess jobs" }).getAttribute("aria-selected")).toBe("true");
     expect(screen.getByRole("tabpanel").id).toBe("panel-reprocess");
     expect((screen.getByLabelText("Model ID") as HTMLInputElement).value).toBe(MODEL);
-    expect(screen.getByText("Enter a model and version, then Load jobs.")).toBeTruthy();
+    expect(within(screen.getByRole("tabpanel")).queryByText("Select a model and a version above.")).toBeTruthy();
   });
 
   it("Load jobs is disabled until both IDs are UUIDs; nothing is fetched before it", async () => {
@@ -137,19 +137,19 @@ describe("Reprocess jobs view (signed in)", () => {
     expect(text(0)).toContain("Pending");
     expect(buttons(0)).toEqual(["Cancel"]);
     expect(text(1)).toContain("Running");
-    expect(within(rows[1]!).getByLabelText("12 of 30 days computed")).toBeTruthy();
-    expect(text(2)).toContain("Cancelling after the current day");
+    expect(within(rows[1]!).getByLabelText("12 of 30 days completed")).toBeTruthy();
+    expect(text(2)).toContain("Cancelling");
     expect(buttons(2)).toEqual([]);
     expect(buttons(3)).toEqual(["View results"]);
-    expect(text(4)).toContain("The baseline's statistics could not be used on 2026-11-01");
+    expect(text(4)).toContain("The baseline could not be used on 1 Nov 2026");
     expect(buttons(4)).toEqual([]);
-    expect(text(5)).toContain("12 of 30 days computed");
+    expect(text(5)).toContain("12 of 30 days completed");
     expect(buttons(5)).toEqual(["View results"]);
-    expect(text(6)).toContain("Results deleted on 2026-01-02");
+    expect(text(6)).toContain("Results deleted on 2 Jan 2026");
     expect(buttons(6)).toEqual([]);
     expect(text(7)).toContain("<img src=x onerror=alert(1)>");
     expect(container.querySelector("img")).toBeNull();
-    expect(screen.getAllByRole("button", { name: "Cancel job 2026-11-01 to 2026-11-30" })).toHaveLength(2); // pending and running
+    expect(screen.getAllByRole("button", { name: "Cancel job 1 Nov 2026 – 30 Nov 2026" })).toHaveLength(2); // pending and running
     const list = seen.find((r) => new URL(r.url).pathname.endsWith("/reprocess-jobs"))!;
     expect(new URL(list.url).searchParams.get("limit")).toBe("20");
     const bl = seen.find((r) => new URL(r.url).pathname.endsWith("/baselines"))!;
@@ -163,28 +163,28 @@ describe("Reprocess jobs view (signed in)", () => {
     await screen.findByTestId("session-bar");
     await openReprocess();
     await loadJobs();
-    expect(screen.getByText("No reprocess jobs for this version yet.")).toBeTruthy();
+    expect(screen.getByText("No jobs for this version.")).toBeTruthy();
     const select = screen.getByLabelText("Baseline") as HTMLSelectElement;
     expect(select.value).toBe(B_READY);
     const opts = Array.from(select.options);
     expect(opts.find((o) => o.value === B_PENDING)!.disabled).toBe(true);
-    expect(opts.find((o) => o.value === B_PENDING)!.textContent).toContain("statistics pending");
+    expect(opts.find((o) => o.value === B_PENDING)!.textContent).toContain("in preparation");
     expect(opts.find((o) => o.value === B_ROLLING)!.disabled).toBe(true);
     expect(opts.find((o) => o.value === B_ROLLING)!.textContent).toContain("rolling, last 30 days");
-    const start = screen.getByRole("button", { name: "Start reprocess" }) as HTMLButtonElement;
-    fireEvent.change(screen.getByLabelText("First day (UTC)"), { target: { value: "2026-01-01" } });
-    fireEvent.change(screen.getByLabelText("Last day (UTC)"), { target: { value: "2026-04-05" } });
+    const start = screen.getByRole("button", { name: "Start job" }) as HTMLButtonElement;
+    fireEvent.change(screen.getByLabelText("Start date"), { target: { value: "2026-01-01" } });
+    fireEvent.change(screen.getByLabelText("End date"), { target: { value: "2026-04-05" } });
     const note = document.getElementById("day-count")!;
-    expect(note.textContent).toContain("95 days · at most 92");
+    expect(note.textContent).toContain("95 days selected (maximum 92)");
     expect(note.className).toContain("note--error");
     expect(start.disabled).toBe(true);
-    fireEvent.change(screen.getByLabelText("Last day (UTC)"), { target: { value: "2026-01-30" } });
-    expect(note.textContent).toContain("30 days · at most 92");
+    fireEvent.change(screen.getByLabelText("End date"), { target: { value: "2026-01-30" } });
+    expect(note.textContent).toContain("30 days selected (maximum 92)");
     expect(start.disabled).toBe(false);
-    fireEvent.change(screen.getByLabelText("First day (UTC)"), { target: { value: "2026-02-01" } });
+    fireEvent.change(screen.getByLabelText("Start date"), { target: { value: "2026-02-01" } });
     expect(start.disabled).toBe(true);
     fireEvent.change(select, { target: { value: "" } });
-    fireEvent.change(screen.getByLabelText("First day (UTC)"), { target: { value: "2026-01-01" } });
+    fireEvent.change(screen.getByLabelText("Start date"), { target: { value: "2026-01-01" } });
     expect(start.disabled).toBe(true);
   });
 
@@ -199,23 +199,23 @@ describe("Reprocess jobs view (signed in)", () => {
     await screen.findByTestId("session-bar");
     await openReprocess();
     await loadJobs();
-    fireEvent.change(screen.getByLabelText("First day (UTC)"), { target: { value: "2026-01-01" } });
-    fireEvent.change(screen.getByLabelText("Last day (UTC)"), { target: { value: "2026-01-30" } });
-    fireEvent.click(screen.getByRole("button", { name: "Start reprocess" }));
+    fireEvent.change(screen.getByLabelText("Start date"), { target: { value: "2026-01-01" } });
+    fireEvent.change(screen.getByLabelText("End date"), { target: { value: "2026-01-30" } });
+    fireEvent.click(screen.getByRole("button", { name: "Start job" }));
     await waitFor(() => expect(screen.getAllByTestId("job-row")).toHaveLength(2));
     const post = seen.find((r) => r.method === "POST")!;
     expect(await post.clone().json()).toEqual({ baseline_id: B_READY, from: "2026-01-01", to: "2026-01-30" });
     const first = screen.getAllByTestId("job-row")[0]!;
     expect(first.className).toContain("job--new");
-    expect(first.textContent).toContain("2026-01-01 – 2026-01-30");
+    expect(first.textContent).toContain("1 Jan 2026 – 30 Jan 2026");
     await waitFor(() => expect(document.activeElement?.id).toBe(`job-status-${created.id}`));
-    expect((screen.getByLabelText("First day (UTC)") as HTMLInputElement).value).toBe("2026-01-01");
+    expect((screen.getByLabelText("Start date") as HTMLInputElement).value).toBe("2026-01-01");
   });
 
   it.each([
-    [429, { error: "too many pending jobs" }, "This tenant already has 3 jobs waiting. Wait for one to start, or cancel one."],
-    [409, { error: "baseline statistics not ready" }, "This baseline cannot be used: its statistics are not ready yet, or it is a rolling baseline."],
-    [404, { error: "not found" }, "Model version or baseline not found."],
+    [429, { error: "too many pending jobs" }, "Three jobs are already waiting. Please wait for one to start or cancel one."],
+    [409, { error: "baseline statistics not ready" }, "This baseline cannot be used. Please select another."],
+    [404, { error: "not found" }, "The model version or baseline was not found."],
     [400, { errors: [{ field: "from", message: "from is older than the tenant's raw-archive retention" }] }, "from: from is older than the tenant's raw-archive retention"],
   ])("Start: %i shows its message as text", async (status, body, text) => {
     stub({
@@ -227,9 +227,9 @@ describe("Reprocess jobs view (signed in)", () => {
     await screen.findByTestId("session-bar");
     await openReprocess();
     await loadJobs();
-    fireEvent.change(screen.getByLabelText("First day (UTC)"), { target: { value: "2026-01-01" } });
-    fireEvent.change(screen.getByLabelText("Last day (UTC)"), { target: { value: "2026-01-02" } });
-    fireEvent.click(screen.getByRole("button", { name: "Start reprocess" }));
+    fireEvent.change(screen.getByLabelText("Start date"), { target: { value: "2026-01-01" } });
+    fireEvent.change(screen.getByLabelText("End date"), { target: { value: "2026-01-02" } });
+    fireEvent.click(screen.getByRole("button", { name: "Start job" }));
     expect((await screen.findByRole("alert")).textContent).toContain(text);
   });
 
@@ -249,7 +249,7 @@ describe("Reprocess jobs view (signed in)", () => {
     await loadJobs();
     const [r0] = screen.getAllByTestId("job-row");
     fireEvent.click(within(r0!).getByRole("button", { name: /Cancel job/ }));
-    expect(r0!.textContent).toContain("Cancel this job? Computed days stay until it expires.");
+    expect(r0!.textContent).toContain("Cancel this job? Completed days remain available.");
     await waitFor(() => expect(document.activeElement?.textContent).toBe("Keep running"));
     fireEvent.click(within(r0!).getByRole("button", { name: "Keep running" }));
     expect(seen.some((r) => r.method === "POST")).toBe(false);
@@ -258,11 +258,11 @@ describe("Reprocess jobs view (signed in)", () => {
     expect(r0!.textContent).not.toContain("Cancel this job?");
     fireEvent.click(within(r0!).getByRole("button", { name: /Cancel job/ }));
     fireEvent.click(within(r0!).getByRole("button", { name: "Cancel job" }));
-    await waitFor(() => expect(screen.getAllByTestId("job-row")[0]!.textContent).toContain("Cancelling after the current day"));
+    await waitFor(() => expect(screen.getAllByTestId("job-row")[0]!.textContent).toContain("Cancelling"));
     const r1 = screen.getAllByTestId("job-row")[1]!;
     fireEvent.click(within(r1).getByRole("button", { name: /Cancel job/ }));
     fireEvent.click(within(r1).getByRole("button", { name: "Cancel job" }));
-    expect((await screen.findByText("The job had already finished.")).textContent).toBeTruthy();
+    expect((await screen.findByText("The job has already finished.")).textContent).toBeTruthy();
     await waitFor(() => expect(screen.getAllByTestId("job-row")[1]!.textContent).toContain("Completed"));
   });
 
@@ -284,12 +284,12 @@ describe("Reprocess jobs view (signed in)", () => {
     expect(drift.searchParams.get("reprocess_job_id")).toBe(done.id);
     expect(drift.searchParams.get("resolution")).toBe("1d");
     expect(drift.searchParams.has("window")).toBe(false);
-    expect(screen.getByTestId("job-chip").textContent).toContain("Results of job 2026-11-01 – 2026-11-30");
+    expect(screen.getByTestId("job-chip").textContent).toContain("Job results: 1 Nov 2026 – 30 Nov 2026");
     expect((screen.getByLabelText("Time range") as HTMLSelectElement).disabled).toBe(true);
-    expect((screen.getByLabelText("Resolution") as HTMLSelectElement).value).toBe("1d");
+    expect((screen.getByLabelText("Interval") as HTMLSelectElement).value).toBe("1d");
     fireEvent.click(screen.getByRole("button", { name: "Clear" }));
     expect(screen.queryByTestId("job-chip")).toBeNull();
-    expect(screen.queryByLabelText("Resolution")).toBeNull();
+    expect(screen.queryByLabelText("Interval")).toBeNull();
     expect((screen.getByLabelText("Time range") as HTMLSelectElement).disabled).toBe(false);
   });
 
@@ -333,7 +333,7 @@ describe("Reprocess jobs view: polling", () => {
     });
     render(<ReprocessView {...props} active />);
     await loadJobs();
-    await waitFor(() => expect(screen.getByTestId("jobs-live").textContent).toBe("Job 2026-11-01 – 2026-11-30 completed"), { timeout: 2000 });
+    await waitFor(() => expect(screen.getByTestId("jobs-live").textContent).toBe("Job 1 Nov 2026 – 30 Nov 2026 completed"), { timeout: 2000 });
     const settled = calls;
     await act(() => new Promise((r) => setTimeout(r, 120)));
     expect(calls).toBe(settled);
@@ -381,11 +381,11 @@ describe("Reprocess jobs view (production mode)", () => {
     render(<App navigate={vi.fn()} />);
     await screen.findByTestId("session-bar");
     await openReprocess();
-    expect(screen.getByText("Your role can view jobs but not start or cancel them.")).toBeTruthy();
+    expect(screen.getByText("Your role permits viewing jobs only.")).toBeTruthy();
     await loadJobs();
     expect(screen.getAllByTestId("job-row")).toHaveLength(1);
     expect(screen.queryByRole("button", { name: /Cancel/ })).toBeNull();
-    expect(screen.queryByRole("button", { name: "Start reprocess" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Start job" })).toBeNull();
     expect(seen.some((r) => new URL(r.url).pathname.endsWith("/baselines"))).toBe(false);
     const list = seen.find((r) => new URL(r.url).pathname.endsWith("/reprocess-jobs"))!;
     expect(list.headers.has("Authorization")).toBe(false);

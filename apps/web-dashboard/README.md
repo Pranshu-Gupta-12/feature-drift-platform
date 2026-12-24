@@ -60,7 +60,7 @@ a file needs, upload normal data (the page waits until its rows are archived
 and makes a static baseline from them) and then new data. New data waits for
 the next 5-minute window, so that normal and new rows are never compared
 together. Viewers see models only. On every view the model and version are
-picked **by name**; IDs still work ("Use IDs instead"). The API calls are
+picked **by name**; IDs still work ("Enter IDs"). The API calls are
 exactly twenty generated operations; the chosen file goes straight to the
 object store with the temporary link (`src/api/upload.ts`), the one request to
 another origin, without cookies. The signed-out page offers **Sign in** and
@@ -71,8 +71,8 @@ models, a test in a real browser in CI.
 [ADR-0035](../../docs/architecture/ADR-0035-model-repair.md)).** A view after Accuracy, **Repair**, also reached from the
 Accuracy view and from an open alert: allow training on stored data (owner or
 admin), choose the days, the answer to improve and optionally what mistakes cost,
-and start. The page follows the repair, shows the current model, the quick fix and
-the new model side by side on the same rows, and says in one sentence which is
+and start. The page follows the repair, shows the current model, the adjusted model
+(another cut-off or a constant correction) and the new model side by side on the same rows, and says in one sentence which is
 better or that none is. **Approve** adds the version, asks for its rolling
 baseline and offers the download; **Reject** closes it. Viewers see results only.
 The API calls are exactly twenty-eight generated operations.
@@ -93,8 +93,12 @@ The API calls are exactly twenty-eight generated operations.
 - Hand-built SVG charts (no chart library), one chart per series. A
   series is (feature, metric, computed_by): stream and batch measurements
   are never drawn as one line (batch is dashed). The axes carry round values
-  and UTC times; drift charts start at 0 and those of one measure share one
+  and Indian times; drift charts start at 0 and those of one measure share one
   scale; pointing at a chart shows the nearest value, its time and samples.
+- All times are shown in Indian Standard Time (`src/lib/time.ts`). The platform
+  itself counts in UTC, so one of its days runs from 5:30 am to 5:30 am IST; the
+  foot of every page says so. Downloaded files and alert e-mails carry Indian
+  time too.
 - No router, state library or CSS framework.
 
 ## Authentication
@@ -103,7 +107,7 @@ The API calls are exactly twenty-eight generated operations.
   browser → API Gateway (OIDC sign-in) → Query Service, all on one origin:
   Envoy serves this build's files and `/v1`. The production build asks the
   gateway's `/auth/session` who is signed in; signed out it shows **Sign in**
-  (a link to `/auth/login`); signed in it shows the user, tenant and role
+  (a link to `/auth/login`); signed in it shows the user and role
   (as text) with **Sign out** (POST `/auth/logout`, then the identity
   provider's end-session URL, only if it is an http(s) URL). `/v1` calls carry
   the gateway's `HttpOnly` session cookie and **no** `Authorization` header;
@@ -112,8 +116,8 @@ The API calls are exactly twenty-eight generated operations.
   Task 39E) are the only hand-written HTTP calls; the source guards allow
   exactly those.
 - **Sign-up and sign-in reasons (Task 34, [ADR-0024](../../docs/architecture/ADR-0024-accounts-and-sign-up.md)):**
-  the sign-in screen says that a new account (made on the identity provider's
-  sign-in page) gets its own workspace. When the gateway sends the browser back
+  a new account (made on the identity provider's sign-up page) gets its own
+  workspace; the sign-in screen tells invited people which e-mail address to use. When the gateway sends the browser back
   with `?signin=verify-email` (the e-mail is not verified yet) or
   `?signin=no-access` (no workspace), the screen says why and still offers
   Sign in (`src/lib/signin.ts`); any other value is ignored.
@@ -125,13 +129,15 @@ The API calls are exactly twenty-eight generated operations.
   a local mock), so development shows the same sign-in page and session as
   production. API keys are never used by the dashboard.
 - **Design:** modelled on the calm of large banks' own sites: white pages, a
-  header with the views and the signed-in user, large light serif titles cut
-  into a picture, thin lines instead of boxes, pill buttons, and one soft
-  band for the filters. The picture is drawn in code
-  (`src/components/DriftArt.tsx`): features that stay in their normal range
-  and one that leaves it. Filters with several choices are drop-downs with
+  header with the views and the signed-in user, large light serif titles,
+  thin lines instead of boxes, pill buttons, and one soft
+  band for the filters. No decorative pictures; the only drawings are the
+  charts. Texts are short and formal: one line per view. Filters with several choices are drop-downs with
   checkboxes (`src/components/MultiSelect.tsx`); nothing ticked means all.
-  The page is light for everyone, whatever the system setting. Fonts come
+  The page is light until the visitor presses "Dark mode"
+  (`src/components/ThemeButton.tsx`). That choice, the word `dark` or `light`, is
+  the only thing the page keeps in the browser; a source guard allows nothing
+  else. The sign-in form (Keycloak) is always light. Fonts come
   from the device (Sitka Display, Iowan Old Style or Georgia for titles),
   since the page's policy allows no external origin.
 

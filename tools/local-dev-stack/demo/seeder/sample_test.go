@@ -16,7 +16,7 @@ var noon = time.Date(2026, 12, 24, 12, 3, 20, 0, time.UTC)
 func TestSample_NormalDataHasItsOwnDay(t *testing.T) {
 	for _, now := range []time.Time{noon, time.Date(2026, 12, 24, 0, 0, 1, 0, time.UTC), time.Date(2026, 12, 24, 23, 59, 59, 0, time.UTC)} {
 		normal, earlier := normalData(now), earlierPredictions(now)
-		if len(normal) != normalWindows*normalPerWindow || len(earlier) != historyWindows*historyPerWindow {
+		if len(normal) != normalWindows*normalPerWindow || len(earlier) != (quietDays*quietWindows+historyWindows)*historyPerWindow {
 			t.Fatalf("%d normal and %d earlier predictions", len(normal), len(earlier))
 		}
 		day := normal[0].At.Format(time.DateOnly)
@@ -25,6 +25,22 @@ func TestSample_NormalDataHasItsOwnDay(t *testing.T) {
 		}
 		if first := earlier[0].At.Format(time.DateOnly); first <= day {
 			t.Errorf("now %s: earlier predictions begin on %s, the normal data's day is %s", now, first, day)
+		}
+	}
+}
+
+// A repair needs answers from 5 days, and the batch run of the two nights
+// before the first start (--profile full) something to measure on both.
+func TestSample_AnswersFromEveryDayBefore(t *testing.T) {
+	for _, now := range []time.Time{noon, time.Date(2026, 12, 24, 0, 0, 1, 0, time.UTC), time.Date(2026, 12, 24, 23, 59, 59, 0, time.UTC)} {
+		days := map[string]bool{}
+		for _, x := range earlierPredictions(now) {
+			days[x.At.Format(time.DateOnly)] = true
+		}
+		for back := 1; back <= quietDays+1; back++ {
+			if d := now.AddDate(0, 0, -back).Format(time.DateOnly); !days[d] {
+				t.Errorf("now %s: nothing on %s", now, d)
+			}
 		}
 	}
 }
@@ -85,7 +101,7 @@ func TestSample_FitsTheModelsSchemas(t *testing.T) {
 	if json.Unmarshal([]byte(featureSchema), &features) != nil || json.Unmarshal([]byte(predictionSchema), &outputs) != nil {
 		t.Fatal("the schemas are not JSON objects")
 	}
-	p := invent(rand.New(rand.NewSource(3)), 1)
+	p := invent(rand.New(rand.NewSource(3)), 1, true)
 
 	kindOf := func(v *eventsv1.FeatureValue) string {
 		switch v.GetKind().(type) {
@@ -150,13 +166,13 @@ func TestSample_FitsTheModelsSchemas(t *testing.T) {
 	}
 }
 
-func TestSample_ModelIsRightLessOftenAfterTheChange(t *testing.T) {
-	right := func(change float64) (share, flagged float64) {
+func TestSample_ModelIsRightLessOftenAfterEachChange(t *testing.T) {
+	right := func(change float64, newFraud bool) (share, flagged float64) {
 		r := rand.New(rand.NewSource(4))
 		const n = 20000
 		ok, fraud := 0, 0
 		for i := 0; i < n; i++ {
-			p := invent(r, change)
+			p := invent(r, change, newFraud)
 			if p.FraudScore < 0 || p.FraudScore > 1 || p.Amount <= 0 || p.AccountAgeDays < 0 {
 				t.Fatalf("impossible prediction %+v", p)
 			}
@@ -169,10 +185,11 @@ func TestSample_ModelIsRightLessOftenAfterTheChange(t *testing.T) {
 		}
 		return float64(ok) / n, float64(fraud) / n
 	}
-	before, flagged := right(0)
-	after, _ := right(1)
-	if before < 0.94 || before > 0.98 || after > 0.88 || after < 0.83 {
-		t.Errorf("right %.3f before and %.3f after the change", before, after)
+	before, flagged := right(0, false)
+	quiet, _ := right(0, true)
+	after, _ := right(1, true)
+	if before < 0.94 || before > 0.98 || quiet < 0.89 || quiet > 0.93 || after < 0.82 || after > 0.87 {
+		t.Errorf("right %.3f before, %.3f with the new fraud, %.3f when the inputs have changed too", before, quiet, after)
 	}
 	if flagged < 0.02 || flagged > 0.2 {
 		t.Errorf("%.3f of normal traffic is flagged as fraud", flagged)

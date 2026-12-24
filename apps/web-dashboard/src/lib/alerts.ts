@@ -1,6 +1,7 @@
 // Pure helpers of the Alerts view (Task 33, ADR-0023).
 import type { Alert, AlertQuery } from "../api/client";
 import type { Choice } from "../components/MultiSelect";
+import { shortText } from "./time";
 
 export const ALERT_PAGE = 20;
 
@@ -51,41 +52,39 @@ function num(v: number | null | undefined): string {
   return Math.abs(v) >= 1000 || (Math.abs(v) > 0 && Math.abs(v) < 0.001) ? v.toExponential(2) : String(Math.round(v * 10000) / 10000);
 }
 
-/** "0.42 (rule ≥ 0.25)", or "–" when the alert predates the evidence columns. */
+/** "0.42 (limit ≥ 0.25)", or "–" when the alert predates the evidence columns. */
 export function valueText(a: Alert): string {
   const rule = a.threshold_at_trigger !== null && a.threshold_at_trigger !== undefined
-    ? ` (rule ${COMPARISON[a.comparison_at_trigger ?? ""] ?? a.comparison_at_trigger ?? ""} ${num(a.threshold_at_trigger)})`
+    ? ` (limit ${COMPARISON[a.comparison_at_trigger ?? ""] ?? a.comparison_at_trigger ?? ""} ${num(a.threshold_at_trigger)})`
     : "";
   return `${num(a.last_observed_value)}${rule}`;
 }
 
-/** "12-19 09:14" (UTC). */
+/** "19 Dec, 2:44 pm" (IST), or "–" when there is none. */
 export function timeText(iso: string | null | undefined): string {
-  if (!iso) return "–";
-  const d = new Date(iso);
-  return Number.isNaN(d.getTime()) ? iso : d.toISOString().slice(5, 16).replace("T", " ");
+  return iso ? shortText(iso) : "–";
 }
 
 export function updateErrorText(status: number): string {
   switch (status) {
     case 403:
-      return "Your role cannot acknowledge or resolve alerts.";
+      return "Your role does not permit managing alerts.";
     case 404:
       return "Alert not found.";
     case 409:
-      return "The alert was already resolved.";
+      return "The alert has already been resolved.";
     default:
-      return "The Alert Rule Service could not be reached. Try again.";
+      return "The service could not be reached. Please try again.";
   }
 }
 
 export function listErrorText(status: number): string {
   switch (status) {
     case 403:
-      return "Your role cannot read alerts.";
+      return "Your role does not permit viewing alerts.";
     case 400:
-      return "The request was rejected (400).";
+      return "The request was not accepted.";
     default:
-      return "The Alert Rule Service could not be reached. Try again.";
+      return "The service could not be reached. Please try again.";
   }
 }

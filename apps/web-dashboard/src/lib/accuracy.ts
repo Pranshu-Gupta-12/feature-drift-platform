@@ -25,23 +25,23 @@ interface MetricText {
 }
 
 const TEXT: Partial<Record<MetricType, MetricText>> = {
-  accuracy: { name: "Accuracy", help: "Share of predictions that were right. Lower is worse." },
-  f1: { name: "F1 score", help: "Balance between missed cases and false alarms, 0 to 1. Lower is worse." },
-  macro_f1: { name: "F1 score, average over classes", help: "Every class counts the same, 0 to 1. Lower is worse." },
-  auc: { name: "Ranking quality (AUC)", help: "How well the score separates the classes; 0.5 is guessing. Lower is worse." },
-  brier: { name: "Score error (Brier)", help: "How far the predicted probability is from what happened. Higher is worse." },
-  ece: { name: "Calibration error (ECE)", help: "How far the model's confidence is from how often it is right. Higher is worse." },
-  mae: { name: "Average error", help: "Average size of the mistakes, in the label's own unit. Higher is worse." },
-  rmse: { name: "Error, big mistakes count more", help: "In the label's own unit. Higher is worse." },
-  bias: { name: "Too high or too low", help: "Above 0 the model guesses too high, below 0 too low. Further from 0 is worse." },
-  label_count: { name: "Correct answers received", help: "Predictions whose true outcome is known. Metrics need at least 30 a day." },
+  accuracy: { name: "Accuracy", help: "Share of correct predictions. Higher is better." },
+  f1: { name: "F1 score", help: "Balance of missed cases and false alarms. Higher is better." },
+  macro_f1: { name: "F1 score (class average)", help: "All classes count equally. Higher is better." },
+  auc: { name: "Ranking quality (AUC)", help: "0.5 is equivalent to guessing. Higher is better." },
+  brier: { name: "Probability error (Brier)", help: "Error of the predicted probabilities. Lower is better." },
+  ece: { name: "Calibration error (ECE)", help: "Gap between confidence and actual accuracy. Lower is better." },
+  mae: { name: "Average error", help: "Average size of the errors. Lower is better." },
+  rmse: { name: "Root mean square error", help: "Large errors count more. Lower is better." },
+  bias: { name: "Bias", help: "Above 0, predictions are too high; below 0, too low." },
+  label_count: { name: "Correct answers received", help: "At least 30 per day are required." },
 };
 
 /** The plain name and explanation; a metric without one keeps its own name. */
 export function metricText(metric: string): MetricText {
   if (metric.startsWith("cusum_")) {
     const of = metricText(metric.slice("cusum_".length));
-    return { name: `Change signal: ${of.name}`, help: `At ${CHANGE_LEVEL} (the marked line) or above, the metric has clearly got worse.` };
+    return { name: `Change signal: ${of.name}`, help: `A value of ${CHANGE_LEVEL} or more indicates a clear decline.` };
   }
   return TEXT[metric as MetricType] ?? { name: metric, help: "" };
 }
@@ -78,12 +78,12 @@ export function sortSeries(series: DriftTimeSeries[], f: AccuracyForm): DriftTim
 export function accuracyNote(series: DriftTimeSeries[], f: AccuracyForm): string | null {
   if (series.length === 0) {
     return f.changes
-      ? "No change signal in this range. It needs 14 days of results first."
-      : "No results in this range. They need the true outcomes (labels) of at least 30 predictions a day, and appear after the nightly run. Also check what the model predicts.";
+      ? "No change signal is available. It requires 14 days of results."
+      : "No results for this period. Results are calculated nightly and require 30 correct answers per day. Please also check the prediction type.";
   }
   const asked = accuracyQuery(f).metric_type ?? [];
   if (asked.some((m) => m !== "label_count") && series.every((s) => s.metric_type === "label_count")) {
-    return "Only the number of correct answers is known: a day needs at least 30, and the model version must say how it is scored. Also check what the model predicts.";
+    return "Only the number of correct answers is available. Accuracy requires 30 per day and a version that measures accuracy. Please also check the prediction type.";
   }
   return null;
 }

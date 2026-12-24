@@ -72,20 +72,20 @@ export function AccuracyView({ token, modelId, versionId, active, onRepair, onUn
     <div className="accuracy">
       <form className="query-form" onSubmit={(e) => void submit(e)} aria-label="Accuracy query">
         <label>
-          Days back
+          Period
           <select value={form.days} disabled={loading} onChange={(e) => setForm({ ...form, days: Number(e.target.value) as RangeDays })}>
             {RANGES.map((d) => (
               <option key={d} value={d}>
-                {d} days
+                Last {d} days
               </option>
             ))}
           </select>
         </label>
         <label>
-          What the model predicts
+          Prediction type
           <select value={form.kind} disabled={loading} onChange={(e) => setForm({ ...form, kind: e.target.value as TargetKind, measures: [] })}>
-            <option value="category">A category</option>
-            <option value="number">A number</option>
+            <option value="category">Category</option>
+            <option value="number">Number</option>
           </select>
         </label>
         <MultiSelect
@@ -98,13 +98,13 @@ export function AccuracyView({ token, modelId, versionId, active, onRepair, onUn
         />
         <label className="inline">
           <input type="checkbox" checked={form.changes} disabled={loading} onChange={(e) => setForm({ ...form, changes: e.target.checked, measures: [] })} />
-          Show the change signal
+          Show change signal
         </label>
         <button type="submit" disabled={loading || !idsValid}>
           Show charts
           <Arrow />
         </button>
-        <p className="note">{idsValid ? "One point per day (UTC), from the nightly run. A category is an answer like fraud or not fraud; a number is one like a price." : "Enter a model ID and a model version ID above."}</p>
+        {!idsValid && <p className="note">Select a model and a version above.</p>}
       </form>
       <StatusBanner status={status} />
       {note && (
@@ -120,8 +120,8 @@ export function AccuracyView({ token, modelId, versionId, active, onRepair, onUn
               <section key={seriesKey(s)} className="series-block">
                 <SeriesChart
                   series={s}
-                  daily={{ title: text.name, subtitle: `${s.feature_name} · ${s.metric_type}`, help: text.help }}
-                  markName={current.form.changes ? `Clear change: ${CHANGE_LEVEL}` : undefined}
+                  daily={{ title: text.name, subtitle: s.feature_name, help: text.help }}
+                  markName={current.form.changes ? `Limit: ${CHANGE_LEVEL}` : undefined}
                 />
                 <PointsTable series={s} />
               </section>
@@ -131,9 +131,8 @@ export function AccuracyView({ token, modelId, versionId, active, onRepair, onUn
       )}
       {current && current.series.length > 0 && (
         <p className="next-step">
-          Has it got worse?{" "}
           <button type="button" className="text-button" onClick={onRepair}>
-            Try to repair this model
+            Repair this model
           </button>
         </p>
       )}

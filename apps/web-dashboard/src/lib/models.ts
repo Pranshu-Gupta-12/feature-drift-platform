@@ -28,17 +28,17 @@ export const canScore = (t: FieldType): t is keyof typeof TASK => t !== "number-
 const MAX_SCORED = 16;
 
 function columnsProblem(what: string, columns: Column[]): string | null {
-  if (columns.length === 0 || columns.some((c) => c.name.trim() === "")) return `Name every ${what}.`;
-  if (new Set(columns.map((c) => c.name.trim())).size !== columns.length) return `Two ${what}s have the same name.`;
+  if (columns.length === 0 || columns.some((c) => c.name.trim() === "")) return `Enter a name for every ${what}.`;
+  if (new Set(columns.map((c) => c.name.trim())).size !== columns.length) return `Each ${what} must have a unique name.`;
   return null;
 }
 
 /** Why "Add version" is disabled, or null when the request may be sent. */
 export function versionProblem(label: string, inputs: Column[], outputs: Output[]): string | null {
-  if (label.trim() === "") return "Name the version.";
+  if (label.trim() === "") return "Enter a version name.";
   const p = columnsProblem("input", inputs) ?? columnsProblem("output", outputs);
   if (p) return p;
-  return outputs.filter((o) => o.scored && canScore(o.type)).length > MAX_SCORED ? `At most ${MAX_SCORED} outputs can be scored.` : null;
+  return outputs.filter((o) => o.scored && canScore(o.type)).length > MAX_SCORED ? `Accuracy can be measured for a maximum of ${MAX_SCORED} outputs.` : null;
 }
 
 export function versionDraft(label: string, inputs: Column[], outputs: Output[]): VersionDraft {
@@ -79,14 +79,14 @@ export const currentBaseline = (list: BaselineSummary[]): BaselineSummary | unde
 export function saveErrorText(what: "model" | "version", status: number): string {
   switch (status) {
     case 400:
-      return "The request was rejected (400).";
+      return "The request was not accepted.";
     case 403:
-      return `Your role cannot add a ${what}.`;
+      return `Your role does not permit adding a ${what}.`;
     case 404:
-      return "Model not found.";
+      return "The model was not found.";
     case 409:
       return `A ${what} with this name already exists.`;
     default:
-      return "The Model Registry could not be reached. Try again.";
+      return "The service could not be reached. Please try again.";
   }
 }

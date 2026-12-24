@@ -7,11 +7,11 @@ const output = (over: Partial<Output> = {}): Output => ({ name: "approved", type
 
 describe("models: a version's columns", () => {
   it("says what is missing", () => {
-    expect(versionProblem("", [input], [output()])).toBe("Name the version.");
-    expect(versionProblem("v1", [{ name: " ", type: "number" }], [output()])).toBe("Name every input.");
-    expect(versionProblem("v1", [input], [])).toBe("Name every output.");
-    expect(versionProblem("v1", [input, { name: " age ", type: "string" }], [output()])).toBe("Two inputs have the same name.");
-    expect(versionProblem("v1", [input], Array.from({ length: 17 }, (_, i) => output({ name: `o${i}` })))).toBe("At most 16 outputs can be scored.");
+    expect(versionProblem("", [input], [output()])).toBe("Enter a version name.");
+    expect(versionProblem("v1", [{ name: " ", type: "number" }], [output()])).toBe("Enter a name for every input.");
+    expect(versionProblem("v1", [input], [])).toBe("Enter a name for every output.");
+    expect(versionProblem("v1", [input, { name: " age ", type: "string" }], [output()])).toBe("Each input must have a unique name.");
+    expect(versionProblem("v1", [input], Array.from({ length: 17 }, (_, i) => output({ name: `o${i}` })))).toBe("Accuracy can be measured for a maximum of 16 outputs.");
     expect(versionProblem("v1", [input], [output()])).toBeNull();
   });
 

@@ -98,7 +98,7 @@ describe("Models view", () => {
       { version_label: "v1", feature_schema: { age: "number" }, prediction_schema: { approved: "boolean" }, performance_spec: { targets: [{ label: "approved", task: "binary" }] } },
     ]);
     expect((screen.getByLabelText("Version") as HTMLSelectElement).value).toBe(V);
-    expect(await screen.findByText("Not uploaded yet.")).toBeTruthy();
+    expect(await screen.findByText("Not uploaded.")).toBeTruthy();
     expect((screen.getByLabelText("New data file") as HTMLInputElement).disabled).toBe(true);
   });
 
@@ -116,8 +116,8 @@ describe("Models view", () => {
     stub("viewer", listed);
     render(<App />);
     await open();
-    expect(await screen.findByText("Not uploaded yet.")).toBeTruthy();
-    expect(screen.getByText("Your role can view models but not add them or upload data.")).toBeTruthy();
+    expect(await screen.findByText("Not uploaded.")).toBeTruthy();
+    expect(screen.getByText("Your role permits viewing models only.")).toBeTruthy();
     for (const name of ["Add a model", "Add a version", "Upload normal data", "Upload new data"]) expect(screen.queryByRole("form", { name })).toBeNull();
   });
 
@@ -135,21 +135,21 @@ describe("Models view", () => {
     });
     render(<App />);
     await open();
-    await screen.findByText("Not uploaded yet.");
+    await screen.findByText("Not uploaded.");
     vi.useFakeTimers({ shouldAdvanceTime: true });
     upload("Normal data file", "Upload normal data");
-    expect(await screen.findByText("Checking the rows…")).toBeTruthy();
+    expect(await screen.findByText("Validating the rows…")).toBeTruthy();
     expect((screen.getByLabelText("Version") as HTMLSelectElement).disabled).toBe(true);
     await vi.advanceTimersByTimeAsync(3_000);
-    expect(await screen.findByText(/Waiting about a minute/)).toBeTruthy();
+    expect(await screen.findByText(/about one minute/)).toBeTruthy();
     expect(seen.some((r) => r.method === "POST" && r.url.endsWith("/baselines"))).toBe(false);
     await vi.advanceTimersByTimeAsync(65_000);
     expect(await screen.findByText("Normal data is ready.")).toBeTruthy();
-    expect(screen.getByText("Rows accepted: 1. Rows not used: 1.")).toBeTruthy();
+    expect(screen.getByText("Rows accepted: 1. Rows rejected: 1.")).toBeTruthy();
     expect(screen.getByText("must be a number")).toBeTruthy();
     expect(await screen.findByText(/^Ready since /)).toBeTruthy();
     // normal rows of this moment and new ones must not share a 5-minute group
-    expect(screen.getByText(/so that normal and new rows are not mixed/)).toBeTruthy();
+    expect(screen.getByText(/^Available in approximately \d+ minutes?\.$/)).toBeTruthy();
     expect((screen.getByLabelText("New data file") as HTMLInputElement).disabled).toBe(true);
     expect((screen.getByLabelText("Version") as HTMLSelectElement).disabled).toBe(false);
 
@@ -173,15 +173,15 @@ describe("Models view", () => {
     });
     render(<App />);
     await open();
-    expect(await screen.findByText("Ready since 12-01 08:00 UTC.")).toBeTruthy();
+    expect(await screen.findByText("Ready since 1 Dec, 1:30 pm.")).toBeTruthy();
     vi.useFakeTimers({ shouldAdvanceTime: true });
     upload("New data file", "Upload new data");
     await vi.advanceTimersByTimeAsync(3_100);
-    expect(await screen.findByText(/^Uploaded\. Open Drift in about \d+ minutes? and press Show charts\.$/)).toBeTruthy();
+    expect(await screen.findByText(/^Upload complete\. Results will be available under Drift in approximately \d+ minutes?\.$/)).toBeTruthy();
     expect(seen.some((r) => r.method === "POST" && r.url.endsWith("/baselines"))).toBe(false);
     status = 503;
     upload("New data file", "Upload new data");
-    await waitFor(() => expect(screen.getByRole("alert").textContent).toContain("File uploads are not switched on here"));
+    await waitFor(() => expect(screen.getByRole("alert").textContent).toContain("File uploads are currently unavailable"));
   });
 
   it("putFile follows only http(s) links, sends no type, and tells refusal from no answer", async () => {

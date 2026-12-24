@@ -1,6 +1,7 @@
 // Pure helpers of the Reprocess jobs view (Task 32, ADR-0022). Every date
 // is a UTC calendar day written YYYY-MM-DD.
 import type { BaselineSummary, ReprocessJob } from "../api/client";
+import { dateRange, dateText, fullText, LAST_DAY_PROBLEM } from "./time";
 
 export const MAX_DAYS = 92;
 export const PAGE_SIZE = 20;
@@ -40,24 +41,24 @@ export interface StartInput {
 
 /** Why Start is disabled, or null when the request may be sent. */
 export function startProblem(input: StartInput, now: Date): string | null {
-  if (!isUuid(input.baselineId)) return "Choose a baseline whose statistics are ready.";
+  if (!isUuid(input.baselineId)) return "Select a baseline.";
   const n = dayCount(input.from, input.to);
-  if (n === null) return "Enter both days.";
-  if (n < 1) return "The first day must not be after the last day.";
-  if (input.to > utcDay(now)) return "The last day must not be after today (UTC).";
-  if (n > MAX_DAYS) return `At most ${MAX_DAYS} days.`;
+  if (n === null) return "Enter both dates.";
+  if (n < 1) return "The start date must not be after the end date.";
+  if (input.to > utcDay(now)) return LAST_DAY_PROBLEM;
+  if (n > MAX_DAYS) return `The maximum period is ${MAX_DAYS} days.`;
   return null;
 }
 
 export const isActive = (j: ReprocessJob): boolean => j.status === "pending" || j.status === "running";
 
-export const range = (j: ReprocessJob): string => `${j.from} – ${j.to}`;
+export const range = (j: ReprocessJob): string => dateRange(j.from, j.to);
 
 const ERROR_TEXT: Record<string, string> = {
-  baseline_unusable: "The baseline's statistics could not be used",
+  baseline_unusable: "The baseline could not be used",
   too_many_events: "More than 2,000,000 events in one day",
-  invalid_data: "The archive held data that could not be read",
-  day_failed: "The day kept failing after retries",
+  invalid_data: "The stored data could not be read",
+  day_failed: "Processing failed repeatedly",
   job_missing: "The job could not be run",
   invalid_request: "The job could not be run",
   invalid_range: "The job could not be run",
@@ -67,7 +68,7 @@ const ERROR_TEXT: Record<string, string> = {
 export function failureText(j: ReprocessJob): string {
   const code = j.error?.code ?? "";
   const text = ERROR_TEXT[code] ?? (code || "Unknown error");
-  return j.error?.day ? `${text} on ${j.error.day}` : text;
+  return j.error?.day ? `${text} on ${dateText(j.error.day)}` : text;
 }
 
 export type JobState = "pending" | "running" | "cancelling" | "completed" | "failed" | "cancelled";
@@ -80,7 +81,7 @@ export function jobState(j: ReprocessJob): JobState {
 export const STATE_TEXT: Record<JobState, string> = {
   pending: "Pending",
   running: "Running",
-  cancelling: "Cancelling after the current day",
+  cancelling: "Cancelling",
   completed: "Completed",
   failed: "Failed",
   cancelled: "Cancelled",
@@ -98,13 +99,6 @@ export function canViewResults(j: ReprocessJob, now: Date): boolean {
 
 export function canCancel(j: ReprocessJob): boolean {
   return j.status === "pending" || (j.status === "running" && !j.cancel_requested);
-}
-
-/** "12-19 09:14" (UTC) from an RFC 3339 time. */
-export function createdText(iso: string): string {
-  const d = new Date(iso);
-  if (Number.isNaN(d.getTime())) return iso;
-  return d.toISOString().slice(5, 16).replace("T", " ");
 }
 
 /** The live-region sentence for a job that changed state, or null. */
@@ -128,28 +122,30 @@ export function changeAnnouncement(before: ReprocessJob | undefined, after: Repr
 export function startErrorText(status: number): string {
   switch (status) {
     case 403:
-      return "Your role cannot start or cancel reprocess jobs.";
+      return "Your role does not permit managing jobs.";
     case 404:
-      return "Model version or baseline not found.";
+      return "The model version or baseline was not found.";
     case 409:
-      return "This baseline cannot be used: its statistics are not ready yet, or it is a rolling baseline.";
+      return "This baseline cannot be used. Please select another.";
     case 429:
-      return "This tenant already has 3 jobs waiting. Wait for one to start, or cancel one.";
+      return "Three jobs are already waiting. Please wait for one to start or cancel one.";
     case 400:
-      return "The request was rejected (400).";
+      return "The request was not accepted.";
     default:
-      return "The Model Registry could not be reached. Try again.";
+      return "The service could not be reached. Please try again.";
   }
 }
 
 /** A job's days share one reference, so only a static, ready baseline fits (Task 39B). */
 export const canReprocessWith = (b: BaselineSummary): boolean => b.type === "static" && b.stats_status === "ready";
 
-/** The baseline dropdown's label: short id, type (with a rolling window's length), status and day created. */
+/** The baseline dropdown's label: when it was created, and why it may not be selectable. */
 export function baselineLabel(b: BaselineSummary): string {
-  const status = b.stats_status === "ready" ? "ready" : b.stats_status === "pending" ? "statistics pending" : "statistics failed";
-  const type = b.rolling_window_config ? `rolling, last ${b.rolling_window_config.days} days` : b.type;
-  return `${b.id.slice(0, 8)}… · ${type} · ${status} · ${b.created_at.slice(0, 10)}`;
+  const notes = [
+    ...(b.type === "static" ? [] : [b.rolling_window_config ? `rolling, last ${b.rolling_window_config.days} days` : b.type]),
+    ...(b.stats_status === "ready" ? [] : [b.stats_status === "pending" ? "in preparation" : "failed"]),
+  ];
+  return `Created ${fullText(b.created_at)}${notes.length > 0 ? ` (${notes.join(", ")})` : ""}`;
 }
 
 /** Roles that may start and cancel (RBAC update on model versions); undefined = development mode, the server decides. */

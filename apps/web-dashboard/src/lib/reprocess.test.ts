@@ -8,7 +8,6 @@ import {
   canReprocessWith,
   canViewResults,
   changeAnnouncement,
-  createdText,
   dayCount,
   failureText,
   jobState,
@@ -51,9 +50,9 @@ describe("Task 32 helpers", () => {
     const ok = { baselineId: B, from: "2026-11-01", to: "2026-11-30" };
     expect(startProblem(ok, NOW)).toBeNull();
     expect(startProblem({ ...ok, baselineId: "" }, NOW)).toMatch(/baseline/);
-    expect(startProblem({ ...ok, from: "" }, NOW)).toMatch(/both days/);
-    expect(startProblem({ ...ok, from: "2026-12-01" }, NOW)).toMatch(/first day/);
-    expect(startProblem({ ...ok, to: "2026-12-21" }, NOW)).toMatch(/after today/);
+    expect(startProblem({ ...ok, from: "" }, NOW)).toMatch(/both dates/);
+    expect(startProblem({ ...ok, from: "2026-12-01" }, NOW)).toMatch(/start date/);
+    expect(startProblem({ ...ok, to: "2026-12-21" }, NOW)).toMatch(/not begun yet/);
     expect(startProblem({ ...ok, to: "2026-12-20" }, NOW)).toBeNull();
     expect(startProblem({ ...ok, from: "2026-09-20", to: "2026-12-20" }, NOW)).toBeNull(); // 92 days
     expect(startProblem({ ...ok, from: "2026-09-19", to: "2026-12-20" }, NOW)).toMatch(/92/); // 93 days
@@ -69,26 +68,25 @@ describe("Task 32 helpers", () => {
     expect(canViewResults(job({ status: "cancelled", days_done: 3 }), NOW)).toBe(true);
     expect(canViewResults(job({ status: "completed", expires_at: "2026-12-01T00:00:00Z" }), NOW)).toBe(false);
     expect(failureText(job({ status: "failed", error: { code: "baseline_unusable", day: "2026-11-01" } }))).toBe(
-      "The baseline's statistics could not be used on 2026-11-01",
+      "The baseline could not be used on 1 Nov 2026",
     );
     expect(failureText(job({ status: "failed", error: { code: "<b>new_code</b>" } }))).toBe("<b>new_code</b>");
-    expect(createdText("2026-12-19T09:14:33Z")).toBe("12-19 09:14");
   });
 
   it("announces state changes once", () => {
     expect(changeAnnouncement(job(), job())).toBeNull();
     expect(changeAnnouncement(undefined, job({ status: "completed" }))).toBeNull();
-    expect(changeAnnouncement(job({ status: "running" }), job({ status: "completed" }))).toBe("Job 2026-11-01 – 2026-11-30 completed");
+    expect(changeAnnouncement(job({ status: "running" }), job({ status: "completed" }))).toBe("Job 1 Nov 2026 – 30 Nov 2026 completed");
     expect(changeAnnouncement(job({ status: "running" }), job({ status: "failed", error: { code: "day_failed" } }))).toBe(
-      "Job 2026-11-01 – 2026-11-30 failed: The day kept failing after retries",
+      "Job 1 Nov 2026 – 30 Nov 2026 failed: Processing failed repeatedly",
     );
   });
 
   it("start error texts and roles", () => {
-    expect(startErrorText(429)).toMatch(/3 jobs waiting/);
-    expect(startErrorText(409)).toMatch(/not ready/);
+    expect(startErrorText(429)).toMatch(/Three jobs are already waiting/);
+    expect(startErrorText(409)).toMatch(/select another/);
     expect(startErrorText(404)).toMatch(/not found/);
-    expect(startErrorText(403)).toMatch(/cannot start or cancel/);
+    expect(startErrorText(403)).toMatch(/does not permit/);
     expect(startErrorText(500)).toMatch(/could not be reached/);
     expect(canEdit("viewer")).toBe(false);
     expect(canEdit("billing_admin")).toBe(false);
@@ -106,7 +104,7 @@ describe("Task 32 helpers", () => {
       id: B, model_version_id: "v", type: "static", stats_status: "ready", created_at: "2026-12-18T08:00:00Z", ...over });
     const rolling = b({ type: "rolling", rolling_window_config: { days: 30 } });
     expect([b({}), b({ stats_status: "pending" }), rolling].map(canReprocessWith)).toEqual([true, false, false]);
-    expect(baselineLabel(rolling)).toBe("bbbbbbbb… · rolling, last 30 days · ready · 2026-12-18");
-    expect(baselineLabel(b({}))).toBe("bbbbbbbb… · static · ready · 2026-12-18");
+    expect(baselineLabel(rolling)).toBe("Created 18 Dec 2026, 1:30 pm (rolling, last 30 days)");
+    expect(baselineLabel(b({}))).toBe("Created 18 Dec 2026, 1:30 pm");
   });
 });

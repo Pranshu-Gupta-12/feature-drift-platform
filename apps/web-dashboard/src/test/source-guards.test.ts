@@ -86,9 +86,18 @@ describe("source guards", () => {
     }
   });
 
-  it("no storage, cookie or history APIs in hand-written code", () => {
+  it("no storage, cookie or history APIs in hand-written code; only the word light or dark is kept (src/lib/theme.ts)", () => {
     for (const f of handWritten) {
-      expect(/localStorage|sessionStorage|document\.cookie|pushState|replaceState|console\./.test(code(f)), relative(SRC, f)).toBe(false);
+      const rel = relative(SRC, f);
+      let src = code(f);
+      if (rel === join("lib", "theme.ts")) {
+        // Exactly one read and one write, both of the key "theme".
+        expect(src.match(/localStorage\.\w+\([^)]*\)/g)).toEqual(["localStorage.getItem(KEY)", "localStorage.setItem(KEY, theme)"]);
+        expect(src).toContain('const KEY = "theme";');
+        expect(src).toContain('type Theme = "light" | "dark";');
+        src = src.replace("localStorage.getItem(KEY)", "").replace("localStorage.setItem(KEY, theme)", "");
+      }
+      expect(/localStorage|sessionStorage|document\.cookie|pushState|replaceState|console\./.test(src), rel).toBe(false);
     }
   });
 

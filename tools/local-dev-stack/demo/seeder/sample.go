@@ -35,10 +35,17 @@ const (
 const (
 	window = 5 * time.Minute // the stream worker's window
 
-	// Normal data: one hour, two days before the first start. Its own UTC day,
-	// because a baseline reads one day of the archive.
-	normalWindows   = 12
-	normalPerWindow = 400
+	// Normal data: one hour, before all other predictions of the model. Its own
+	// UTC day, because a baseline reads one day of the archive.
+	normalDaysBefore = 9
+	normalWindows    = 12
+	normalPerWindow  = 400
+
+	// Then an hour of every day up to two days before the first start. The
+	// inputs look normal, but fraud has changed: the model gets worse unseen,
+	// and a repair has the days with known answers it needs (at least 5).
+	quietDays    = 7
+	quietWindows = 12
 
 	// The earlier predictions the first chart shows: one day that ends at the
 	// last full window. 200 per window keep the chance variation of PSI well
@@ -46,7 +53,7 @@ const (
 	historyWindows   = 24 * 12
 	historyPerWindow = 200
 
-	// The change: none until 6 hours before the end, all of it from 4 hours on.
+	// The inputs change: not until 6 hours before the end, all from 4 hours on.
 	changeStarts = 6 * time.Hour
 	changeFull   = 4 * time.Hour
 
@@ -70,9 +77,10 @@ var (
 )
 
 // invent makes up one prediction. change is 0 for normal traffic and 1 for
-// the changed traffic: larger amounts, other shops, fewer cards present, and
-// a model that is right less often. The account's age never changes.
-func invent(r *rand.Rand, change float64) prediction {
+// the changed traffic: larger amounts, other shops and fewer cards present.
+// The account's age never changes. newFraud adds a kind of fraud the model
+// does not know: travel and electronics paid for without the card.
+func invent(r *rand.Rand, change float64, newFraud bool) prediction {
 	p := prediction{
 		Amount:         round2(math.Exp(3.6 + 0.9*change + 0.8*r.NormFloat64())),
 		AccountAgeDays: math.Floor(math.Exp(6.2 + 0.7*r.NormFloat64())),
@@ -96,17 +104,17 @@ func invent(r *rand.Rand, change float64) prediction {
 	}
 	p.FraudScore = math.Round(1e4/(1+math.Exp(-z))) / 1e4
 	p.IsFraud = p.FraudScore >= 0.5
-	p.WasFraud = p.IsFraud
-	if r.Float64() < 0.04+0.10*change {
-		p.WasFraud = !p.IsFraud
+	p.WasFraud = p.IsFraud || newFraud && !p.CardPresent && (p.MerchantType == "travel" || p.MerchantType == "electronics")
+	if r.Float64() < 0.04 {
+		p.WasFraud = !p.WasFraud
 	}
 	return p
 }
 
 func round2(v float64) float64 { return math.Round(v*100) / 100 }
 
-// changeAt is how much of the change traffic at t carries, when the earlier
-// predictions end at end.
+// changeAt is how much of the change of the inputs traffic at t carries, when
+// the earlier predictions end at end.
 func changeAt(t, end time.Time) float64 {
 	before := end.Sub(t)
 	switch {
@@ -123,27 +131,38 @@ type sample struct {
 	prediction
 }
 
-// normalData is the hour the baseline is made from: noon to one o'clock UTC
-// two days before now.
+// noonBefore is noon UTC, days before now.
+func noonBefore(now time.Time, days int) time.Time {
+	d := now.UTC().AddDate(0, 0, -days)
+	return time.Date(d.Year(), d.Month(), d.Day(), 12, 0, 0, 0, time.UTC)
+}
+
+func unchanged(time.Time) float64 { return 0 }
+
+// normalData is the hour the baseline is made from.
 func normalData(now time.Time) []sample {
-	d := now.UTC().AddDate(0, 0, -2)
-	from := time.Date(d.Year(), d.Month(), d.Day(), 12, 0, 0, 0, time.UTC)
-	return series(rand.New(rand.NewSource(1)), from, normalWindows, normalPerWindow, func(time.Time) float64 { return 0 })
+	return series(rand.New(rand.NewSource(1)), noonBefore(now, normalDaysBefore), normalWindows, normalPerWindow, unchanged, false)
 }
 
-// earlierPredictions is the day before now, up to the last full window.
+// earlierPredictions is an hour of each quiet day, then the day before now up
+// to the last full window.
 func earlierPredictions(now time.Time) []sample {
+	var out []sample
+	quiet := rand.New(rand.NewSource(6))
+	for days := quietDays + 1; days >= 2; days-- {
+		out = append(out, series(quiet, noonBefore(now, days), quietWindows, historyPerWindow, unchanged, true)...)
+	}
 	end := now.UTC().Truncate(window)
-	return series(rand.New(rand.NewSource(2)), end.Add(-historyWindows*window), historyWindows, historyPerWindow,
-		func(t time.Time) float64 { return changeAt(t, end) })
+	return append(out, series(rand.New(rand.NewSource(2)), end.Add(-historyWindows*window), historyWindows, historyPerWindow,
+		func(t time.Time) float64 { return changeAt(t, end) }, true)...)
 }
 
-func series(r *rand.Rand, from time.Time, windows, perWindow int, change func(time.Time) float64) []sample {
+func series(r *rand.Rand, from time.Time, windows, perWindow int, change func(time.Time) float64, newFraud bool) []sample {
 	out := make([]sample, 0, windows*perWindow)
 	step := window / time.Duration(perWindow)
 	for i := 0; i < windows*perWindow; i++ {
 		at := from.Add(time.Duration(i) * step)
-		out = append(out, sample{At: at, prediction: invent(r, change(at))})
+		out = append(out, sample{At: at, prediction: invent(r, change(at), newFraud)})
 	}
 	return out
 }

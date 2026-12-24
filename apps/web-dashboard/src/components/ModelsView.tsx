@@ -15,7 +15,8 @@ import {
 } from "../api/client";
 import { putFile } from "../api/upload";
 import { canScore, currentBaseline, fileColumns, saveErrorText, TYPE_TEXT, versionDraft, versionProblem, type Column, type FieldType, type Output } from "../lib/models";
-import { BASELINE_PAGE, canEdit, createdText } from "../lib/reprocess";
+import { BASELINE_PAGE, canEdit } from "../lib/reprocess";
+import { shortText } from "../lib/time";
 import { minutesUntil, runUpload, STEP_TEXT, windowEnd, type Outcome, type Step, type UploadApi } from "../lib/uploads";
 import type { Catalog } from "./useCatalog";
 
@@ -45,7 +46,7 @@ export function ModelsView({ token, role, modelId, versionId, catalog, active, o
 
   return (
     <div className="models">
-      {!editable && <p className="note">Your role can view models but not add them or upload data.</p>}
+      {!editable && <p className="note">Your role permits viewing models only.</p>}
       {editable && (
         <details className="card" open={catalog.models?.length === 0 || undefined}>
           <summary>Add a model</summary>
@@ -59,7 +60,7 @@ export function ModelsView({ token, role, modelId, versionId, catalog, active, o
           />
         </details>
       )}
-      {catalog.models && !model && catalog.models.length > 0 && <p className="note">Choose a model above{editable ? ", or add one" : ""}.</p>}
+      {catalog.models && !model && catalog.models.length > 0 && <p className="note">Select a model above{editable ? " or add a new one" : ""}.</p>}
       {editable && model && (
         <details className="card" key={model.id} open={catalog.versions?.length === 0 || undefined}>
           <summary>Add a version of {model.name}</summary>
@@ -74,7 +75,7 @@ export function ModelsView({ token, role, modelId, versionId, catalog, active, o
           />
         </details>
       )}
-      {model && catalog.versions && !version && catalog.versions.length > 0 && <p className="note">Choose a version above.</p>}
+      {model && catalog.versions && !version && catalog.versions.length > 0 && <p className="note">Select a version above.</p>}
       {model && version && (
         <VersionData key={version.id} token={token} editable={editable} modelId={model.id} version={version} active={active} onUploading={onUploading} onUnauthorized={onUnauthorized} />
       )}
@@ -135,7 +136,7 @@ function ModelForm({ token, onAdded, onUnauthorized }: { token: string; onAdded:
         <input value={name} disabled={busy} placeholder="Loan approval" onChange={(e) => setName(e.target.value)} />
       </label>
       <label>
-        What it does (optional)
+        Description (optional)
         <input value={description} disabled={busy} onChange={(e) => setDescription(e.target.value)} />
       </label>
       <button type="submit" disabled={busy || name.trim() === ""}>
@@ -167,10 +168,10 @@ function VersionForm({ token, modelId, onAdded, onUnauthorized }: { token: strin
         Version name
         <input value={label} disabled={busy} placeholder="v1" onChange={(e) => setLabel(e.target.value)} />
       </label>
-      <Columns what="Input" help="What your model looks at, such as age or income." rows={inputs} busy={busy} onChange={setInputs} blank={() => ({ key: nextKey.current++, name: "", type: "number" })} />
+      <Columns what="Input" help="Values the model receives, such as age or income." rows={inputs} busy={busy} onChange={setInputs} blank={() => ({ key: nextKey.current++, name: "", type: "number" })} />
       <Columns
         what="Output"
-        help="What your model answers, such as approved."
+        help="Values the model returns, such as approved."
         rows={outputs}
         busy={busy}
         onChange={setOutputs}
@@ -179,12 +180,12 @@ function VersionForm({ token, modelId, onAdded, onUnauthorized }: { token: strin
           canScore(o.type) && (
             <label className="inline">
               <input type="checkbox" checked={o.scored} disabled={busy} onChange={(e) => change({ ...o, scored: e.target.checked })} />
-              Measure accuracy when I have the correct answers
+              Measure accuracy
             </label>
           )
         }
       />
-      <p className="note">Inputs and outputs cannot be changed later. A changed model gets a new version.</p>
+      <p className="note">Inputs and outputs cannot be changed after saving.</p>
       <button type="submit" disabled={busy || problem !== null}>
         Add version
       </button>
@@ -334,34 +335,34 @@ function VersionData({ token, editable, modelId, version, active, onUploading, o
   return (
     <>
       <section className="card" aria-labelledby="file-heading">
-        <h3 id="file-heading">What the file must look like</h3>
-        <p>A CSV or Parquet file, one row per answer your model gave. A CSV starts with exactly this line:</p>
+        <h3 id="file-heading">File format</h3>
+        <p>CSV or Parquet, one row per prediction. Required header line:</p>
         <pre tabIndex={0}>{cols.required}</pre>
         {cols.answers && (
           <>
-            <p>If you know the correct answers, you may add these columns to measure accuracy:</p>
+            <p>Optional columns with the correct answers, to measure accuracy:</p>
             <pre tabIndex={0}>{cols.answers}</pre>
           </>
         )}
       </section>
 
       <section className="card" aria-labelledby="normal-heading">
-        <h3 id="normal-heading">1. Normal data</h3>
-        <p>Rows from when your model worked well. New data is compared with these.</p>
+        <h3 id="normal-heading">1. Normal data (baseline)</h3>
+        <p>Data from a period when the model performed well.</p>
         <p data-testid="normal-state">
           {loadError
-            ? "Whether normal data is ready could not be loaded."
+            ? "The status could not be loaded."
             : !baselines
               ? "Loading…"
               : baseline
-                ? `Ready since ${createdText(baseline.created_at)} UTC.`
+                ? `Ready since ${shortText(baseline.created_at)}.`
                 : baselines.some((b) => b.stats_status === "pending")
-                  ? "Not ready yet: being worked out."
-                  : "Not uploaded yet."}
+                  ? "In preparation."
+                  : "Not uploaded."}
         </p>
         {editable && !deprecated && (
           <>
-            <p className="note">Every row this version received today (UTC) counts as normal, so upload this first. To start again with other data, add a new version.</p>
+            <p className="note">Upload normal data first. All data received on the same day is included.</p>
             <FileUpload kind="normal" label="Normal data file" button="Upload normal data" {...uploadProps} disabled={false} />
           </>
         )}
@@ -369,14 +370,14 @@ function VersionData({ token, editable, modelId, version, active, onUploading, o
 
       <section className="card" aria-labelledby="new-heading">
         <h3 id="new-heading">2. New data</h3>
-        <p>Recent rows to compare with the normal data. The differences appear under Drift.</p>
-        {deprecated && <p className="note">This version is deprecated and no longer accepts data.</p>}
+        <p>Recent data to compare with the normal data.</p>
+        {deprecated && <p className="note">This version is deprecated and does not accept data.</p>}
         {editable && !deprecated && (
           <>
             {!baseline && <p className="note">Upload normal data first.</p>}
             {wait > 0 && (
               <p className="note">
-                Ready in about {wait} {wait === 1 ? "minute" : "minutes"}, so that normal and new rows are not mixed.
+                Available in approximately {wait} {wait === 1 ? "minute" : "minutes"}.
               </p>
             )}
             <FileUpload kind="new" label="New data file" button="Upload new data" {...uploadProps} disabled={!baseline || wait > 0} />
@@ -424,7 +425,7 @@ function FileUpload({ kind, label, button, busy, disabled, progress, result, res
       {mine && (
         <div role="status" className="status">
           <p>{STEP_TEXT[mine.step]}</p>
-          {kind === "normal" && <p className="note">Keep this page open until this is finished.</p>}
+          {kind === "normal" && <p className="note">Please keep this page open.</p>}
         </div>
       )}
       {done?.kind === "failed" && (
@@ -437,18 +438,18 @@ function FileUpload({ kind, label, button, busy, disabled, progress, result, res
           {kind === "normal"
             ? "Normal data is ready."
             : resultsIn > 0
-              ? `Uploaded. Open Drift in about ${resultsIn} ${resultsIn === 1 ? "minute" : "minutes"} and press Show charts.`
-              : "Uploaded. Open Drift and press Show charts to see the differences."}
+              ? `Upload complete. Results will be available under Drift in approximately ${resultsIn} ${resultsIn === 1 ? "minute" : "minutes"}.`
+              : "Upload complete. Results are available under Drift."}
         </p>
       )}
       {job && (job.rows_accepted > 0 || job.rows_rejected > 0) && (
         <p className="note num">
-          Rows accepted: {job.rows_accepted}. Rows not used: {job.rows_rejected}.
+          Rows accepted: {job.rows_accepted}. Rows rejected: {job.rows_rejected}.
         </p>
       )}
       {done && job && job.errors.length > 0 && (
         <table>
-          <caption>The first problems found</caption>
+          <caption>First errors found</caption>
           <thead>
             <tr>
               <th scope="col">Row</th>

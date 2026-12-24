@@ -57,17 +57,20 @@ stack first. Use Chrome or Edge; other browsers have not been tried.
 
 **What is real:** the services, the gateway, sign-in, permissions and
 calculations. **What is not:** the sample model `sample-card-fraud`. Its normal
-data, one earlier day and the predictions that keep arriving are invented; six
-hours before the first start larger amounts and other shops begin to appear. The
-earlier day is written straight into the queue, so that the first chart is not
-empty; everything after it goes through the gateway with an API key.
+data, the earlier days and the predictions that keep arriving are invented. After
+the normal data a new kind of fraud begins that the model does not know: travel
+and electronics paid for without the card. Its inputs still look normal, so
+nothing warns. Six hours before the first start larger amounts and other shops
+begin to appear; this raises the alert. The earlier days, an hour of each of seven
+and then a full one, are written straight into the queue, so that the first chart
+is not empty; everything after them goes through the gateway with an API key.
 
-**Repair (Task 43):** three more invented models, one of each kind:
-`sample-late-payment` (yes or no), `sample-support-topic` (one of several groups)
-and `sample-house-price` (a number). Each has ten days of answers whose pattern
-changed after the first day, on purpose and strongly, so that a better model can be
-found. On the Repair page allow training, pick one and start; it takes seconds to
-a minute.
+**Repair (Task 43):** press Repair beside the alert, allow training and start: the
+earlier days teach a new model the new kind of fraud. Three more invented models
+can be repaired, one of each kind: `sample-late-payment` (yes or no),
+`sample-support-topic` (one of several groups) and `sample-house-price` (a number).
+Each has ten days of answers whose pattern changed after the first day, on purpose
+and strongly. A repair takes seconds to a minute.
 
 **Default or everything:** by default the Accuracy and Reprocess jobs pages open
 but have no results. `--profile full` adds Temporal, the nightly batch (run once

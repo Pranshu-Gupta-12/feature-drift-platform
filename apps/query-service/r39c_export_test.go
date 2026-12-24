@@ -291,7 +291,7 @@ func TestR39C_WorkerWritesTheWholeFile(t *testing.T) {
 	if strings.Join(got[0], ",") != "model_version_id,resolution,window_start,window_end,feature_name,metric_type,value,sample_count" {
 		t.Fatalf("header: %v", got[0])
 	}
-	if s := strings.Join(got[1], "|"); s != versionA+"|1d|2026-10-01T00:00:00Z|2026-10-02T00:00:00Z|'=1+1|psi|0.1|7" {
+	if s := strings.Join(got[1], "|"); s != versionA+"|1d|2026-10-01T05:30:00+05:30|2026-10-02T05:30:00+05:30|'=1+1|psi|0.1|7" {
 		t.Fatalf("row: %s", s)
 	}
 	if got[2][4] != `a,"b"` || got[2][6] != "1e-07" || got[3][6] != "-2.5" {

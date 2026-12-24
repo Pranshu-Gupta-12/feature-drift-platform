@@ -1,6 +1,7 @@
 // Pure helpers of the Repair view (Task 43, ADR-0035).
 import type { ModelVersion, Repair, RepairCandidate, RepairResult } from "../api/client";
 import { dayCount, MAX_DAYS, utcDay } from "./reprocess";
+import { LAST_DAY_PROBLEM } from "./time";
 
 export const REPAIR_POLL_MS = 5_000;
 
@@ -23,11 +24,11 @@ export const canAllowTraining = (role: string | undefined): boolean => role === 
 /** What a mistake can cost, per kind of answer. */
 export const COSTS: Record<Task, { name: string; label: string }[]> = {
   binary: [
-    { name: "missed_yes", label: "Cost of answering no when it was yes" },
-    { name: "false_yes", label: "Cost of answering yes when it was no" },
+    { name: "missed_yes", label: "Cost of a missed “yes”" },
+    { name: "false_yes", label: "Cost of a wrong “yes”" },
   ],
-  multiclass: [{ name: "wrong", label: "Cost of one wrong answer" }],
-  regression: [{ name: "per_unit_off", label: "Cost of being off by 1" }],
+  multiclass: [{ name: "wrong", label: "Cost of a wrong prediction" }],
+  regression: [{ name: "per_unit_off", label: "Cost per unit of error" }],
 };
 
 export interface RepairForm {
@@ -54,42 +55,42 @@ export function costNumbers(task: Task, costs: Record<string, string>): Record<s
 
 /** Why Try to repair is disabled, or null when the request may be sent. */
 export function repairProblem(f: RepairForm, target: Target | undefined, now: Date): string | null {
-  if (!target) return "Choose what to repair.";
+  if (!target) return "Select an output.";
   const n = dayCount(f.from, f.to);
-  if (n === null) return "Enter both days.";
-  if (n < 1) return "The first day must not be after the last day.";
-  if (f.to > utcDay(now)) return "The last day must not be after today (UTC).";
-  if (n > MAX_DAYS) return `At most ${MAX_DAYS} days.`;
-  if (f.costs && !costNumbers(target.task, f.costs)) return "Enter every cost as a number, 0 or more, not all 0.";
+  if (n === null) return "Enter both dates.";
+  if (n < 1) return "The start date must not be after the end date.";
+  if (f.to > utcDay(now)) return LAST_DAY_PROBLEM;
+  if (n > MAX_DAYS) return `The maximum period is ${MAX_DAYS} days.`;
+  if (f.costs && !costNumbers(target.task, f.costs)) return "Enter each cost as a number of 0 or more. At least one must be above 0.";
   return null;
 }
 
 export const isOpenRepair = (r: Repair): boolean => r.status === "pending" || r.status === "running";
 
-export const REPAIR_STATE: Record<Repair["status"], string> = { pending: "Waiting", running: "Training and testing", completed: "Finished", failed: "Could not repair" };
+export const REPAIR_STATE: Record<Repair["status"], string> = { pending: "Waiting", running: "In progress", completed: "Completed", failed: "Failed" };
 
 const FAILURE: Record<NonNullable<Repair["error_code"]>, string> = {
-  not_enough_rows: "Too few rows with a known correct answer. At least 1,000 are needed.",
-  not_enough_days: "The correct answers cover too few days. Rows from at least 5 different days are needed.",
-  not_enough_per_group: "One of the answers is too rare. Each needs at least 50 rows.",
-  one_answer_only: "Every correct answer is the same, so there is nothing to learn.",
-  no_usable_inputs: "None of the inputs can be used: they are always the same or never repeat.",
-  too_many_groups: "There are more than 50 different answers.",
-  file_mismatch: "The new model's file did not give the same answers as the trained model, so it was thrown away.",
-  too_large: "There is too much data, or the new model's file is too large. Choose fewer days.",
-  training_off: "Training on stored data was turned off.",
+  not_enough_rows: "At least 1,000 rows with correct answers are required.",
+  not_enough_days: "Correct answers from at least 5 different days are required.",
+  not_enough_per_group: "Each outcome requires at least 50 rows.",
+  one_answer_only: "All correct answers are identical.",
+  no_usable_inputs: "None of the inputs can be used for training.",
+  too_many_groups: "More than 50 different outcomes are not supported.",
+  file_mismatch: "The new model file did not pass validation and was deleted.",
+  too_large: "The data or the model file is too large. Please select a shorter period.",
+  training_off: "Training was disabled.",
   archive_unreadable: "The stored data could not be read.",
-  worker_lost: "The repair stopped several times. Try again.",
-  internal: "Something went wrong. Try again.",
+  worker_lost: "The repair was interrupted. Please try again.",
+  internal: "An unexpected error occurred. Please try again.",
 };
 
 export const repairFailure = (r: Repair): string => (r.error_code && FAILURE[r.error_code]) || FAILURE.internal;
 
 export const CANDIDATE: Record<CandidateName, string> = {
   current: "Current model",
-  quick_fix: "Quick fix",
+  quick_fix: "Adjusted model",
   new_model: "New model",
-  simple_guess: "Always the same answer",
+  simple_guess: "Constant answer",
 };
 
 /** One line of the list: what the repair found and what was decided. */
@@ -97,7 +98,7 @@ export function foundText(r: Repair): string {
   if (r.status === "failed") return repairFailure(r);
   if (r.status !== "completed") return "";
   if (r.decision === "approved") return `${CANDIDATE[r.chosen ?? "new_model"]} approved`;
-  const found = r.best ? `${CANDIDATE[r.best]} is better` : "No better model found";
+  const found = r.best ? `${CANDIDATE[r.best]} performs better` : "No better model found";
   return r.decision === "rejected" ? `${found}; rejected` : found;
 }
 
@@ -117,18 +118,18 @@ interface Measure {
 const COST: Measure = { key: "cost_per_row", name: "Cost per row", show: amount };
 const MEASURES: Record<Task, Measure[]> = {
   binary: [
-    { key: "accuracy", name: "Right answers", show: (n) => percent.format(n) },
-    { key: "macro_f1", name: "Balanced score, 0 to 100", show: (n) => fine.format(n * 100) },
-    { key: "missed_yes", name: "Said no when it was yes", show: amount },
-    { key: "false_yes", name: "Said yes when it was no", show: amount },
+    { key: "accuracy", name: "Accuracy", show: (n) => percent.format(n) },
+    { key: "macro_f1", name: "Balanced score (0–100)", show: (n) => fine.format(n * 100) },
+    { key: "missed_yes", name: "Missed “yes” cases", show: amount },
+    { key: "false_yes", name: "Wrong “yes” cases", show: amount },
     COST,
   ],
   multiclass: [
-    { key: "accuracy", name: "Right answers", show: (n) => percent.format(n) },
-    { key: "macro_f1", name: "Balanced score, 0 to 100", show: (n) => fine.format(n * 100) },
+    { key: "accuracy", name: "Accuracy", show: (n) => percent.format(n) },
+    { key: "macro_f1", name: "Balanced score (0–100)", show: (n) => fine.format(n * 100) },
     COST,
   ],
-  regression: [{ key: "mae", name: "Average error", show: amount }, { key: "rmse", name: "Error, big mistakes count more", show: amount }, COST],
+  regression: [{ key: "mae", name: "Average error", show: amount }, { key: "rmse", name: "Root mean square error", show: amount }, COST],
 };
 
 /** The comparison's rows; the first one is the measure that decides. */
@@ -147,31 +148,31 @@ export const betterOnes = (r: RepairResult): RepairCandidate[] => r.candidates.f
 
 /** The result in one sentence. */
 export function headline(r: RepairResult): string {
-  if (!r.best) return "No better model found. Keep your current model.";
+  if (!r.best) return "No better model was found. Keep the current model.";
   const m = MEASURES[r.task].find((x) => x.key === r.measure)!;
   const of = (name: CandidateName) => m.show(r.candidates.find((c) => c.name === name)?.metrics[r.measure] ?? NaN);
-  return `${CANDIDATE[r.best]}: ${of(r.best)} instead of ${of("current")}.`;
+  return `The ${CANDIDATE[r.best].toLowerCase()} performs better: ${of(r.best)} compared with ${of("current")}.`;
 }
 
 export const measureHelp = (r: RepairResult): string =>
   r.measure === "macro_f1"
-    ? "The balanced score decides: every kind of answer counts the same, also a rare one. Higher is better."
+    ? "The balanced score is decisive; higher is better."
     : r.measure === "mae"
-      ? "The average error decides: how far an answer is from the correct one. Lower is better."
-      : "The cost per row decides, from the costs you entered. Lower is better.";
+      ? "The average error is decisive; lower is better."
+      : "The cost per row is decisive; lower is better.";
 
 /** What the owner of the model has to change in their own system. */
 export function howToUse(r: RepairResult, chosen: CandidateName): string {
   const c = r.candidates.find((x) => x.name === chosen);
-  if (chosen === "quick_fix" && c?.cut_off !== undefined) return `In your own system, answer yes when the score is ${c.cut_off} or more.`;
-  if (chosen === "quick_fix" && c?.add !== undefined) return c.add < 0 ? `In your own system, subtract ${amount(-c.add)} from every answer.` : `In your own system, add ${amount(c.add)} to every answer.`;
-  return "Download the file and put it into your own system in place of the old model.";
+  if (chosen === "quick_fix" && c?.cut_off !== undefined) return `In your system, answer “yes” when the score is ${c.cut_off} or higher.`;
+  if (chosen === "quick_fix" && c?.add !== undefined) return c.add < 0 ? `In your system, subtract ${amount(-c.add)} from every answer.` : `In your system, add ${amount(c.add)} to every answer.`;
+  return "Download the file and replace the model in your system.";
 }
 
 const LEFT_OUT: Record<RepairResult["left_out"][number]["reason"], string> = {
-  always_the_same: "always the same",
-  no_common_words: "its words hardly ever repeat",
-  unsupported: "lists cannot be used",
+  always_the_same: "constant value",
+  no_common_words: "no recurring words",
+  unsupported: "lists are not supported",
 };
 
 export const leftOutText = (r: RepairResult): string => r.left_out.map((x) => `${x.name} (${LEFT_OUT[x.reason]})`).join(", ");
@@ -190,18 +191,18 @@ export const modelFileName = (label: string): string => `${label.replace(/[^A-Za
 export function repairErrorText(status: number): string {
   switch (status) {
     case 400:
-      return "The request was rejected (400).";
+      return "The request was not accepted.";
     case 403:
-      return "Your role cannot do this.";
+      return "Your role does not permit this action.";
     case 404:
-      return "Not found.";
+      return "The repair was not found.";
     case 409:
-      return "This is not possible now.";
+      return "This action is currently not possible.";
     case 410:
-      return "The file has been deleted (after 30 days).";
+      return "The file has expired.";
     case 429:
-      return "Three repairs are already waiting. Wait for one to finish.";
+      return "Three repairs are already waiting. Please wait for one to finish.";
     default:
-      return "The Model Registry could not be reached. Try again.";
+      return "The service could not be reached. Please try again.";
   }
 }

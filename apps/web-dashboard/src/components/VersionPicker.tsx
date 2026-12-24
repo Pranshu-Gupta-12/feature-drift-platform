@@ -20,7 +20,7 @@ export function VersionPicker({ modelId, versionId, catalog, disabled, onChange 
       <label>
         Model
         <select value={known(models, modelId)} disabled={disabled || !models?.length} onChange={(e) => onChange({ modelId: e.target.value, versionId: "" })}>
-          <option value="">{models?.length === 0 ? "No models yet: add one under Models" : "Choose a model"}</option>
+          <option value="">{models?.length === 0 ? "No models registered" : "Select a model"}</option>
           {models?.map((m) => (
             <option key={m.id} value={m.id}>
               {m.name}
@@ -31,7 +31,7 @@ export function VersionPicker({ modelId, versionId, catalog, disabled, onChange 
       <label>
         Version
         <select value={known(versions, versionId)} disabled={disabled || !versions?.length} onChange={(e) => onChange({ modelId, versionId: e.target.value })}>
-          <option value="">{versions?.length === 0 ? "No versions yet: add one under Models" : "Choose a version"}</option>
+          <option value="">{versions?.length === 0 ? "No versions registered" : "Select a version"}</option>
           {versions?.map((v) => (
             <option key={v.id} value={v.id}>
               {v.status === "deprecated" ? `${v.version_label} (deprecated)` : v.version_label}
@@ -39,9 +39,9 @@ export function VersionPicker({ modelId, versionId, catalog, disabled, onChange 
           ))}
         </select>
       </label>
-      {failed && <p className="note">The names could not be loaded. You can still use the IDs.</p>}
+      {failed && <p className="note">The names could not be loaded. Please enter the IDs.</p>}
       <details>
-        <summary>Use IDs instead</summary>
+        <summary>Enter IDs</summary>
         <div className="version-ids">
           <label>
             Model ID

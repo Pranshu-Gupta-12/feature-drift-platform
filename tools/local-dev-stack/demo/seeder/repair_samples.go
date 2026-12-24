@@ -6,8 +6,8 @@ import (
 	"time"
 )
 
-// The models to try a repair on (Task 43, ADR-0035), one for each kind of
-// answer. Each went on answering by its old rule after the invented world
+// More models to try a repair on (Task 43, ADR-0035), one for each kind of
+// answer; the model with the alert can be repaired too (sample.go). Each went on answering by its old rule after the invented world
 // changed, so a new model trained on the later rows is better. They have
 // predictions with correct answers only: no baseline, chart or alert.
 type repairSample struct {
@@ -20,8 +20,7 @@ type repairSample struct {
 type example struct{ features, prediction, label map[string]any }
 
 const (
-	// Ten days, an hour of each, before the normal data's day: the queue holds
-	// everything in the order of time. The world changes after the first day.
+	// Ten days, an hour of each. The world changes after the first day.
 	repairDays      = 10
 	repairPerDay    = 600
 	repairLastDay   = 3 // days before now

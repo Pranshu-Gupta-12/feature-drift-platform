@@ -121,7 +121,7 @@ func TestIntegration_R39C_FileHoldsExactlyTheRequest(t *testing.T) {
 	}
 	for i, want := range []string{"B", "a", "b", "price", "B", "a", "b", "price"} {
 		r := rows[i+1]
-		if r[4] != want || r[2] != d.AddDate(0, 0, i/4).Format(time.RFC3339) || r[6] == "99" {
+		if r[4] != want || r[2] != d.AddDate(0, 0, i/4).In(exportZone).Format(time.RFC3339) || r[6] == "99" {
 			t.Fatalf("line %d: %v, want %s", i+1, r, want)
 		}
 	}

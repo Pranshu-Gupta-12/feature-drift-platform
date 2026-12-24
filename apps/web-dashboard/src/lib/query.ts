@@ -1,4 +1,5 @@
 import type { DriftQuery, MetricType, Resolution } from "../api/client";
+import { metricText } from "./accuracy";
 
 export const WINDOW_PRESETS = ["1h", "24h", "7d"] as const;
 export type WindowPreset = (typeof WINDOW_PRESETS)[number];
@@ -6,17 +7,23 @@ export const DEFAULT_WINDOW: WindowPreset = "24h";
 export const WINDOW_TEXT: Record<WindowPreset, string> = { "1h": "Last hour", "24h": "Last 24 hours", "7d": "Last 7 days" };
 
 export const METRIC_TYPES: readonly MetricType[] = ["psi", "ks", "chi_squared", "js_divergence"];
+const DRIFT_NAME: Partial<Record<string, string>> = { psi: "PSI", ks: "KS", chi_squared: "Chi-squared", js_divergence: "JS divergence" };
+/** The name of a drift or accuracy measure. */
+export const metricName = (metric: string): string => DRIFT_NAME[metric] ?? metricText(metric).name;
+/** Drift scores of a batch run beside the live ones; accuracy is always computed in a batch. */
+export const isRecalculated = (s: { metric_type: string; computed_by: string }): boolean => s.computed_by === "batch" && s.metric_type in DRIFT_NAME;
 /** What each drift measure says (packages/drift-engine, detectors.py). */
 export const METRIC_HINTS: Partial<Record<MetricType, string>> = {
-  psi: "Number features: how far the whole spread moved",
-  ks: "Number features: the largest gap, from 0 to 1",
-  chi_squared: "Category features: grows with the amount of data",
-  js_divergence: "Category features: 0 is the same, 1 nothing in common",
+  psi: "Numeric inputs: overall shift",
+  ks: "Numeric inputs: largest gap, 0 to 1",
+  chi_squared: "Category inputs: increases with data volume",
+  js_divergence: "Category inputs: 0 identical, 1 completely different",
 };
 
 /** Resolutions offered for a reprocess job's results (Task 32); daily by default. */
 export const RESOLUTIONS: readonly Resolution[] = ["5m", "1h", "1d"];
 export const DEFAULT_JOB_RESOLUTION: Resolution = "1d";
+export const RESOLUTION_TEXT: Partial<Record<Resolution, string>> = { "5m": "5 minutes", "1h": "Hourly", "1d": "Daily" };
 
 export interface QueryFormState {
   modelId: string;

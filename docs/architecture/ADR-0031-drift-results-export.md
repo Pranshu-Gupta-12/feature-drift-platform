@@ -44,7 +44,9 @@ built. Customers sent that data themselves, and it may be personal.
 row per window, feature and metric, ordered by those three. A feature name
 starting with `=`, `+`, `-`, `@`, a tab or a line break gets a leading
 apostrophe, so that a spreadsheet does not run it as a formula. Over 250,000
-rows the job fails with `too_many_rows`; a file is never cut.
+rows the job fails with `too_many_rows`; a file is never cut. Times are written
+in Indian Standard Time with their offset (`2026-10-01T05:30:00+05:30`), as on
+the dashboard.
 
 **J5 — who:** people who may read the results (`model/model_version` read),
 not API keys. At most 3 exports waiting or running per workspace (429). Every

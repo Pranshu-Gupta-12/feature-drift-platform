@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { fetchDrift, type DriftTimeSeries } from "../api/client";
 import { buildDriftRequest, type QueryFormState } from "../lib/query";
 import { seriesKey, sharedScales } from "../lib/series";
+import { dateRange } from "../lib/time";
 import { DownloadResults } from "./DownloadResults";
 import { PointsTable } from "./PointsTable";
 import { QueryForm } from "./QueryForm";
@@ -73,7 +74,7 @@ export function DriftQuery({ token, form, featureNames, onFormChange, job, onCle
       {job && (
         <p className="chip" data-testid="job-chip">
           <span>
-            Results of job {job.from} – {job.to}
+            Job results: {dateRange(job.from, job.to)}
           </span>
           <button type="button" className="text-button" onClick={onClearJob}>
             Clear

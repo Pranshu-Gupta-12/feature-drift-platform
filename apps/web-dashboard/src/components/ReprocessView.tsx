@@ -12,7 +12,6 @@ import {
   canEdit,
   canViewResults,
   changeAnnouncement,
-  createdText,
   dayCount,
   failureText,
   isActive,
@@ -24,6 +23,7 @@ import {
   startProblem,
   utcDay,
 } from "../lib/reprocess";
+import { dateText, shortText } from "../lib/time";
 import { Arrow } from "./Icons";
 
 interface Props {
@@ -110,7 +110,7 @@ export function ReprocessView({ token, role, modelId, versionId, active, onViewR
     if (br) {
       if (br.kind === "ok") {
         setBaselines(br.data.baselines);
-        setBaselineMsg(br.data.baselines.length === 0 ? "This version has no baselines yet." : null);
+        setBaselineMsg(br.data.baselines.length === 0 ? "This version has no baselines." : null);
         const ready = br.data.baselines.find(canReprocessWith);
         setBaselineId((cur) => (br.data.baselines.some((b) => b.id === cur && canReprocessWith(b)) ? cur : (ready?.id ?? "")));
       } else {
@@ -213,7 +213,7 @@ export function ReprocessView({ token, role, modelId, versionId, active, onViewR
       return;
     }
     if (r.kind === "error" && r.status === 409) {
-      setListMsg({ kind: "status", text: "The job had already finished." });
+      setListMsg({ kind: "status", text: "The job has already finished." });
       const g = await fetchJob(job.id, token);
       if (g.kind === "ok") setJobs((cur) => cur.map((j) => (j.id === g.data.id ? g.data : j)));
       return;
@@ -234,16 +234,16 @@ export function ReprocessView({ token, role, modelId, versionId, active, onViewR
           <Arrow />
         </button>
       </p>
-      {!editable && <p className="note">Your role can view jobs but not start or cancel them.</p>}
+      {!editable && <p className="note">Your role permits viewing jobs only.</p>}
 
       {editable && loaded && (
         <section aria-labelledby="start-heading" className="reprocess-start">
-          <h2 id="start-heading">Start a job</h2>
+          <h2 id="start-heading">New job</h2>
           <form onSubmit={(e) => void start(e)} aria-label="Start a reprocess job">
             <label>
               Baseline
               <select value={baselineId} onChange={(e) => setBaselineId(e.target.value)} disabled={starting}>
-                <option value="">Choose a baseline</option>
+                <option value="">Select a baseline</option>
                 {baselines.map((b) => (
                   <option key={b.id} value={b.id} disabled={!canReprocessWith(b)}>
                     {baselineLabel(b)}
@@ -254,20 +254,20 @@ export function ReprocessView({ token, role, modelId, versionId, active, onViewR
             {baselineMsg && <p className="note">{baselineMsg}</p>}
             <div className="days">
               <label>
-                First day (UTC)
+                Start date
                 <input type="date" value={from} onChange={(e) => setFrom(e.target.value)} disabled={starting} />
               </label>
               <label>
-                Last day (UTC)
+                End date
                 <input type="date" value={to} onChange={(e) => setTo(e.target.value)} disabled={starting} aria-describedby="day-count" />
               </label>
             </div>
             <p id="day-count" className={n !== null && n > MAX_DAYS ? "note note--error" : "note"}>
-              {n !== null && n > 0 ? `${n} ${n === 1 ? "day" : "days"} · at most ${MAX_DAYS}` : `At most ${MAX_DAYS} days`}
-              {problem && n !== null && n <= MAX_DAYS ? ` · ${problem}` : ""}
+              {n !== null && n > 0 ? `${n} ${n === 1 ? "day" : "days"} selected (maximum ${MAX_DAYS}).` : `Maximum ${MAX_DAYS} days.`}
+              {problem && n !== null && n <= MAX_DAYS ? ` ${problem}` : ""}
             </p>
             <button type="submit" disabled={starting || problem !== null}>
-              {starting ? "Starting…" : "Start reprocess"}
+              {starting ? "Starting…" : "Start job"}
             </button>
           </form>
           {startMsg && <Message msg={startMsg} />}
@@ -287,17 +287,17 @@ export function ReprocessView({ token, role, modelId, versionId, active, onViewR
         <p className="visually-hidden" aria-live="polite" data-testid="jobs-live">
           {live}
         </p>
-        {!loaded && !listMsg && <p className="note">Enter a model and version, then Load jobs.</p>}
-        {loaded && jobs.length === 0 && <p className="note">No reprocess jobs for this version yet.</p>}
+        {!loaded && !listMsg && !idsValid && <p className="note">Select a model and a version above.</p>}
+        {loaded && jobs.length === 0 && <p className="note">No jobs for this version.</p>}
         {loaded && jobs.length > 0 && (
           <table className="jobs">
-            <caption>Reprocess jobs for this version, newest first</caption>
+            <caption className="visually-hidden">Reprocess jobs for this version, newest first</caption>
             <thead>
               <tr>
                 <th scope="col">Status</th>
                 <th scope="col">Days</th>
                 <th scope="col">Progress</th>
-                <th scope="col">Created (UTC)</th>
+                <th scope="col">Created (IST)</th>
                 <th scope="col">Actions</th>
               </tr>
             </thead>
@@ -332,11 +332,11 @@ export function ReprocessView({ token, role, modelId, versionId, active, onViewR
 
 function listErrorText(r: ApiResult<unknown>): string {
   if (r.kind === "error") {
-    if (r.status === 403) return "Your role cannot read reprocess jobs.";
-    if (r.status === 404) return "Model version not found.";
-    if (r.status === 400) return "The request was rejected (400).";
+    if (r.status === 403) return "Your role does not permit viewing jobs.";
+    if (r.status === 404) return "The model version was not found.";
+    if (r.status === 400) return "The request was not accepted.";
   }
-  return "The Model Registry could not be reached. Try again.";
+  return "The service could not be reached. Please try again.";
 }
 
 function Message({ msg }: { msg: NonNullable<Msg> }) {
@@ -370,8 +370,8 @@ interface RowProps {
 function JobRow({ job, now, isNew, editable, confirming, cancelling, onAskCancel, onKeep, onConfirm, onView }: RowProps) {
   const state = jobState(job);
   const expired = isExpired(job, now);
-  const progress = `${job.days_done} of ${job.days_total} days computed`;
-  const name = `job ${job.from} to ${job.to}`;
+  const progress = `${job.days_done} of ${job.days_total} days completed`;
+  const name = `job ${range(job)}`;
   const keepRef = useRef<HTMLButtonElement>(null);
   useEffect(() => {
     if (confirming) keepRef.current?.focus();
@@ -387,7 +387,7 @@ function JobRow({ job, now, isNew, editable, confirming, cancelling, onAskCancel
         </span>
         {state === "failed" && <span className="job-reason">{failureText(job)}</span>}
         {state === "cancelled" && <span className="job-reason">{progress}</span>}
-        {expired && job.expires_at && <span className="job-reason">Results deleted on {job.expires_at.slice(0, 10)}</span>}
+        {expired && job.expires_at && <span className="job-reason">Results deleted on {dateText(job.expires_at)}</span>}
       </td>
       <td data-label="Days" className="num">
         {range(job)}
@@ -399,13 +399,13 @@ function JobRow({ job, now, isNew, editable, confirming, cancelling, onAskCancel
           {job.days_done}/{job.days_total}
         </span>
       </td>
-      <td data-label="Created (UTC)" className="num">
-        {createdText(job.created_at)}
+      <td data-label="Created (IST)" className="num">
+        {shortText(job.created_at)}
       </td>
       <td data-label="Actions" onKeyDown={escape}>
         {confirming ? (
           <span className="confirm">
-            <span>Cancel this job? Computed days stay until it expires.</span>
+            <span>Cancel this job? Completed days remain available.</span>
             <button type="button" className="danger" onClick={onConfirm} disabled={cancelling}>
               Cancel job
             </button>

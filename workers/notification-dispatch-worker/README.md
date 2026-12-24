@@ -134,7 +134,7 @@ infrastructure and are never evidence for NS-81–NS-85.
 **Concept-drift alerts (Task 29, ADR-0019; Task 39A, ADR-0029).** For the
 accuracy metrics (for example `accuracy` or `cusum_accuracy`) the email says
 "Label" instead of "Feature" and "Day" (the UTC prediction day) instead of
-"Occurred at". The webhook body and the Slack and PagerDuty texts are as for
+"Occurred at", which is in Indian Standard Time, as on the dashboard. The webhook body and the Slack and PagerDuty texts are as for
 any alert. A critical alert arrives with severity `critical` on every
 channel.
 

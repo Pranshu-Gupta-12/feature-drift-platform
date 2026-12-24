@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState, type PointerEvent, type RefObject } from "react";
 import type { DriftTimeSeries } from "../api/client";
-import { chartGeometry, clockText, dayText, metricScale, nearestPoint, seriesLabel, type ChartGeometry, type ChartScale } from "../lib/series";
+import { isRecalculated, metricName } from "../lib/query";
+import { chartGeometry, metricScale, nearestPoint, seriesLabel, type ChartGeometry, type ChartScale } from "../lib/series";
+import { clockText, dayText, shortText } from "../lib/time";
 
 const WIDTH = 640;
 const HEIGHT = 200;
@@ -13,13 +15,7 @@ export function formatValue(v: number): string {
   return String(Number(v.toPrecision(4)));
 }
 
-/** "12-20 10:15" (UTC) from an RFC 3339 time. */
-function shortTime(iso: string): string {
-  const d = new Date(iso);
-  return Number.isNaN(d.getTime()) ? iso : d.toISOString().slice(5, 16).replace("T", " ");
-}
-
-/** Text of a daily chart (Task 39D): a plain name, the metric's own, an explanation. */
+/** Text of a daily chart (Task 39D): the measure's name, what it measures, one line of explanation. */
 export interface DailyText {
   title: string;
   subtitle: string;
@@ -54,7 +50,7 @@ function useWidth(ref: RefObject<HTMLElement | null>): number {
 /**
  * One SVG chart per series — a series is (feature, metric, computed_by),
  * so stream and batch measurements are never joined into one line. The
- * axes carry round values and times (UTC); pointing at the chart shows the
+ * axes carry round values and times (IST); pointing at the chart shows the
  * nearest value, and every value is in the table below it. All API text is
  * rendered as React text (escaped), never as HTML.
  */
@@ -85,13 +81,14 @@ export function SeriesChart({ series, daily, scale = metricScale(series.metric_t
           {series.feature_name}
           <span className="visually-hidden"> · </span>
           <span className="series-sub">
-            {series.metric_type} · {series.computed_by}
+            {metricName(series.metric_type)}
+            {isRecalculated(series) && " (recalculated)"}
           </span>
         </figcaption>
       )}
       {last && (
         <p className="series-now">
-          <b>{formatValue(last.value)}</b> latest
+          <b>{formatValue(last.value)}</b> Latest
         </p>
       )}
       {daily && daily.help !== "" && <p className="series-help">{daily.help}</p>}
@@ -125,7 +122,7 @@ export function SeriesChart({ series, daily, scale = metricScale(series.metric_t
         <>
           <dl className="series-stats">
             <div>
-              <dt>Change since start</dt>
+              <dt>Change</dt>
               <dd>
                 {change > 0 ? "+" : ""}
                 {formatValue(change)}
@@ -140,19 +137,11 @@ export function SeriesChart({ series, daily, scale = metricScale(series.metric_t
               <dd>{formatValue(g.minValue)}</dd>
             </div>
           </dl>
-          <p className="range">
-            {daily ? (
-              <>
-                {first.window_start.slice(0, 10)} to {last.window_start.slice(0, 10)}, {series.points.length}{" "}
-                {series.points.length === 1 ? "day" : "days"} with results
-              </>
-            ) : (
-              <>
-                {shortTime(first.window_start)} to {shortTime(last.window_end)} UTC, {series.points.length}{" "}
-                {series.points.length === 1 ? "window" : "windows"}, {series.computed_by === "batch" ? "batch (dashed line)" : "stream"}
-              </>
-            )}
-          </p>
+          {!daily && (
+            <p className="range">
+              {shortText(first.window_start)} – {shortText(last.window_end)}
+            </p>
+          )}
         </>
       )}
     </figure>
@@ -200,7 +189,7 @@ function Readout({ g, series, at, daily }: { g: ChartGeometry; series: DriftTime
         {formatValue(p.value)}
       </text>
       <text className="readout-text" x={x + 10} y={g.plot.top + 35}>
-        {daily ? dayText(t) : `${dayText(t)}, ${clockText(t)} UTC`}
+        {daily ? dayText(t) : `${dayText(t)}, ${clockText(t)}`}
       </text>
       <text className="readout-text" x={x + 10} y={g.plot.top + 49}>
         {p.sample_count} {p.sample_count === 1 ? "sample" : "samples"}

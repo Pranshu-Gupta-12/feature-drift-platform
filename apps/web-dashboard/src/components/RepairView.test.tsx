@@ -94,18 +94,18 @@ describe("Repair view", () => {
       "PATCH /v1/training-setting": async (r) => json({ enabled: (on = ((await r.json()) as { enabled: boolean }).enabled) }),
     });
     show();
-    await screen.findByText("Not allowed in this workspace.");
-    expect(screen.queryByRole("form", { name: "Try to repair" })).toBeNull();
+    await screen.findByText("Training is not allowed.");
+    expect(screen.queryByRole("form", { name: "New repair" })).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Allow training" }));
-    await screen.findByRole("form", { name: "Try to repair" });
-    expect(screen.getByTestId("training-state").textContent).toBe("Allowed in this workspace.");
+    await screen.findByRole("form", { name: "New repair" });
+    expect(screen.getByTestId("training-state").textContent).toBe("Training is allowed.");
     expect(seen.find((s) => s.key.startsWith("PATCH"))?.body).toBe('{"enabled":true}');
   });
 
   it("an ML engineer cannot change the setting but may start; a viewer may do neither", async () => {
     stub({ "GET /v1/training-setting": () => json({ enabled: false }) });
     show({ role: "ml_engineer" });
-    await screen.findByText(/Ask an owner or admin/);
+    await screen.findByText(/Only an owner or administrator/);
     expect(screen.queryByRole("button", { name: /llow/ })).toBeNull();
   });
 
@@ -113,7 +113,7 @@ describe("Repair view", () => {
     stub({ [`GET ${LIST}`]: () => json({ repairs: [repair()] }), [`GET /v1/repairs/${JOB}`]: () => json(repair({ result })) });
     show({ role: "viewer" });
     const box = await openResult();
-    expect(screen.getByText(/can view repairs but not start/)).toBeTruthy();
+    expect(screen.getByText(/permits viewing repairs only/)).toBeTruthy();
     expect(screen.queryByRole("form")).toBeNull();
     expect(within(box).queryByRole("button")).toBeNull();
   });
@@ -125,15 +125,15 @@ describe("Repair view", () => {
       [`GET ${LIST}`]: () => json({ repairs: asked++ === 0 ? [] : [repair({ status: asked < 3 ? "running" : "completed" })] }),
     });
     show();
-    fireEvent.click(await screen.findByLabelText("I know what a mistake costs"));
-    const start = screen.getByRole("button", { name: "Try to repair" }) as HTMLButtonElement;
+    fireEvent.click(await screen.findByLabelText("Include the cost of errors"));
+    const start = screen.getByRole("button", { name: "Start repair" }) as HTMLButtonElement;
     expect(start.disabled).toBe(true);
-    fireEvent.change(screen.getByLabelText("Cost of answering no when it was yes"), { target: { value: "100" } });
-    fireEvent.change(screen.getByLabelText("Cost of answering yes when it was no"), { target: { value: "2.5" } });
+    fireEvent.change(screen.getByLabelText("Cost of a missed “yes”"), { target: { value: "100" } });
+    fireEvent.change(screen.getByLabelText("Cost of a wrong “yes”"), { target: { value: "2.5" } });
     fireEvent.click(start);
     await screen.findByText("Waiting");
-    await screen.findByText("New model is better");
-    expect(screen.queryByText(/on its way/)).toBeNull();
+    await screen.findByText("New model performs better");
+    expect(screen.queryByText(/in progress\. This/)).toBeNull();
     expect(JSON.parse(seen.find((s) => s.key.startsWith("POST"))!.body)).toMatchObject({ target: "bad", costs: { missed_yes: 100, false_yes: 2.5 } });
     const after = asked;
     await act(() => new Promise((r) => setTimeout(r, 80)));
@@ -143,7 +143,7 @@ describe("Repair view", () => {
   it("shows why a start was refused", async () => {
     stub({ [`POST ${LIST}`]: () => json({ error: "at most 3 repairs may wait per workspace" }, 429) });
     show();
-    fireEvent.click(await screen.findByRole("button", { name: "Try to repair" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Start repair" }));
     expect((await screen.findByRole("alert")).textContent).toContain("Three repairs are already waiting");
   });
 
@@ -158,11 +158,11 @@ describe("Repair view", () => {
     });
     const added = show();
     const box = await openResult();
-    expect(within(box).getByRole("heading", { level: 2 }).textContent).toBe("New model: 86 instead of 43.");
+    expect(within(box).getByRole("heading", { level: 2 }).textContent).toBe("The new model performs better: 86 compared with 43.");
     const row = within(box).getByRole("row", { name: /Balanced score/ });
     expect(within(row).getAllByRole("cell").map((c) => c.textContent)).toEqual(["43", "50", "86", "38"]);
-    expect(within(box).getByText(/id \(its words hardly ever repeat\)/)).toBeTruthy();
-    expect((screen.getByLabelText("Name of the new version") as HTMLInputElement).value).toBe("v2");
+    expect(within(box).getByText(/id \(no recurring words\)/)).toBeTruthy();
+    expect((screen.getByLabelText("New version name") as HTMLInputElement).value).toBe("v2");
     fireEvent.click(screen.getByRole("button", { name: "Approve new model" }));
     await screen.findByText(/New model approved. Version/);
     expect(JSON.parse(seen.find((s) => s.key.endsWith("/approve"))!.body)).toEqual({ candidate: "new_model", version_label: "v2" });
@@ -171,7 +171,7 @@ describe("Repair view", () => {
 
     const click = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => {});
     vi.stubGlobal("URL", Object.assign(URL, { createObjectURL: () => "blob:x", revokeObjectURL: () => {} }));
-    expect(screen.getByText(/deleted on 2027-01-23/)).toBeTruthy();
+    expect(screen.getByText(/Available until 23 Jan 2027/)).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Download new model" }));
     await waitFor(() => expect(click).toHaveBeenCalledTimes(1));
   });
@@ -187,11 +187,11 @@ describe("Repair view", () => {
     });
     show();
     await openResult();
-    fireEvent.change(screen.getByLabelText("What to approve"), { target: { value: "quick_fix" } });
-    fireEvent.click(screen.getByRole("button", { name: "Approve quick fix" }));
+    fireEvent.change(screen.getByLabelText("Model to approve"), { target: { value: "quick_fix" } });
+    fireEvent.click(screen.getByRole("button", { name: "Approve adjusted model" }));
     expect((await screen.findByRole("alert")).textContent).toContain("a version with this label already exists");
-    fireEvent.click(screen.getByRole("button", { name: "Approve quick fix" }));
-    await screen.findByText(/answer yes when the score is 0.35 or more/);
+    fireEvent.click(screen.getByRole("button", { name: "Approve adjusted model" }));
+    await screen.findByText(/answer “yes” when the score is 0.35 or higher/);
     expect(screen.queryByRole("button", { name: "Download new model" })).toBeNull();
   });
 
@@ -204,25 +204,25 @@ describe("Repair view", () => {
     });
     show();
     const box = await openResult();
-    expect(within(box).getByRole("heading", { level: 2 }).textContent).toMatch(/No better model found/);
+    expect(within(box).getByRole("heading", { level: 2 }).textContent).toMatch(/No better model was found/);
     expect(screen.queryByRole("button", { name: /^Approve/ })).toBeNull();
-    fireEvent.click(screen.getByRole("button", { name: "Close this repair" }));
-    await screen.findByText("Closed. Nothing was changed.");
+    fireEvent.click(screen.getByRole("button", { name: "Close repair" }));
+    await screen.findByText("Closed. No changes were made.");
   });
 
   it("explains a failed repair and a version that cannot be repaired", async () => {
     stub({ [`GET ${LIST}`]: () => json({ repairs: [repair({ status: "failed", best: undefined, error_code: "not_enough_rows" })] }) });
     show({}, { ...version, performance_spec: undefined });
-    await screen.findByText(/At least 1,000 are needed/);
+    await screen.findByText(/At least 1,000 rows with correct answers/);
     expect(screen.getByText(/cannot be repaired/)).toBeTruthy();
     expect(screen.queryByRole("form")).toBeNull();
   });
 
   it("several answers: the user chooses one", async () => {
     show({}, { ...version, performance_spec: { targets: [{ label: "price", task: "regression" }, { label: "kind", task: "multiclass" }] } });
-    const start = (await screen.findByRole("button", { name: "Try to repair" })) as HTMLButtonElement;
+    const start = (await screen.findByRole("button", { name: "Start repair" })) as HTMLButtonElement;
     expect(start.disabled).toBe(true);
-    fireEvent.change(screen.getByLabelText("Answer to repair"), { target: { value: "price" } });
+    fireEvent.change(screen.getByLabelText("Output to repair"), { target: { value: "price" } });
     expect(start.disabled).toBe(false);
   });
 
@@ -248,8 +248,8 @@ describe("Repair view", () => {
     render(<App />);
     fireEvent.click(await screen.findByRole("tab", { name: "Alerts" }));
     fireEvent.click(screen.getByRole("button", { name: "Load alerts" }));
-    fireEvent.click(await screen.findByRole("button", { name: "Repair the model of the alert on x psi" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Repair the model of the alert on x, PSI" }));
     expect(screen.getByRole("tab", { name: "Repair" }).getAttribute("aria-selected")).toBe("true");
-    await screen.findByRole("form", { name: "Try to repair" });
+    await screen.findByRole("form", { name: "New repair" });
   });
 });

@@ -74,7 +74,7 @@ func (s *site) sendPredictions(ctx context.Context, every time.Duration) {
 	defer tick.Stop()
 	var told time.Time
 	for {
-		body, err := predictionRequest(invent(r, 1))
+		body, err := predictionRequest(invent(r, 1, true))
 		if err == nil {
 			err = s.call(ctx, http.MethodPost, "/v1/predictions", body, http.StatusAccepted, nil)
 		}

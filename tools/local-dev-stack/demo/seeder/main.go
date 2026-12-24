@@ -3,8 +3,8 @@
 // its owner, and every prediction it makes is invented.
 //
 //	seeder topics    make the queue's topics (before any consumer starts)
-//	seeder prepare   the sample workspace, its normal data and baseline, one day
-//	                 of earlier predictions and the models to repair, written
+//	seeder prepare   the sample workspace, its normal data and baseline, the
+//	                 earlier predictions and more models to repair, written
 //	                 straight into the queue before the stream worker first starts
 //	seeder run       keep sending predictions through the API Gateway with the
 //	                 sample API key; say when the demo is ready to look at
@@ -135,7 +135,6 @@ func runPrepare(ctx context.Context, c config) error {
 		return &w, db.finish(ctx, step, w)
 	}
 
-	// First, because they are the oldest: the stream worker reads in this order.
 	for _, m := range repairSamples {
 		if w, err := db.done(ctx, m.name); err != nil {
 			return err
@@ -270,8 +269,8 @@ func welcome(c config) string {
    E-mails       %s
 
  Then choose the model %s: Drift shows what changed,
- Alerts the open alert.
- To try a repair, open Repair and allow training, then choose
+ Alerts the open alert. Press Repair beside the alert and allow
+ training to build a better model. More models to repair:
    %s
  Every prediction is invented.
  Local use only, not for production.

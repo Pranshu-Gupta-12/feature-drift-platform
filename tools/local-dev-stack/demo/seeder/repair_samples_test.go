@@ -8,7 +8,7 @@ import (
 	"time"
 )
 
-func TestRepairSamples_AnHourADayBeforeTheNormalData(t *testing.T) {
+func TestRepairSamples_AnHourADayBeforeToday(t *testing.T) {
 	for _, now := range []time.Time{noon, time.Date(2026, 12, 24, 0, 0, 1, 0, time.UTC), time.Date(2026, 12, 24, 23, 59, 59, 0, time.UTC)} {
 		for _, m := range repairSamples {
 			rows, days := m.rows(now), map[string]int{}
@@ -21,8 +21,8 @@ func TestRepairSamples_AnHourADayBeforeTheNormalData(t *testing.T) {
 			if len(days) != repairDays || len(rows) != repairDays*repairPerDay {
 				t.Errorf("%s: %d rows on %d days", m.name, len(rows), len(days))
 			}
-			if last, normal := rows[len(rows)-1].At, normalData(now)[0].At; last.Format(time.DateOnly) >= normal.Format(time.DateOnly) {
-				t.Errorf("%s ends at %s, the normal data begins at %s", m.name, last, normal)
+			if last := rows[len(rows)-1].At; last.Format(time.DateOnly) >= now.Format(time.DateOnly) {
+				t.Errorf("%s ends at %s, now is %s", m.name, last, now)
 			}
 		}
 	}

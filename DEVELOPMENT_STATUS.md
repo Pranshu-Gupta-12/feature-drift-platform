@@ -25,8 +25,9 @@ The first start downloads and builds everything, so it takes much longer than
 later ones. When it prints "The demo is ready", open <http://localhost:8000> in
 Chrome or Edge and sign in with the user it shows. You see a sample fraud model
 whose incoming data changed a few hours ago: the Drift page shows what changed,
-Alerts the open alert, and <http://localhost:8025> its e-mail. On Repair you can let the
-platform build a better model for three more samples. "Create account"
+Alerts the open alert, and <http://localhost:8025> its e-mail. Press Repair beside
+the alert to let the platform build a better model; three more samples can be
+repaired too. "Create account"
 gives you an empty workspace, where you can add a model and upload files; its
 confirmation e-mail arrives at the same place, and then you choose a password.
 

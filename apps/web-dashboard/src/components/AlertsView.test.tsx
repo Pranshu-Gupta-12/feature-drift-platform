@@ -86,7 +86,7 @@ describe("Alerts view (signed in)", () => {
     await screen.findByTestId("session-bar");
     await openAlerts();
     expect(screen.getByRole("tab", { name: "Alerts" }).getAttribute("aria-selected")).toBe("true");
-    expect(screen.getByText("Choose filters, then Load alerts.")).toBeTruthy();
+    expect(screen.queryByRole("table")).toBeNull();
     expect(seen).toHaveLength(0);
   });
 
@@ -103,16 +103,16 @@ describe("Alerts view (signed in)", () => {
     const rows = screen.getAllByTestId("alert-row");
     expect(rows).toHaveLength(3);
     expect(rows[0]!.textContent).toContain("Escalated");
-    expect(rows[0]!.textContent).toContain("critical");
-    expect(rows[0]!.textContent).toContain("age · psi");
-    expect(rows[0]!.textContent).toContain("0.42 (rule ≥ 0.25)");
+    expect(rows[0]!.textContent).toContain("Critical");
+    expect(rows[0]!.textContent).toContain("age, PSI");
+    expect(rows[0]!.textContent).toContain("0.42 (limit ≥ 0.25)");
     expect(rows[0]!.textContent).toContain("3 breaches");
-    expect(rows[0]!.textContent).toContain("12-20 10:15");
+    expect(rows[0]!.textContent).toContain("20 Dec, 3:45 pm");
     expect(within(rows[0]!).getAllByRole("button").map((b) => b.textContent)).toEqual(["Acknowledge", "Resolve", "Repair"]);
     expect(within(rows[1]!).getAllByRole("button").map((b) => b.textContent)).toEqual(["Resolve", "Repair"]);
     expect(rows[1]!.textContent).toContain(hostile);
     expect(within(rows[2]!).queryAllByRole("button")).toHaveLength(0);
-    expect(rows[2]!.textContent).toContain("resolved 12-20 11:00");
+    expect(rows[2]!.textContent).toContain("Resolved 20 Dec, 4:30 pm");
     expect(container.querySelector("img")).toBeNull();
     const url = new URL(seen[0]!.url);
     expect(url.pathname).toBe("/v1/alerts");
@@ -124,7 +124,7 @@ describe("Alerts view (signed in)", () => {
     const seen = stub({ "GET /v1/alerts": () => json({ alerts: [] }) });
     render(<App />);
     await screen.findByTestId("session-bar");
-    const only = () => screen.getByLabelText("Only the model version above") as HTMLInputElement;
+    const only = () => screen.getByLabelText("Selected version only") as HTMLInputElement;
     await openAlerts();
     expect(only().disabled).toBe(true);
     fireEvent.change(screen.getByLabelText("Model version ID"), { target: { value: VERSION } });
@@ -133,7 +133,7 @@ describe("Alerts view (signed in)", () => {
     choose("Severity", "Critical");
     fireEvent.click(only());
     await loadAlerts();
-    expect(screen.getByText("No alerts match these filters.")).toBeTruthy();
+    expect(screen.getByText("No alerts found.")).toBeTruthy();
     const url = new URL(seen[0]!.url);
     expect(url.searchParams.get("status")).toBe("acknowledged");
     expect(url.searchParams.get("severity")).toBe("critical");
@@ -187,28 +187,28 @@ describe("Alerts view (signed in)", () => {
     await screen.findByTestId("session-bar");
     await openAlerts();
     await loadAlerts();
-    fireEvent.click(screen.getByRole("button", { name: "Acknowledge alert on age psi" }));
+    fireEvent.click(screen.getByRole("button", { name: "Acknowledge alert on age, PSI" }));
     await waitFor(() => expect(screen.getByTestId("alert-row").textContent).toContain("Acknowledged"));
     expect(screen.getByRole("status").textContent).toBe("Alert acknowledged.");
     const patch = seen.find((r) => r.method === "PATCH")!;
     expect(new URL(patch.url).pathname).toBe(`/v1/alerts/${a.id}`);
     expect(await patch.clone().json()).toEqual({ status: "acknowledged" });
-    fireEvent.click(screen.getByRole("button", { name: "Resolve alert on age psi" }));
+    fireEvent.click(screen.getByRole("button", { name: "Resolve alert on age, PSI" }));
     await waitFor(() => expect(screen.getByTestId("alert-row").textContent).toContain("Resolved"));
     expect(within(screen.getByTestId("alert-row")).queryAllByRole("button")).toHaveLength(0);
   });
 
   it.each([
-    [409, "The alert was already resolved."],
+    [409, "The alert has already been resolved."],
     [404, "Alert not found."],
-    [403, "Your role cannot acknowledge or resolve alerts."],
+    [403, "Your role does not permit managing alerts."],
   ])("a %i on a change shows its message", async (status, text) => {
     stub({ "GET /v1/alerts": () => json({ alerts: [alert()] }), "PATCH /v1/alerts/:id": () => json({ error: "x" }, status) });
     render(<App />);
     await screen.findByTestId("session-bar");
     await openAlerts();
     await loadAlerts();
-    fireEvent.click(screen.getByRole("button", { name: "Resolve alert on age psi" }));
+    fireEvent.click(screen.getByRole("button", { name: "Resolve alert on age, PSI" }));
     expect((await screen.findByRole("alert")).textContent).toBe(text);
   });
 
@@ -245,7 +245,7 @@ describe("Alerts view (production mode)", () => {
     render(<App navigate={vi.fn()} />);
     await screen.findByTestId("session-bar");
     await openAlerts();
-    expect(screen.getByText("Your role can view alerts but not acknowledge or resolve them.")).toBeTruthy();
+    expect(screen.getByText("Your role permits viewing alerts only.")).toBeTruthy();
     await loadAlerts();
     expect(screen.getAllByTestId("alert-row")).toHaveLength(1);
     expect(screen.queryByRole("button", { name: /Acknowledge|Resolve/ })).toBeNull();

@@ -106,7 +106,8 @@ included. API keys get 401.
   not enabled.
 - Columns: `model_version_id`, `resolution`, `window_start`, `window_end`,
   `feature_name`, `metric_type`, `value`, `sample_count`; ordered by window,
-  feature and metric. A name that a spreadsheet would run as a formula gets a
+  feature and metric. Times are in Indian Standard Time with their offset
+  (`2026-10-01T05:30:00+05:30`), as on the dashboard. A name that a spreadsheet would run as a formula gets a
   leading apostrophe.
 - An export with more than `DRIFT_EXPORT_MAX_ROWS` rows fails with
   `too_many_rows`; a file is never cut.

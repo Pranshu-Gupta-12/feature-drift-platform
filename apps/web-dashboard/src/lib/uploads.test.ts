@@ -72,7 +72,7 @@ describe("uploads: one file", () => {
   it("normal data: never calls an incomplete baseline ready; gives up after six tries", async () => {
     const { api, go } = setup({ createBaseline: vi.fn(async () => ok(ready(9))) });
     const r = await go(true);
-    expect(r).toMatchObject({ kind: "failed", text: expect.stringContaining("not all of them have been saved") });
+    expect(r).toMatchObject({ kind: "failed", text: expect.stringContaining("Not all rows have been saved") });
     expect(api.createBaseline).toHaveBeenCalledTimes(6);
   });
 
@@ -83,20 +83,20 @@ describe("uploads: one file", () => {
 
   it("another reason is shown, not retried", async () => {
     const { api, go } = setup({ createBaseline: vi.fn(async () => ok<Baseline>({ id: "b", stats_status: "failed", stats_error: "age: no values" })) });
-    expect(await go(true)).toMatchObject({ kind: "failed", text: "Normal could not be worked out from this file: age: no values." });
+    expect(await go(true)).toMatchObject({ kind: "failed", text: "The baseline could not be prepared: age: no values." });
     expect(api.createBaseline).toHaveBeenCalledTimes(1);
   });
 
   it.each([
-    ["another file type", {}, file("data.xlsx"), "Choose a .csv or .parquet file."],
+    ["another file type", {}, file("data.xlsx"), "Select a .csv or .parquet file."],
     ["an empty file", {}, file("data.csv", ""), "The file is empty."],
-    ["uploads switched off", { createFile: async () => err(503) }, file(), "File uploads are not switched on here"],
-    ["a role that may not", { createFile: async () => err(403) }, file(), "Your role cannot upload files."],
+    ["uploads switched off", { createFile: async () => err(503) }, file(), "File uploads are currently unavailable"],
+    ["a role that may not", { createFile: async () => err(403) }, file(), "Your role does not permit uploading files."],
     ["too large", { createFile: async () => err(400, "size_bytes: size_bytes must be from 1 to 5") }, file(), "size_bytes must be from 1 to 5"],
-    ["storage not reachable", { put: async () => ({ kind: "network" as const }) }, file(), "could not be sent to the storage"],
-    ["storage refuses", { put: async () => ({ kind: "refused" as const, status: 403 }) }, file(), "The storage refused the file (403)"],
+    ["storage not reachable", { put: async () => ({ kind: "network" as const }) }, file(), "could not be uploaded"],
+    ["storage refuses", { put: async () => ({ kind: "refused" as const, status: 403 }) }, file(), "The file was not accepted by the storage (403)"],
     ["wrong columns", { job: async () => ok(job({ status: "failed" as const, error_code: "invalid_columns", rows_accepted: 0 })) }, file(), "The columns do not match this version."],
-    ["no usable row", { job: async () => ok(job({ rows_accepted: 0, rows_rejected: 3 })) }, file(), "No row could be used."],
+    ["no usable row", { job: async () => ok(job({ rows_accepted: 0, rows_rejected: 3 })) }, file(), "No rows were accepted."],
     ["the service gone for good", { job: async () => ({ kind: "network" as const }) }, file(), "could not be reached"],
   ])("says what went wrong: %s", async (_name, over, f, text) => {
     const { api, go } = setup(over as Partial<UploadApi>);

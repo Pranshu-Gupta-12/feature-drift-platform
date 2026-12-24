@@ -25,10 +25,10 @@ describe("Task 33 alert helpers", () => {
   });
 
   it("value, comparison and time texts", () => {
-    expect(valueText(a({ last_observed_value: 0.123456, threshold_at_trigger: 0.1, comparison_at_trigger: "gt" }))).toBe("0.1235 (rule > 0.1)");
-    expect(valueText(a({ last_observed_value: 12, threshold_at_trigger: 20, comparison_at_trigger: "lte" }))).toBe("12 (rule ≤ 20)");
+    expect(valueText(a({ last_observed_value: 0.123456, threshold_at_trigger: 0.1, comparison_at_trigger: "gt" }))).toBe("0.1235 (limit > 0.1)");
+    expect(valueText(a({ last_observed_value: 12, threshold_at_trigger: 20, comparison_at_trigger: "lte" }))).toBe("12 (limit ≤ 20)");
     expect(valueText(a({ last_observed_value: 0.42 }))).toBe("0.42");
-    expect(timeText("2026-12-20T10:15:59Z")).toBe("12-20 10:15");
+    expect(timeText("2026-12-20T10:15:59Z")).toBe("20 Dec, 3:45 pm");
     expect(timeText(null)).toBe("–");
     expect(updateErrorText(500)).toMatch(/could not be reached/);
   });

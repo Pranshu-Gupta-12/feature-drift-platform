@@ -39,8 +39,9 @@ import {
   targetsOf,
   type RepairForm,
 } from "../lib/repair";
-import { canEdit, createdText, MAX_DAYS } from "../lib/reprocess";
+import { canEdit, MAX_DAYS } from "../lib/reprocess";
 import { saveFile } from "../lib/saveFile";
+import { dateRange, dateText, shortText } from "../lib/time";
 import { Arrow } from "./Icons";
 import type { Catalog } from "./useCatalog";
 
@@ -96,26 +97,24 @@ export function RepairView(props: Props) {
   return (
     <div className="repair">
       <section className="card" aria-labelledby="training-heading">
-        <h3 id="training-heading">Training on your stored data</h3>
-        <p>
-          A repair trains on the inputs and correct answers this workspace has sent. They stay here, but the new model&apos;s file can contain words that often occur in them.
-        </p>
-        <p data-testid="training-state">{allowed === null ? (msg ? "Whether it is allowed could not be loaded." : active ? "Loading…" : "") : allowed ? "Allowed in this workspace." : "Not allowed in this workspace."}</p>
+        <h3 id="training-heading">Training permission</h3>
+        <p>Training uses the data stored in this workspace. The new model file may contain words from it.</p>
+        <p data-testid="training-state">{allowed === null ? (msg ? "The status could not be loaded." : active ? "Loading…" : "") : allowed ? "Training is allowed." : "Training is not allowed."}</p>
         {allowed !== null && canAllowTraining(role) && (
           <p>
             <button type="button" className={allowed ? "secondary" : undefined} disabled={busy} onClick={() => void change(!allowed)}>
-              {allowed ? "Stop allowing training" : "Allow training"}
+              {allowed ? "Disable training" : "Allow training"}
             </button>
           </p>
         )}
-        {allowed && canAllowTraining(role) && <p className="note">Stopping also ends repairs that are waiting or running.</p>}
-        {allowed === false && !canAllowTraining(role) && <p className="note">Ask an owner or admin of this workspace to allow it.</p>}
+        {allowed && canAllowTraining(role) && <p className="note">Disabling training also stops active repairs.</p>}
+        {allowed === false && !canAllowTraining(role) && <p className="note">Only an owner or administrator can change this setting.</p>}
         <Message msg={msg} />
       </section>
       {version ? (
         <VersionRepairs key={version.id} {...props} version={version} allowed={allowed === true} />
       ) : (
-        <p className="note">Choose a model and a version above.</p>
+        <p className="note">Select a model and a version above.</p>
       )}
     </div>
   );
@@ -220,25 +219,25 @@ function VersionRepairs({ token, role, modelId, version, allowed, catalog, activ
   return (
     <>
       {targets.length === 0 ? (
-        <p className="note">This version does not say which of its outputs has correct answers, so it cannot be repaired. Add a version with &quot;Measure accuracy&quot; ticked, and send the correct answers.</p>
+        <p className="note">This version cannot be repaired. Please add a version with “Measure accuracy” selected.</p>
       ) : (
         editable && allowed && <StartRepair token={token} path={path} targets={targets} waiting={open} onUnauthorized={onUnauthorized} onStarted={(r) => setRepairs((cur) => [r, ...(cur ?? [])])} />
       )}
-      {!editable && <p className="note">Your role can view repairs but not start, approve or download them.</p>}
+      {!editable && <p className="note">Your role permits viewing repairs only.</p>}
 
       <section aria-labelledby="repairs-heading" className="reprocess-jobs">
         <h2 id="repairs-heading">Repairs</h2>
         <Message msg={msg} />
-        {repairs?.length === 0 && <p className="note">No repairs of this version yet.</p>}
+        {repairs?.length === 0 && <p className="note">No repairs for this version.</p>}
         {repairs && repairs.length > 0 && (
           <table className="jobs">
-            <caption>Repairs of this version, newest first</caption>
+            <caption className="visually-hidden">Repairs of this version, newest first</caption>
             <thead>
               <tr>
                 <th scope="col">Status</th>
                 <th scope="col">Days</th>
                 <th scope="col">Result</th>
-                <th scope="col">Created (UTC)</th>
+                <th scope="col">Created (IST)</th>
                 <th scope="col">Actions</th>
               </tr>
             </thead>
@@ -250,15 +249,15 @@ function VersionRepairs({ token, role, modelId, version, allowed, catalog, activ
                     <span className="job-reason">{r.target}</span>
                   </td>
                   <td data-label="Days" className="num">
-                    {r.from} – {r.to}
+                    {dateRange(r.from, r.to)}
                   </td>
                   <td data-label="Result">{foundText(r)}</td>
-                  <td data-label="Created (UTC)" className="num">
-                    {createdText(r.created_at)}
+                  <td data-label="Created (IST)" className="num">
+                    {shortText(r.created_at)}
                   </td>
                   <td data-label="Actions">
                     {r.status === "completed" && (
-                      <button type="button" className="secondary" aria-expanded={shown?.id === r.id} onClick={() => (shown?.id === r.id ? setShown(null) : void show(r.id))} aria-label={`${shown?.id === r.id ? "Hide" : "Show"} result of the repair from ${createdText(r.created_at)}`}>
+                      <button type="button" className="secondary" aria-expanded={shown?.id === r.id} onClick={() => (shown?.id === r.id ? setShown(null) : void show(r.id))} aria-label={`${shown?.id === r.id ? "Hide" : "Show"} result of the repair from ${shortText(r.created_at)}`}>
                         {shown?.id === r.id ? "Hide" : "Show result"}
                       </button>
                     )}
@@ -312,14 +311,13 @@ function StartRepair({ token, path, targets, waiting, onUnauthorized, onStarted 
 
   return (
     <section aria-labelledby="repair-heading" className="reprocess-start">
-      <h2 id="repair-heading">Try to repair</h2>
-      <form onSubmit={(e) => void submit(e)} aria-label="Try to repair">
-        <p className="note">The older rows are used for learning. The newest fifth is kept apart, and both models are tested on it.</p>
+      <h2 id="repair-heading">New repair</h2>
+      <form onSubmit={(e) => void submit(e)} aria-label="New repair">
         {targets.length > 1 && (
           <label>
-            Answer to repair
+            Output to repair
             <select value={form.target} disabled={busy} onChange={(e) => setForm({ ...form, target: e.target.value, costs: null })}>
-              <option value="">Choose an answer</option>
+              <option value="">Select an output</option>
               {targets.map((t) => (
                 <option key={t.label} value={t.label}>
                   {t.label}
@@ -330,18 +328,18 @@ function StartRepair({ token, path, targets, waiting, onUnauthorized, onStarted 
         )}
         <div className="days">
           <label>
-            First day (UTC)
+            Start date
             <input type="date" value={form.from} disabled={busy} onChange={(e) => setForm({ ...form, from: e.target.value })} />
           </label>
           <label>
-            Last day (UTC)
+            End date
             <input type="date" value={form.to} disabled={busy} onChange={(e) => setForm({ ...form, to: e.target.value })} />
           </label>
         </div>
-        <p className="note">Needs 1,000 rows with a known correct answer, from at least 5 days. At most {MAX_DAYS} days.</p>
+        <p className="note">Requires 1,000 rows with correct answers from at least 5 different days (maximum period: {MAX_DAYS} days).</p>
         <label className="inline">
           <input type="checkbox" checked={form.costs !== null} disabled={busy || !target} onChange={(e) => setForm({ ...form, costs: e.target.checked ? {} : null })} />
-          I know what a mistake costs
+          Include the cost of errors
         </label>
         {form.costs && target && (
           <div className="days">
@@ -354,14 +352,14 @@ function StartRepair({ token, path, targets, waiting, onUnauthorized, onStarted 
           </div>
         )}
         <button type="submit" disabled={busy || problem !== null}>
-          {busy ? "Starting…" : "Try to repair"}
+          {busy ? "Starting…" : "Start repair"}
           <Arrow />
         </button>
         {problem && <p className="note">{problem}</p>}
       </form>
       {waiting && (
         <p role="status" className="status">
-          A repair is on its way. It usually takes a few minutes; you can leave this page.
+          A repair is in progress. This usually takes a few minutes.
         </p>
       )}
       <Message msg={msg} />
@@ -392,19 +390,18 @@ function Result({ token, editable, repair, result, version, modelId, catalog, on
         {headline(result)}
       </h2>
       <p>
-        Tested on the newest {result.rows.test.toLocaleString("en-US")} rows, from {result.days.test_from.slice(0, 10)} on. The new model learned from the{" "}
-        {(result.rows.learn + result.rows.tune).toLocaleString("en-US")} rows before them. {measureHelp(result)}
+        Tested on the {result.rows.test.toLocaleString("en-US")} most recent rows, which were not used for training. {measureHelp(result)}
       </p>
       <div className="table-scroll" tabIndex={0} role="region" aria-label="Comparison">
         <table>
-          <caption>The same rows, answered four ways</caption>
+          <caption className="visually-hidden">Comparison on the same rows</caption>
           <thead>
             <tr>
               <th scope="col">Measure</th>
               {result.candidates.map((c) => (
                 <th scope="col" key={c.name}>
                   {CANDIDATE[c.name]}
-                  {c.better && <span className="better">better</span>}
+                  {c.better && <span className="better">Better</span>}
                 </th>
               ))}
             </tr>
@@ -422,12 +419,12 @@ function Result({ token, editable, repair, result, version, modelId, catalog, on
         </table>
       </div>
       <details>
-        <summary>What the new model uses</summary>
+        <summary>Inputs used</summary>
         <p>{result.inputs.map((x) => x.name).join(", ")}</p>
         {left && <p>Not used: {left}</p>}
         {result.answers && (
           <p className="num">
-            Correct answers were known for {result.answers.known.toLocaleString("en-US")} of {result.answers.predictions.toLocaleString("en-US")} rows in these days.
+            Correct answers were available for {result.answers.known.toLocaleString("en-US")} of {result.answers.predictions.toLocaleString("en-US")} rows.
           </p>
         )}
       </details>
@@ -484,7 +481,7 @@ function Decide({ token, repair, result, version, modelId, catalog, onDecided, o
           <>
             {choices.length > 1 && (
               <label>
-                What to approve
+                Model to approve
                 <select value={pick} disabled={busy} onChange={(e) => setPick(e.target.value as RepairCandidate["name"])}>
                   {choices.map((c) => (
                     <option key={c.name} value={c.name}>
@@ -495,10 +492,10 @@ function Decide({ token, repair, result, version, modelId, catalog, onDecided, o
               </label>
             )}
             <label>
-              Name of the new version
+              New version name
               <input value={label} disabled={busy} onChange={(e) => setLabel(e.target.value)} />
             </label>
-            <p className="note">Approving adds this version here. Your own system keeps using the old model until you change it there.</p>
+            <p className="note">Approval does not change the model in your own system.</p>
           </>
         )}
         <div className="form-actions">
@@ -508,7 +505,7 @@ function Decide({ token, repair, result, version, modelId, catalog, onDecided, o
             </button>
           )}
           <button type="button" className="secondary" disabled={busy} onClick={() => void no()}>
-            {choices.length > 0 ? "Reject" : "Close this repair"}
+            {choices.length > 0 ? "Reject" : "Close repair"}
           </button>
         </div>
       </form>
@@ -524,7 +521,7 @@ function Decided({ token, editable, repair, result, catalog, onUnauthorized }: P
   if (repair.decision === "rejected") {
     return (
       <p role="status" className="status">
-        {result.best ? "Rejected. The new model's file is deleted." : "Closed. Nothing was changed."}
+        {result.best ? "Rejected. The new model file has been deleted." : "Closed. No changes were made."}
       </p>
     );
   }
@@ -540,19 +537,19 @@ function Decided({ token, editable, repair, result, catalog, onUnauthorized }: P
   return (
     <div className="repair-next">
       <p role="status" className="status">
-        {CANDIDATE[chosen]} approved. Version {label} was added.
+        {CANDIDATE[chosen]} approved. Version {label} has been added.
       </p>
-      <h3>What to do now</h3>
+      <h3>Next steps</h3>
       <ol>
         <li>{howToUse(result, chosen)}</li>
-        <li>Send its data here as version {label}. Its normal data is worked out every night from its own last 7 days.</li>
+        <li>Send its data as version {label}. Its normal data is updated automatically every night.</li>
       </ol>
       {chosen === "new_model" && editable && (
         <>
           <button type="button" disabled={busy} onClick={() => void download()}>
             Download new model
           </button>
-          <p className="note">An ONNX file, which Python, Java, C# and other languages can run{repair.file_expires_at ? `. It is deleted on ${repair.file_expires_at.slice(0, 10)}` : ""}.</p>
+          <p className="note">ONNX file, compatible with Python, Java and C#{repair.file_expires_at ? `. Available until ${dateText(repair.file_expires_at)}` : ""}.</p>
         </>
       )}
       <Message msg={msg} />

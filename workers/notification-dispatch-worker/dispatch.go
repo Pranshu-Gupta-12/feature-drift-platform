@@ -365,6 +365,16 @@ func predictionDay(occurredAt *string) string {
 	return t.UTC().Add(-time.Nanosecond).Format("2006-01-02")
 }
 
+// indianTime is the time as the dashboard shows it, in Indian Standard Time,
+// or occurredAt itself when it is not a time.
+func indianTime(occurredAt *string) string {
+	t, err := time.Parse(time.RFC3339, str(occurredAt))
+	if err != nil {
+		return str(occurredAt)
+	}
+	return t.In(time.FixedZone("IST", 5*3600+30*60)).Format("2 Jan 2006, 3:04 pm MST")
+}
+
 // emailBody carries the §5.4 fields as plain text; tenant-derived values
 // have control characters stripped. Accuracy alerts name the label and the
 // prediction day (Task 39A, ADR-0029); every other text is unchanged.
@@ -392,7 +402,7 @@ func emailBody(ev *dispatchEvent, s alertSnapshot) string {
 	if concept {
 		line("Day", predictionDay(s.OccurredAt))
 	} else {
-		line("Occurred at", str(s.OccurredAt))
+		line("Occurred at", indianTime(s.OccurredAt))
 	}
 	line("Event", s.EventID)
 	line("Notification", ev.NotificationID)

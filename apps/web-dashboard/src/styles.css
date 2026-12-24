@@ -7,9 +7,9 @@
 
    Visual idea: the calm of a bank's own site. White pages, large light
    serif titles, thin lines instead of boxes, pill buttons, and one soft
-   band for what you choose. The one picture is the product's own subject:
-   a feature leaving its normal range. Light for everyone, like the sites
-   it takes after. */
+   band for what you choose. No decoration: the only pictures are the
+   charts. Light, like the sites it takes after, until the visitor presses
+   Dark mode (src/lib/theme.ts). */
 
 :root {
   color-scheme: light;
@@ -33,6 +33,8 @@
   --trace: #1b7a9c; /* chart lines and focus: teal, brighter */
   --tint: #e6eef0;
   --shadow-menu: 0 12px 32px rgba(33, 42, 49, 0.18);
+  --tip: var(--slate); /* the small label on a chart */
+  --danger: #b3261e;
   /* signals keep their usual hues; always with a word beside them */
   --warn: #8a5200;
   --warn-mark: #c27a00;
@@ -53,6 +55,28 @@
   --space-6: 32px;
   --space-7: 56px;
   --gutter: 40px;
+}
+
+/* Dark mode: the same five colours the other way round. */
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --paper: var(--night);
+  --band: #2a343d;
+  --ink: #e6ebe8;
+  --muted: #a9b8bb;
+  --line: #3d4a55;
+  --field: var(--haze);
+  --accent: #1c6f8f; /* teal, light enough to stand out here */
+  --accent-hover: #17607c;
+  --link: #8fcbe0;
+  --trace: #5db6d4;
+  --tint: #2c414c;
+  --shadow-menu: 0 12px 32px rgba(0, 0, 0, 0.5);
+  --tip: #3a4854;
+  --warn: #f0b45c;
+  --warn-mark: #e0a040;
+  --crit: #ff9a8f;
+  --ok: #86d3a4;
 }
 
 * {
@@ -215,9 +239,11 @@ a {
   display: flex;
   align-items: center;
   gap: var(--space-5);
+  min-width: 0;
   margin-left: auto;
 }
 .session-who {
+  min-width: 0;
   margin: 0;
   font-size: var(--text-sm);
   line-height: 1.35;
@@ -226,75 +252,36 @@ a {
 .session-who strong {
   font-weight: 600;
 }
+.session-name,
 .session-where {
   display: block;
-  max-width: 24ch;
+  max-width: 26ch;
   overflow: hidden;
-  color: var(--muted);
   white-space: nowrap;
   text-overflow: ellipsis;
 }
+.session-where {
+  color: var(--muted);
+}
 
-/* the picture; the title below it is cut into its lower left */
-.banner {
-  height: 172px;
-  overflow: hidden;
-  background: var(--night);
+/* light or dark */
+.masthead button.theme-button {
+  align-self: center;
+  gap: 7px;
+  min-height: 38px;
+  padding: 0;
+  font-size: var(--text-sm);
 }
-.banner--tall {
-  height: 380px;
-}
-.art {
-  display: block;
-  width: 100%;
-  height: 100%;
-}
-.art path,
-.art line {
-  fill: none;
-  stroke-width: 1;
-  vector-effect: non-scaling-stroke;
-}
-.art .art-grid {
-  stroke: rgba(211, 217, 212, 0.09);
-}
-.art .art-limit {
-  stroke: rgba(211, 217, 212, 0.5);
-}
-.art .art-steady {
-  stroke: var(--haze);
-  stroke-opacity: 0.7;
-}
-.art .art-trace {
-  stroke: #ffffff;
-  stroke-width: 2.5;
-  stroke-linejoin: round;
-}
-.art .art-breach {
-  fill: var(--teal);
+.signin .theme-button {
+  margin-left: auto;
 }
 
 .content {
   flex: 1;
   padding-bottom: 96px;
 }
-.view-head,
-.signin-lead {
-  position: relative;
-  width: calc(100% - 120px);
-  margin-top: -52px;
-  padding: 36px var(--space-6) 36px 0;
-  background: var(--paper);
-}
-.view-head::before,
-.signin-lead::before {
-  content: "";
-  position: absolute;
-  top: 0;
-  right: calc(100% - 1px);
-  width: 100vw;
-  height: 60px;
-  background: var(--paper);
+.view-head {
+  padding: var(--space-7) 0 36px;
 }
 .view-head h2 {
   font-size: 54px;
@@ -363,7 +350,7 @@ button.secondary:disabled {
   color: var(--muted);
 }
 button.danger {
-  background-color: var(--crit);
+  background-color: var(--danger);
   color: #ffffff;
 }
 button.danger:hover:not(:disabled) {
@@ -892,7 +879,7 @@ details.card:not([open]) > summary::after {
   stroke-width: 1;
 }
 .readout-box {
-  fill: var(--slate);
+  fill: var(--tip);
 }
 .readout-value {
   fill: #ffffff;
@@ -989,7 +976,7 @@ caption {
 }
 .jobs button,
 .jobs td[data-label="Progress"],
-.jobs td[data-label="Created (UTC)"] {
+.jobs td[data-label="Created (IST)"] {
   white-space: nowrap;
 }
 .jobs td[data-label="Actions"] button + button {
@@ -1202,7 +1189,7 @@ caption {
 /* ---------- sign-in ---------- */
 
 .signin-lead {
-  padding-bottom: 72px;
+  padding: 104px 0 96px;
 }
 .signin-lead h1 {
   max-width: 31ch;
@@ -1224,7 +1211,7 @@ caption {
 }
 .pillars {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: var(--space-6);
   margin-top: 36px;
 }
@@ -1278,6 +1265,23 @@ caption {
   .session-where {
     display: none;
   }
+  /* only the picture of the light/dark button; its words stay for screen readers */
+  .session .theme-button {
+    width: 38px;
+  }
+  .session .theme-button span {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+  }
+}
+/* the header is one row and just fits */
+@media (min-width: 1000px) and (max-width: 1100px) {
+  .session-who {
+    display: none;
+  }
 }
 @media (max-width: 999px) {
   :root {
@@ -1306,14 +1310,11 @@ caption {
   .signin .masthead-row {
     min-height: 68px;
   }
-  .banner {
-    height: 140px;
-  }
-  .banner--tall {
-    height: 280px;
-  }
   .view-head h2 {
     font-size: 44px;
+  }
+  .signin-lead {
+    padding: 72px 0;
   }
   .signin-lead h1 {
     font-size: 48px;
@@ -1324,12 +1325,8 @@ caption {
   }
 }
 @media (max-width: 760px) {
-  .view-head,
-  .signin-lead {
-    width: calc(100% - 56px);
-  }
   .pillars {
-    grid-template-columns: 1fr;
+    grid-template-columns: 1fr 1fr;
   }
 }
 /* Narrow screens: fields under each other, each job a stacked card. */
@@ -1368,6 +1365,12 @@ caption {
   .download form > button,
   .form-actions > a {
     width: 100%;
+  }
+  .pillars {
+    grid-template-columns: 1fr;
+  }
+  .view-head {
+    padding: 36px 0 28px;
   }
   .view-head h2 {
     font-size: 38px;

@@ -14,6 +14,7 @@ import {
   valueText,
   type AlertPages,
 } from "../lib/alerts";
+import { metricName } from "../lib/query";
 import { canEdit, isUuid } from "../lib/reprocess";
 import { Arrow } from "./Icons";
 import { MultiSelect } from "./MultiSelect";
@@ -24,6 +25,8 @@ interface Props {
   role: string | undefined;
   /** The shared version ID; used only when "this version only" is ticked. */
   versionId: string;
+  /** The names of the models, once loaded. */
+  models: readonly { id: string; name: string }[] | null;
   /** Opens the Repair view for an alert's version (Task 43). */
   onRepair: (ids: { modelId: string; versionId: string }) => void;
   onUnauthorized?: () => void;
@@ -37,7 +40,7 @@ type Msg = { kind: "alert" | "status"; text: string } | null;
  * from the server is rendered as text. The server enforces RBAC; the view
  * only hides what it would refuse.
  */
-export function AlertsView({ token, role, versionId, onRepair, onUnauthorized }: Props) {
+export function AlertsView({ token, role, versionId, models, onRepair, onUnauthorized }: Props) {
   const editable = canEdit(role);
   const [statuses, setStatuses] = useState<Alert["status"][]>([]);
   const [severities, setSeverities] = useState<Alert["severity"][]>([]);
@@ -123,31 +126,30 @@ export function AlertsView({ token, role, versionId, onRepair, onUnauthorized }:
         <MultiSelect label="Severity" all="All severities" choices={SEVERITY_CHOICES} value={severities} onChange={setSeverities} />
         <label className="inline">
           <input type="checkbox" checked={thisVersion} disabled={!isUuid(versionId)} onChange={(e) => setThisVersion(e.target.checked)} />
-          Only the model version above
+          Selected version only
         </label>
         <button type="submit" disabled={loading}>
           {loading ? "Loading…" : "Load alerts"}
           <Arrow />
         </button>
       </form>
-      {!editable && <p className="note">Your role can view alerts but not acknowledge or resolve them.</p>}
+      {!editable && <p className="note">Your role permits viewing alerts only.</p>}
       {msg && (
         <p role={msg.kind} className={msg.kind === "alert" ? "status error" : "status"}>
           {msg.text}
         </p>
       )}
-      {alerts === null && !msg && <p className="note">Choose filters, then Load alerts.</p>}
-      {alerts !== null && alerts.length === 0 && <p className="note">No alerts match these filters.</p>}
+      {alerts !== null && alerts.length === 0 && <p className="note">No alerts found.</p>}
       {alerts !== null && alerts.length > 0 && <AlertsSummary alerts={alerts} />}
       {alerts !== null && alerts.length > 0 && (
         <table className="jobs alerts-table">
-          <caption>Alerts, newest first</caption>
+          <caption className="visually-hidden">Alerts, newest first</caption>
           <thead>
             <tr>
               <th scope="col">Status</th>
-              <th scope="col">Feature · metric</th>
+              <th scope="col">Input</th>
               <th scope="col">Last value</th>
-              <th scope="col">Triggered (UTC)</th>
+              <th scope="col">Triggered (IST)</th>
               <th scope="col">Actions</th>
             </tr>
           </thead>
@@ -156,11 +158,11 @@ export function AlertsView({ token, role, versionId, onRepair, onUnauthorized }:
               <tr key={a.id} className={`alert alert--${a.status} alert--${a.severity}`} data-testid="alert-row">
                 <td data-label="Status">
                   <span className="job-status">{STATUS_TEXT[a.status]}</span>
-                  <span className="job-reason">{a.severity}</span>
+                  <span className="job-reason">{SEVERITY_CHOICES.find((c) => c.value === a.severity)?.label ?? a.severity}</span>
                 </td>
-                <td data-label="Feature · metric">
-                  {a.feature_name} · {a.metric_type}
-                  <span className="job-reason num">version {a.model_version_id.slice(0, 8)}…</span>
+                <td data-label="Input">
+                  {a.feature_name}, {metricName(a.metric_type)}
+                  <span className="job-reason">{models?.find((m) => m.id === a.model_id)?.name ?? `Model ${a.model_id.slice(0, 8)}`}</span>
                 </td>
                 <td data-label="Last value" className="num">
                   {valueText(a)}
@@ -168,23 +170,23 @@ export function AlertsView({ token, role, versionId, onRepair, onUnauthorized }:
                     {a.breach_count} {a.breach_count === 1 ? "breach" : "breaches"}
                   </span>
                 </td>
-                <td data-label="Triggered (UTC)" className="num">
+                <td data-label="Triggered (IST)" className="num">
                   {timeText(a.triggered_at)}
-                  {a.resolved_at && <span className="job-reason">resolved {timeText(a.resolved_at)}</span>}
+                  {a.resolved_at && <span className="job-reason">Resolved {timeText(a.resolved_at)}</span>}
                 </td>
                 <td data-label="Actions">
                   {editable && canAcknowledge(a) && (
-                    <button type="button" className="secondary" disabled={busy === a.id} onClick={() => void change(a, "acknowledged")} aria-label={`Acknowledge alert on ${a.feature_name} ${a.metric_type}`}>
+                    <button type="button" className="secondary" disabled={busy === a.id} onClick={() => void change(a, "acknowledged")} aria-label={`Acknowledge alert on ${a.feature_name}, ${metricName(a.metric_type)}`}>
                       Acknowledge
                     </button>
                   )}
                   {editable && canResolve(a) && (
-                    <button type="button" className="secondary" disabled={busy === a.id} onClick={() => void change(a, "resolved")} aria-label={`Resolve alert on ${a.feature_name} ${a.metric_type}`}>
+                    <button type="button" className="secondary" disabled={busy === a.id} onClick={() => void change(a, "resolved")} aria-label={`Resolve alert on ${a.feature_name}, ${metricName(a.metric_type)}`}>
                       Resolve
                     </button>
                   )}
                   {editable && a.status !== "resolved" && (
-                    <button type="button" className="text-button" onClick={() => onRepair({ modelId: a.model_id, versionId: a.model_version_id })} aria-label={`Repair the model of the alert on ${a.feature_name} ${a.metric_type}`}>
+                    <button type="button" className="text-button" onClick={() => onRepair({ modelId: a.model_id, versionId: a.model_version_id })} aria-label={`Repair the model of the alert on ${a.feature_name}, ${metricName(a.metric_type)}`}>
                       Repair
                     </button>
                   )}
@@ -214,8 +216,7 @@ function AlertsSummary({ alerts }: { alerts: Alert[] }) {
           {i > 0 && ", "}
           <b>{n}</b> {STATUS_TEXT[s].toLowerCase()}
         </span>
-      ))}{" "}
-      on screen
+      ))}
     </p>
   );
 }

@@ -43,14 +43,16 @@ take `*.localhost` for this computer; inside the demo's network it is an alias
 of the Keycloak container.
 
 **D5 — sample data (L5, L6):** all of it is invented and says so. In this order:
-the normal data (one hour, two days back) goes into the queue; when the archive
+the normal data (one hour, nine days back) goes into the queue; when the archive
 holds it, a static baseline is made from it and checked for the full number of
-rows; then one earlier day of predictions goes into the queue; only then does
-the stream worker start for the first time, so it computes that day's 288
-windows itself. After that the seeder sends about 200 predictions every five
+rows; then the earlier predictions go into the queue: an hour of each of seven
+days, so that the model can be repaired (ADR-0035), and one full day. Only then does
+the stream worker start for the first time, so it computes all their windows
+itself. After that the seeder sends about 200 predictions every five
 minutes through the gateway with its API key. For six hours before the first
 start the amounts, the kinds of shop and the share of cards present change; the
-account's age does not. One alert rule watches the amounts (PSI above 0.2).
+account's age does not. After the normal data there is also a kind of fraud the
+model does not know, which a repair can learn. One alert rule watches the amounts (PSI above 0.2).
 
 **D6 — repeatable:** fixed identifiers and a record of finished steps (schema
 `fddp_demo`, read by no service) let every start run the set-up again without

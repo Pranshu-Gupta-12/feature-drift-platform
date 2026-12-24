@@ -30,12 +30,12 @@ describe("app shell (signed in)", () => {
     expect(screen.getByRole("tab", { name: "Reprocess jobs" }).getAttribute("aria-selected")).toBe("true");
   });
 
-  it("the header names every view, and the picture under it is hidden from screen readers", async () => {
+  it("the header names every view; the page shows no picture, only the header's own icon", async () => {
     const { container } = render(<App />);
     await screen.findByTestId("session-bar");
     expect(screen.getByRole("heading", { level: 1, name: "Feature Drift" })).toBeTruthy();
     expect(screen.getAllByRole("tab").map((t) => t.textContent)).toEqual(["Models", "Drift", "Accuracy", "Repair", "Reprocess jobs", "Alerts"]);
-    expect(container.querySelector("svg.art")!.getAttribute("aria-hidden")).toBe("true");
+    for (const svg of Array.from(container.querySelectorAll("svg"))) expect(svg.getAttribute("class")).toBe("icon");
   });
 
   it("chart values keep four significant digits", () => {
@@ -47,14 +47,14 @@ describe("app shell (signed in)", () => {
 });
 
 describe("sign-in screen", () => {
-  it("signed out: says what the product is for, Sign in and Create account links (Task 39E), decorative art hidden from screen readers, no app", async () => {
+  it("signed out: says what the product is for, Sign in and Create account links (Task 39E), no picture, no app", async () => {
     vi.stubGlobal("fetch", vi.fn(async () => json({ error: "not signed in" }, 401)));
     const { container } = render(<App navigate={vi.fn()} />);
     const link = await screen.findByRole("link", { name: "Sign in" });
     expect(link.getAttribute("href")).toBe("/auth/login");
     expect(screen.getByRole("link", { name: "Create account" }).getAttribute("href")).toBe("/auth/register");
-    expect(screen.getByRole("heading", { level: 1, name: /Know when your model/ })).toBeTruthy();
-    expect(container.querySelector("svg.art")!.getAttribute("aria-hidden")).toBe("true");
+    expect(screen.getByRole("heading", { level: 1, name: /Get notified when your model's data changes/ })).toBeTruthy();
+    for (const svg of Array.from(container.querySelectorAll("svg"))) expect(svg.getAttribute("class")).toBe("icon");
     expect(screen.queryByRole("tablist")).toBeNull();
     expect(screen.queryByTestId("signin-reason")).toBeNull();
   });
@@ -63,7 +63,7 @@ describe("sign-in screen", () => {
     vi.stubGlobal("fetch", vi.fn(async () => json({ error: "not signed in" }, 401)));
     for (const [search, text] of [
       ["?signin=verify-email", /verify your e-mail address/],
-      ["?signin=no-access", /no workspace it can use/],
+      ["?signin=no-access", /no active workspace/],
     ] as const) {
       window.history.replaceState(null, "", "/" + search);
       const { unmount } = render(<App navigate={vi.fn()} />);

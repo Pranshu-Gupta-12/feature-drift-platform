@@ -46,9 +46,9 @@ describe("Task 39D: accuracy helpers", () => {
   });
 
   it("explains an empty answer and one with only label counts", () => {
-    expect(accuracyNote([], initialAccuracyForm)).toContain("at least 30 predictions a day");
+    expect(accuracyNote([], initialAccuracyForm)).toContain("30 correct answers per day");
     expect(accuracyNote([], { ...initialAccuracyForm, changes: true })).toContain("14 days");
-    expect(accuracyNote([s("a", "label_count")], initialAccuracyForm)).toContain("at least 30");
+    expect(accuracyNote([s("a", "label_count")], initialAccuracyForm)).toContain("30 per day");
     expect(accuracyNote([s("a", "accuracy")], initialAccuracyForm)).toBeNull();
   });
 
@@ -60,7 +60,7 @@ describe("Task 39D: accuracy helpers", () => {
 
   it("label counts alone are only explained when more was asked for", () => {
     expect(accuracyNote([s("a", "label_count")], { ...initialAccuracyForm, measures: ["label_count"] })).toBeNull();
-    expect(accuracyNote([s("a", "label_count")], { ...initialAccuracyForm, measures: ["label_count", "auc"] })).toContain("at least 30");
+    expect(accuracyNote([s("a", "label_count")], { ...initialAccuracyForm, measures: ["label_count", "auc"] })).toContain("30 per day");
   });
 
   it("a marked value is always inside the chart and does not change the peak", () => {

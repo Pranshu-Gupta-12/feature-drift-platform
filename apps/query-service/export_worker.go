@@ -15,6 +15,10 @@ import (
 // exportHeader is the file's first line; its columns never change order.
 var exportHeader = []string{"model_version_id", "resolution", "window_start", "window_end", "feature_name", "metric_type", "value", "sample_count"}
 
+// exportZone: the file gives times as the dashboard does, in Indian Standard
+// Time, each with its offset (+05:30).
+var exportZone = time.FixedZone("IST", 5*3600+30*60)
+
 var errTooManyRows = errors.New("query-service: export has too many rows")
 
 // exportWorker writes the files of drift_exports (Task 39C, ADR-0031): one
@@ -101,7 +105,7 @@ func (w *exportWorker) build(ctx context.Context, t *exportTask) ([]byte, int, e
 		}
 		return out.Write([]string{
 			m.ModelVersionID, t.Resolution,
-			m.WindowStart.UTC().Format(time.RFC3339), m.WindowEnd.UTC().Format(time.RFC3339),
+			m.WindowStart.In(exportZone).Format(time.RFC3339), m.WindowEnd.In(exportZone).Format(time.RFC3339),
 			spreadsheetText(m.FeatureName), m.MetricType,
 			strconv.FormatFloat(m.Value, 'g', -1, 64), strconv.FormatInt(m.SampleCount, 10),
 		})

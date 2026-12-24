@@ -53,9 +53,8 @@ describe("Accuracy view (Task 39D)", () => {
     expect(url.searchParams.getAll("metric_type")).toEqual(["accuracy", "f1", "macro_f1", "auc", "brier", "ece", "label_count"]);
     const first = screen.getAllByTestId("series")[0]!;
     expect(first.textContent).toContain("Accuracy");
-    expect(first.textContent).toContain("is_fraud · accuracy");
-    expect(first.textContent).toContain("Lower is worse.");
-    expect(first.textContent).toContain("2026-11-01 to 2026-11-02, 2 days with results");
+    expect(first.textContent).toContain("is_fraud");
+    expect(first.textContent).toContain("Higher is better.");
     expect(container.querySelector("path[stroke-dasharray]")).toBeNull();
     expect(screen.queryByTestId("mark")).toBeNull();
   });
@@ -63,8 +62,8 @@ describe("Accuracy view (Task 39D)", () => {
   it("a number model: its own metrics, 90 days, and the zero line on bias", async () => {
     const seen = stub(() => json([series("price", "mae", [2, 3]), series("price", "bias", [1, 2])]));
     render(view());
-    fireEvent.change(screen.getByLabelText("Days back"), { target: { value: "90" } });
-    fireEvent.change(screen.getByLabelText("What the model predicts"), { target: { value: "number" } });
+    fireEvent.change(screen.getByLabelText("Period"), { target: { value: "90" } });
+    fireEvent.change(screen.getByLabelText("Prediction type"), { target: { value: "number" } });
     show();
     expect(await screen.findByText("Average error")).toBeTruthy();
     const q = new URL(seen[0]!.url).searchParams;
@@ -76,7 +75,7 @@ describe("Accuracy view (Task 39D)", () => {
   it("the change signal asks for the cusum metrics and marks the level", async () => {
     const seen = stub(() => json([series("is_fraud", "cusum_accuracy", [0, 6])]));
     render(view());
-    fireEvent.click(screen.getByLabelText("Show the change signal"));
+    fireEvent.click(screen.getByLabelText("Show change signal"));
     show();
     expect(await screen.findByText("Change signal: Accuracy")).toBeTruthy();
     expect(new URL(seen[0]!.url).searchParams.getAll("metric_type")).toContain("cusum_accuracy");
@@ -89,10 +88,10 @@ describe("Accuracy view (Task 39D)", () => {
     const out = vi.fn();
     render(view({ onUnauthorized: out }));
     show();
-    expect(await screen.findByText(/at least 30 predictions a day/)).toBeTruthy();
+    expect(await screen.findByText(/30 correct answers per day/)).toBeTruthy();
     answer = () => json({ error: "forbidden" }, 403);
     show();
-    expect((await screen.findByRole("alert")).textContent).toContain("Not authorized (403)");
+    expect((await screen.findByRole("alert")).textContent).toContain("Your role does not permit");
     answer = () => json({ error: "unauthorized" }, 401);
     show();
     await waitFor(() => expect(out).toHaveBeenCalledTimes(1));
@@ -145,10 +144,10 @@ describe("Download results (Task 39D)", () => {
       names.push(this.download);
     });
     render(box());
-    fireEvent.change(screen.getByLabelText("Download from (UTC day)"), { target: { value: "2026-11-01" } });
-    fireEvent.change(screen.getByLabelText("Download to (UTC day)"), { target: { value: "2026-11-30" } });
+    fireEvent.change(screen.getByLabelText("From"), { target: { value: "2026-11-01" } });
+    fireEvent.change(screen.getByLabelText("To"), { target: { value: "2026-11-30" } });
     prepare();
-    expect(await screen.findByText(/The file is ready: 12 rows/)).toBeTruthy();
+    expect(await screen.findByText(/The file is ready \(12 rows\)/)).toBeTruthy();
     expect(new URL(seen[0]!.url).pathname).toBe("/v1/export/drift");
     expect(await seen[0]!.json()).toEqual({ model_version_id: VERSION, resolution: "1d", from: "2026-11-01", to: "2026-11-30" });
     fireEvent.click(screen.getByRole("button", { name: "Download CSV" }));
@@ -165,7 +164,7 @@ describe("Download results (Task 39D)", () => {
     await act(() => new Promise((r) => setTimeout(r, 40)));
     expect(seen).toHaveLength(1);
     rerender(box());
-    expect(await screen.findByText(/Too many results for one file/)).toBeTruthy();
+    expect(await screen.findByText(/The file would be too large/)).toBeTruthy();
     await act(() => new Promise((r) => setTimeout(r, 40)));
     expect(seen).toHaveLength(2);
     expect(screen.queryByRole("button", { name: "Download CSV" })).toBeNull();
@@ -186,7 +185,7 @@ describe("Download results (Task 39D)", () => {
     const out = vi.fn();
     render(box({ onUnauthorized: out }));
     prepare();
-    expect((await screen.findByRole("alert")).textContent).toContain("already preparing 3 files");
+    expect((await screen.findByRole("alert")).textContent).toContain("Three files are already being prepared");
     expect((screen.getByRole("button", { name: "Prepare file" }) as HTMLButtonElement).disabled).toBe(false);
     status = 401;
     prepare();

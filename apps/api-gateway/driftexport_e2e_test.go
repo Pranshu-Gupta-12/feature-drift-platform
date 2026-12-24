@@ -32,6 +32,9 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
+// The file gives times in Indian Standard Time.
+var ist = time.FixedZone("IST", 5*3600+30*60)
+
 type driftExportE2E struct {
 	*keysE2E
 	tsdb   *pgxpool.Pool
@@ -142,7 +145,7 @@ func (e *driftExportE2E) file(t *testing.T, h map[string]string, j exportJob, te
 		}
 		g := got[n]
 		gv, err := strconv.ParseFloat(g[6], 64)
-		if err != nil || gv != v || strings.Join(g[:6], "|") != strings.Join([]string{version, res, a.UTC().Format(time.RFC3339), b.UTC().Format(time.RFC3339), f, m}, "|") ||
+		if err != nil || gv != v || strings.Join(g[:6], "|") != strings.Join([]string{version, res, a.In(ist).Format(time.RFC3339), b.In(ist).Format(time.RFC3339), f, m}, "|") ||
 			g[7] != strconv.FormatInt(c, 10) {
 			t.Fatalf("row %d: %v, want %s %s %s %v", n+1, g, a, f, m, v)
 		}

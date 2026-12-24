@@ -6,11 +6,11 @@ export type ViewStatus =
   | { kind: "network" };
 
 const STATUS_TEXT: Record<number, string> = {
-  400: "The query was rejected (400).",
-  401: "Not authenticated (401): the token is missing, invalid or expired.",
-  403: "Not authorized (403): your role cannot read drift metrics.",
-  404: "Model version not found (404).",
-  500: "The Query Service failed (500). Try again later.",
+  400: "The request was not accepted.",
+  401: "Your session has expired. Please sign in again.",
+  403: "Your role does not permit viewing these results.",
+  404: "The model version was not found.",
+  500: "The service is currently unavailable. Please try again later.",
 };
 
 /** Status messages; server-provided text is rendered as plain text. */
@@ -27,19 +27,19 @@ export function StatusBanner({ status }: { status: ViewStatus }) {
     case "empty":
       return (
         <p role="status" className="status">
-          No metrics in this window.
+          No results for this period.
         </p>
       );
     case "network":
       return (
         <p role="alert" className="status error">
-          The Query Service could not be reached.
+          The service could not be reached. Please try again.
         </p>
       );
     case "error":
       return (
         <div role="alert" className="status error">
-          <p>{STATUS_TEXT[status.status] ?? `Unexpected response (${status.status}).`}</p>
+          <p>{STATUS_TEXT[status.status] ?? `An unexpected error occurred (${status.status}).`}</p>
           {status.messages.length > 0 && (
             <ul>
               {status.messages.map((m, i) => (

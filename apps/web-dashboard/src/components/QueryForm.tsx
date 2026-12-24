@@ -1,6 +1,6 @@
 import type { FormEvent } from "react";
 import type { MetricType, Resolution } from "../api/client";
-import { chosenFeatures, METRIC_HINTS, METRIC_TYPES, RESOLUTIONS, WINDOW_PRESETS, WINDOW_TEXT, type QueryFormState, type WindowPreset } from "../lib/query";
+import { chosenFeatures, METRIC_HINTS, METRIC_TYPES, metricName, RESOLUTION_TEXT, RESOLUTIONS, WINDOW_PRESETS, WINDOW_TEXT, type QueryFormState, type WindowPreset } from "../lib/query";
 import { Arrow } from "./Icons";
 import { MultiSelect } from "./MultiSelect";
 
@@ -9,13 +9,13 @@ interface Props {
   /** The version's inputs; null when they are not known (IDs typed by hand). */
   featureNames: readonly string[] | null;
   disabled: boolean;
-  /** Task 32: the form shows a reprocess job's results (Time range off, Resolution on). */
+  /** Task 32: the form shows a reprocess job's results (Time range off, Interval on). */
   jobResults: boolean;
   onChange: (form: QueryFormState) => void;
   onSubmit: () => void;
 }
 
-const METRICS = METRIC_TYPES.map((m) => ({ value: m, label: m, hint: METRIC_HINTS[m] }));
+const METRICS = METRIC_TYPES.map((m) => ({ value: m, label: metricName(m), hint: METRIC_HINTS[m] }));
 
 export function QueryForm({ form, featureNames, disabled, jobResults, onChange, onSubmit }: Props) {
   const submit = (e: FormEvent) => {
@@ -42,11 +42,11 @@ export function QueryForm({ form, featureNames, disabled, jobResults, onChange, 
       </label>
       {jobResults && (
         <label>
-          Resolution
+          Interval
           <select value={form.resolution} onChange={(e) => onChange({ ...form, resolution: e.target.value as Resolution })} disabled={disabled}>
             {RESOLUTIONS.map((r) => (
               <option key={r} value={r}>
-                {r}
+                {RESOLUTION_TEXT[r] ?? r}
               </option>
             ))}
           </select>
@@ -54,8 +54,8 @@ export function QueryForm({ form, featureNames, disabled, jobResults, onChange, 
       )}
       {names ? (
         <MultiSelect
-          label="Features"
-          all="All features"
+          label="Inputs"
+          all="All inputs"
           choices={names.map((f) => ({ value: f, label: f }))}
           value={chosenFeatures(form.features)}
           disabled={disabled || names.length === 0}
@@ -63,8 +63,8 @@ export function QueryForm({ form, featureNames, disabled, jobResults, onChange, 
         />
       ) : (
         <label>
-          Features (one per line)
-          <textarea placeholder="All features" value={form.features} rows={1} onChange={(e) => onChange({ ...form, features: e.target.value })} disabled={disabled} />
+          Inputs (one per line)
+          <textarea placeholder="All inputs" value={form.features} rows={1} onChange={(e) => onChange({ ...form, features: e.target.value })} disabled={disabled} />
         </label>
       )}
       <MultiSelect<MetricType> label="Measures" all="All measures" choices={METRICS} value={form.metrics} disabled={disabled} onChange={(metrics) => onChange({ ...form, metrics })} />
@@ -72,7 +72,6 @@ export function QueryForm({ form, featureNames, disabled, jobResults, onChange, 
         Show charts
         <Arrow />
       </button>
-      <p className="note">{jobResults ? "The job's results over its days." : "One value every 5 minutes. Charts of the same measure share one scale, so you can compare them."}</p>
     </form>
   );
 }

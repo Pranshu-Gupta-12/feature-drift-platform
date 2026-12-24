@@ -95,21 +95,21 @@ export function DownloadResults({ token, versionId, active, onUnauthorized, poll
   return (
     <section className="download" aria-labelledby={heading}>
       <h3 id={heading}>Download results</h3>
-      <p className="note">A CSV file with every drift and accuracy result of this version. It opens in Excel. Predictions are not included.</p>
+      <p className="note">CSV file, compatible with Excel.</p>
       <form onSubmit={(e) => void prepare(e)} aria-label="Download results">
         <label>
-          Download from (UTC day)
+          From
           <input type="date" value={from} disabled={busy || waiting} onChange={(e) => setFrom(e.target.value)} />
         </label>
         <label>
-          Download to (UTC day)
+          To
           <input type="date" value={to} disabled={busy || waiting} onChange={(e) => setTo(e.target.value)} />
         </label>
         <label>
-          One row per
+          Detail
           <select value={resolution} disabled={busy || waiting} onChange={(e) => setResolution(e.target.value as ExportResolution)}>
-            <option value="1d">day (with accuracy)</option>
-            <option value="1h">hour (drift only, last 90 days)</option>
+            <option value="1d">Daily (with accuracy)</option>
+            <option value="1h">Hourly (last 90 days)</option>
           </select>
         </label>
         <button type="submit" className="secondary" disabled={busy || waiting || problem !== null}>
@@ -125,7 +125,8 @@ export function DownloadResults({ token, versionId, active, onUnauthorized, poll
       {job && (
         <div className="status">
           <p role="status">
-            {exportStateText(job.job)} <span className="note num">Version {job.versionId.slice(0, 8)}…</span>
+            {exportStateText(job.job)}
+            {job.versionId !== versionId && <span className="note"> It belongs to the previously selected version.</span>}
           </p>
           {job.job.status === "completed" && (job.job.row_count ?? 0) > 0 && (
             <button type="button" disabled={busy} onClick={() => void download()}>

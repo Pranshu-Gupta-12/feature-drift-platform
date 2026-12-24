@@ -30,10 +30,10 @@ export interface UploadApi {
 
 export type Step = "sending" | "checking" | "saving" | "learning";
 export const STEP_TEXT: Record<Step, string> = {
-  sending: "Sending the file…",
-  checking: "Checking the rows…",
-  saving: "Rows accepted. Waiting about a minute until they are saved…",
-  learning: "Working out what normal looks like…",
+  sending: "Uploading the file…",
+  checking: "Validating the rows…",
+  saving: "Saving the rows. This takes about one minute…",
+  learning: "Preparing the baseline…",
 };
 
 export type Outcome =
@@ -58,27 +58,27 @@ const sleepFor = (ms: number, signal: AbortSignal) =>
 export const fileFormat = (name: string): UploadFormat | null => (/\.csv$/i.test(name) ? "csv" : /\.parquet$/i.test(name) ? "parquet" : null);
 
 const JOB_ERROR: Record<string, string> = {
-  unreadable_file: "The file could not be read. Save it again as CSV (UTF-8) or Parquet.",
-  invalid_columns: "The columns do not match this version. Compare them with the header line above.",
-  too_many_rows: "The file has too many rows. Split it into smaller files.",
-  model_version_unavailable: "This version no longer accepts data.",
+  unreadable_file: "The file could not be read. Please save it as CSV (UTF-8) or Parquet.",
+  invalid_columns: "The columns do not match this version. Please check the header line above.",
+  too_many_rows: "The file has too many rows. Please split it into smaller files.",
+  model_version_unavailable: "This version does not accept data.",
 };
 
 function errorText(r: { kind: "error"; status: number; messages: string[] } | { kind: "network" }): string {
-  if (r.kind === "network") return "The service could not be reached. Try again.";
+  if (r.kind === "network") return "The service could not be reached. Please try again.";
   switch (r.status) {
     case 400:
-      return `The file was not accepted: ${r.messages.join("; ") || "the request was rejected (400)"}.`;
+      return r.messages.length > 0 ? `The file was not accepted: ${r.messages.join("; ")}.` : "The file was not accepted.";
     case 403:
-      return "Your role cannot upload files.";
+      return "Your role does not permit uploading files.";
     case 404:
-      return "This version was not found.";
+      return "The version was not found.";
     case 429:
-      return "Too many files are still being processed. Wait for one to finish.";
+      return "Too many files are being processed. Please wait for one to finish.";
     case 503:
-      return "File uploads are not switched on here, or are unavailable. Try again later.";
+      return "File uploads are currently unavailable. Please try again later.";
     default:
-      return "The service could not be reached. Try again.";
+      return "The service could not be reached. Please try again.";
   }
 }
 
@@ -106,7 +106,7 @@ export async function runUpload(api: UploadApi, file: File, normal: boolean, run
     signedOut(r) ? { kind: "signed-out" } : { kind: "failed", text: r.kind === "ok" ? "" : errorText(r), job };
 
   const format = fileFormat(file.name);
-  if (!format) return { kind: "failed", text: "Choose a .csv or .parquet file." };
+  if (!format) return { kind: "failed", text: "Select a .csv or .parquet file." };
   if (file.size === 0) return { kind: "failed", text: "The file is empty." };
 
   run.onStep("sending");
@@ -116,7 +116,7 @@ export async function runUpload(api: UploadApi, file: File, normal: boolean, run
   const put = await api.put(link.data.upload_url, file);
   if (run.signal.aborted) return { kind: "stopped" };
   if (put.kind !== "ok") {
-    return { kind: "failed", text: put.kind === "refused" ? `The storage refused the file (${put.status}). Try again.` : "The file could not be sent to the storage. Try again; if it keeps failing, tell your administrator." };
+    return { kind: "failed", text: put.kind === "refused" ? `The file was not accepted by the storage (${put.status}). Please try again.` : "The file could not be uploaded. Please try again or contact your administrator." };
   }
   const reg = await api.register(link.data.pointer);
   if (reg.kind !== "ok") return failed(reg);
@@ -135,11 +135,11 @@ export async function runUpload(api: UploadApi, file: File, normal: boolean, run
     } else if (!passing(r) || ++misses >= MAX_MISSES) return failed(r, job);
   }
   if (job.status === "failed") {
-    return { kind: "failed", text: JOB_ERROR[job.error_code ?? ""] ?? "The file could not be processed. Upload it again.", job };
+    return { kind: "failed", text: JOB_ERROR[job.error_code ?? ""] ?? "The file could not be processed. Please upload it again.", job };
   }
-  if (job.rows_accepted === 0) return { kind: "failed", text: "No row could be used.", job };
+  if (job.rows_accepted === 0) return { kind: "failed", text: "No rows were accepted.", job };
   if (!normal) return { kind: "done", job };
-  if (!job.archive_prefix) return { kind: "failed", text: "The rows were accepted, but the place they are saved in is not known.", job };
+  if (!job.archive_prefix) return { kind: "failed", text: "The rows were accepted, but the baseline could not be prepared.", job };
   return learn(api, job, job.archive_prefix, run, sleep, failed);
 }
 
@@ -165,7 +165,7 @@ async function learn(
     }
     let b = made.data;
     for (let polls = 0; b.stats_status === "pending"; polls++) {
-      if (polls >= MAX_BASELINE_POLLS) return { kind: "failed", text: "This is taking longer than usual. Reload the page later to see whether the normal data is ready.", job };
+      if (polls >= MAX_BASELINE_POLLS) return { kind: "failed", text: "This is taking longer than usual. Please check this page again later.", job };
       await sleep(POLL_MS, run.signal);
       if (run.signal.aborted) return { kind: "stopped" };
       const r = await api.baseline(b.id);
@@ -176,8 +176,8 @@ async function learn(
       const n = rowsUsed(b);
       if (n === null || n >= want) return { kind: "done", job };
     } else if (!NOT_ARCHIVED.includes(b.stats_error ?? "")) {
-      return { kind: "failed", text: `Normal could not be worked out from this file: ${b.stats_error ?? "unknown reason"}.`, job };
+      return { kind: "failed", text: `The baseline could not be prepared: ${b.stats_error ?? "unknown reason"}.`, job };
     }
   }
-  return { kind: "failed", text: "The rows were accepted, but not all of them have been saved yet. Upload the file again in a few minutes.", job };
+  return { kind: "failed", text: "Not all rows have been saved yet. Please upload the file again in a few minutes.", job };
 }

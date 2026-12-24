@@ -85,11 +85,11 @@ describe("chart axes", () => {
       }
   });
 
-  it("round times (UTC); a day's name at midnight; fewer on a narrow chart", () => {
-    const day = series(Array.from({ length: 288 }, () => 0.1)); // from 12:00 on 7 October
-    expect(times(chartGeometry(day, 640))).toEqual(["12:00", "18:00", "8 Oct", "06:00"]);
+  it("round times (IST); a day's name at midnight; fewer on a narrow chart", () => {
+    const day = series(Array.from({ length: 288 }, () => 0.1)); // from 12:00 UTC, 17:30 IST, on 7 October
+    expect(times(chartGeometry(day, 640))).toEqual(["6:00 pm", "8 Oct", "6:00 am", "12:00 pm"]);
     expect(chartGeometry(day, 300).timeTicks.length).toBeLessThanOrEqual(3);
-    expect(times(chartGeometry(series([1])))).toEqual(["12:00"]);
+    expect(times(chartGeometry(series([1])))).toEqual(["5:30 pm"]);
   });
 
   it("charts of one measure share one scale", () => {
@@ -108,6 +108,7 @@ describe("chart axes", () => {
 describe("series identity", () => {
   it("distinguishes stream and batch series of the same feature and metric", () => {
     expect(seriesKey(series([1], "stream"))).not.toBe(seriesKey(series([1], "batch")));
-    expect(seriesLabel(series([1], "batch"))).toBe("age · psi · batch");
+    expect(seriesLabel(series([1], "batch"))).toBe("age, PSI (recalculated)");
+    expect(seriesLabel({ ...series([1], "batch"), metric_type: "accuracy" })).toBe("age, Accuracy"); // always a batch result
   });
 });

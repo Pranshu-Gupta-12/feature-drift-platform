@@ -27,6 +27,8 @@ if [ ! -s "$KEYS/all" ]; then
   } > "$KEYS/all.new"
   mv "$KEYS/all.new" "$KEYS/all"
 fi
+# An installation made before Task 42 has no HEALTH key yet.
+grep -q '^HEALTH=' "$KEYS/all" || echo "HEALTH=$(random_key)" >> "$KEYS/all"
 # shellcheck disable=SC1091
 . "$KEYS/all"
 
@@ -41,9 +43,13 @@ give gateway.env <<EOF
 export SESSION_KEYS='demo:$SESSION'
 export ASSERTION_KEYS='demo:$ASSERTION'
 export ACCOUNTS_TOKEN='$ACCOUNTS'
+export HEALTH_TOKEN='$HEALTH'
 EOF
 give accounts.env <<EOF
 export INTERNAL_TOKEN='$ACCOUNTS'
+EOF
+give health.env <<EOF
+export INTERNAL_TOKEN='$HEALTH'
 EOF
 give notifications.env <<EOF
 export NOTIFICATION_SECRET_KEYS='demo:$NOTIFICATION'

@@ -109,6 +109,9 @@ func run() error {
 		if cfg.Login.AccountsURL != "" {
 			log.Printf("api-gateway: accounts sign-in lookup on (Task 34)")
 		}
+		if cfg.Login.HealthURL != "" {
+			log.Printf("api-gateway: Health page on for %d operator(s) (Task 42)", len(cfg.Login.OperatorEmails))
+		}
 	}
 
 	srv := &http.Server{

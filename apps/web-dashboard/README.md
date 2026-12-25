@@ -97,6 +97,14 @@ calls are exactly forty-four generated operations. Task 46
 ([ADR-0038](../../docs/architecture/ADR-0038-python-library.md)) adds an example for
 the Python library next to the `curl` one.
 
+**Task 42 (Health,
+[ADR-0040](../../docs/architecture/ADR-0040-health-page.md)).** A view for the operator,
+the person who runs the platform; the gateway's session answer says who that is, and
+nobody else sees it. It shows whether everything is working, or the warnings, two graphs
+of the last 24 hours and the background programs, and asks again every 30 seconds
+through the gateway's `/auth/operator/health` (`src/api/session.ts`), which is not part
+of the `/v1` contract.
+
 ## Stack
 
 - React 19, TypeScript (`strict`), Vite; Vitest + Testing Library +
@@ -131,7 +139,7 @@ the Python library next to the `curl` one.
   (as text) with **Sign out** (POST `/auth/logout`, then the identity
   provider's end-session URL, only if it is an http(s) URL). `/v1` calls carry
   the gateway's `HttpOnly` session cookie and **no** `Authorization` header;
-  the dashboard never sees a token. A 401 returns to Sign in. The two `/auth`
+  the dashboard never sees a token. A 401 returns to Sign in. The three `/auth`
   requests (`src/api/session.ts`) and the file upload (`src/api/upload.ts`,
   Task 39E) are the only hand-written HTTP calls; the source guards allow
   exactly those.

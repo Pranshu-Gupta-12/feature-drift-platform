@@ -77,7 +77,7 @@ CSV or Parquet, by default at most 100 MB and 1,000,000 rows. The columns are na
 
 ## Good to know
 
-- By default the site takes about 50 predictions a second per API key. The library
+- By default the site takes about 200 predictions a second per API key. The library
   waits when it is asked to; for more, upload files.
 - A request is tried again for 30 seconds (`retry_for`). If the connection breaks after
   the site stored a prediction but before it answered, that prediction is counted

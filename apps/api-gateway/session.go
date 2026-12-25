@@ -135,6 +135,7 @@ type sessionData struct {
 	Subject   string    `json:"sub"`
 	TenantID  string    `json:"tenant_id"`
 	Role      string    `json:"role"`
+	Email     string    `json:"email,omitempty"` // verified at sign-in (Task 42)
 	Access    string    `json:"access"`
 	Refresh   string    `json:"refresh"`
 	IDToken   string    `json:"id_token"`

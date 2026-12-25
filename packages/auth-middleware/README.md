@@ -12,8 +12,7 @@ management; since Task 24 the API Gateway's auth service has them
 (JWTs for human-user sessions, API keys for machine-to-machine
 ingestion) and resolving the authenticated principal's tenant/scopes for
 downstream handlers, so no service re-implements authentication
-independently. Used by `apps/api-gateway` and any service that accepts
-direct external traffic (still unbuilt — see "What's deferred").
+independently. Used by `apps/api-gateway` and the services behind it.
 
 ## What's here
 
@@ -263,10 +262,9 @@ shared test vector), and the services' side:
   keep using it themselves. Since **Task 24** (ADR-0014) the gateway's browser
   login checks every session access token with the same `OIDCAuthenticator`.
 - **API-key issuance/rotation/management endpoints** (`POST
-  /v1/api-keys`, etc.) — this package validates already-issued keys; it
-  does not implement the management API. `GenerateKey()`/`HashKey()`
-  are reusable utilities for a future issuance endpoint, not endpoints
-  themselves.
+  /v1/api-keys`, etc.) — this package validates already-issued keys. Since
+  **Task 35** `apps/rbac-service` implements the management API and uses
+  `GenerateKey()`/`HashKey()` from here.
 - **OIDC authorization-code flow** — authorization URL generation,
   login UI, callback handling, state/nonce/CSRF, token exchange,
   access-token handling. This package validates already-issued ID

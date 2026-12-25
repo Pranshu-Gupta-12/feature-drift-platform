@@ -18,7 +18,8 @@
 # batch (Accuracy), reprocess jobs, the audit log and usage. The two other
 # compose files of this directory are for development and do not run with it.
 #
-# `run --rm workspace` in place of `up` is the operator's command (Task 40).
+# `run --rm workspace` in place of `up` is the operator's command (Task 40). The
+# demo user is also the platform's operator, who sees the Health page (Task 42).
 #
 # A part with `build` has no `image` name on purpose: with one, Compose looks for
 # that name in the public registry before it builds.
@@ -67,7 +68,7 @@ x-mail: &mail
   SMTP_MESSAGE_ID_DOMAIN: fddp.localhost
 
 x-demo-user: &demo-user
-  DEMO_USER_EMAIL: demo@fddp.localhost
+  DEMO_USER_EMAIL: &operator demo@fddp.localhost
   DEMO_USER_PASSWORD: fddp_demo_local_only
 
 x-after-setup: &after-setup
@@ -247,6 +248,8 @@ services:
       LOGIN_CLIENT_SECRET: fddp_dashboard_local_only
       PUBLIC_ORIGIN: http://localhost:8000
       ACCOUNTS_URL: http://rbac-service:8080
+      HEALTH_URL: http://platform-health:8080
+      OPERATOR_EMAILS: *operator
     volumes: ["demo-keys:/run/fddp-demo:ro"]
     depends_on:
       <<: *after-setup
@@ -408,6 +411,19 @@ services:
       <<: [*postgres, *kafka, *mail]
       POSTGRES_USER: fddp_dispatch
       POSTGRES_PASSWORD: fddp_dispatch_local_only
+    volumes: ["demo-keys:/run/fddp-demo:ro"]
+    depends_on: *after-setup
+
+  platform-health: # checks the parts of this file, for the operator's Health page
+    <<: *long-running
+    build: { context: ../.., dockerfile: workers/platform-health/Dockerfile }
+    command: ["sh", "-c", ". /run/fddp-demo/health.env && exec platform-health"]
+    environment:
+      <<: [*postgres, *kafka, *mail]
+      POSTGRES_USER: fddp_health
+      POSTGRES_PASSWORD: fddp_health_local_only
+      OPERATOR_EMAILS: *operator
+      SITE_URL: http://localhost:8000
     volumes: ["demo-keys:/run/fddp-demo:ro"]
     depends_on: *after-setup
 

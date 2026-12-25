@@ -14,6 +14,7 @@ package main
 //	                     tenant and role claims, active tenant), create the
 //	                     session, set the session cookie, redirect to /
 //	GET  /auth/session   who is signed in (no token is ever returned)
+//	GET  /auth/operator/health  the Health page, for the operator (operator.go)
 //	POST /auth/logout    same-origin only; delete the session, revoke the
 //	                     refresh token, return the provider's end-session URL
 //
@@ -65,6 +66,8 @@ type loginFlow struct {
 	refresh func(ctx context.Context, refreshToken string) (*oauth2.Token, error) // tests may replace
 	// accounts is the Task 34 sign-in lookup (nil: off, Task 24 behaviour).
 	accounts *accountsClient
+	// operator is the Task 42 Health page (nil: off).
+	operator *operatorPage
 }
 
 // providerMetadata is the part of the discovery document go-oidc does not
@@ -106,6 +109,7 @@ func newLoginFlow(ctx context.Context, lc loginConfig, issuer string, access aut
 		now:           store.now,
 		httpc:         httpc,
 		accounts:      newAccountsClient(lc),
+		operator:      newOperatorPage(lc),
 	}
 	l.refresh = l.refreshWithProvider
 	return l, nil
@@ -128,6 +132,8 @@ func (l *loginFlow) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		l.session(w, r)
 	case "/auth/logout":
 		l.logout(w, r)
+	case "/auth/operator/health":
+		l.health(w, r)
 	default:
 		writeError(w, http.StatusNotFound, "not found")
 	}
@@ -218,7 +224,7 @@ func (l *loginFlow) callback(w http.ResponseWriter, r *http.Request) {
 		_ = l.store.delete(r.Context(), old) // never keep a pre-login session (no fixation)
 	}
 	id, err := l.store.create(r.Context(), sessionData{
-		Subject: p.Subject, TenantID: p.TenantID, Role: p.Role,
+		Subject: p.Subject, TenantID: p.TenantID, Role: p.Role, Email: verifiedEmail(idt),
 		Access: tok.AccessToken, Refresh: tok.RefreshToken, IDToken: rawID,
 		AccessExp: l.accessExpiry(tok), Created: l.now(),
 	})
@@ -228,6 +234,16 @@ func (l *loginFlow) callback(w http.ResponseWriter, r *http.Request) {
 	}
 	setCookie(w, sessionCookieName, id, int(l.absTTL/time.Second))
 	http.Redirect(w, r, "/", http.StatusSeeOther)
+}
+
+// verifiedEmail is "" unless the provider says that the address is the
+// person's own.
+func verifiedEmail(idt *oidc.IDToken) string {
+	var c idClaims
+	if err := idt.Claims(&c); err != nil || !c.EmailVerified {
+		return ""
+	}
+	return c.Email
 }
 
 // membership runs the Task 34 sign-in lookup. A person whose e-mail is not
@@ -304,6 +320,7 @@ type sessionInfo struct {
 	TenantID  string    `json:"tenant_id"`
 	Role      string    `json:"role"`
 	ExpiresAt time.Time `json:"expires_at"`
+	Operator  bool      `json:"operator,omitempty"` // may open the Health page (Task 42)
 }
 
 func (l *loginFlow) session(w http.ResponseWriter, r *http.Request) {
@@ -322,7 +339,7 @@ func (l *loginFlow) session(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	w.Header().Set("Content-Type", "application/json")
-	_ = json.NewEncoder(w).Encode(sessionInfo{Subject: d.Subject, TenantID: d.TenantID, Role: d.Role, ExpiresAt: d.Created.Add(l.absTTL).UTC()})
+	_ = json.NewEncoder(w).Encode(sessionInfo{Subject: d.Subject, TenantID: d.TenantID, Role: d.Role, ExpiresAt: d.Created.Add(l.absTTL).UTC(), Operator: l.operator.is(d)})
 }
 
 func (l *loginFlow) logout(w http.ResponseWriter, r *http.Request) {

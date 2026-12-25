@@ -8,9 +8,9 @@ acknowledge and resolve those alerts in a web dashboard. When a model has gone
 bad, it can train a new one and test it against the current one, for a person to
 approve.
 
-**Status:** Tasks 0–41 and 43–46 are complete and verified. Every run of the
+**Status:** Tasks 0–46 are complete and verified. Every run of the
 verification pipeline starts the real stack (PostgreSQL, TimescaleDB, Kafka,
-Redis, MinIO, Temporal, Keycloak, Envoy) and checks **682 requirements; the
+Redis, MinIO, Temporal, Keycloak, Envoy) and checks **700 requirements; the
 latest run passed with 0 failures** — see [How it is tested](#how-it-is-tested).
 It has not been deployed to a production environment.
 
@@ -93,6 +93,9 @@ More, including how to stop and reset it:
 - **Suspend a workspace,** for example after misuse: whoever runs the platform does it
   with a command on the server. Its people and API keys are refused within about 30
   seconds, its data is kept, and it can be resumed.
+- **Watch the platform itself:** a Health page, only for whoever runs the platform, shows
+  whether every background program runs and whether results are on time. Every warning is
+  also e-mailed, once when it begins and once when it is solved.
 - **Audit** every change, from users and from the alert engine; owners filter
   the audit log through the API and export it (by default the last 12 months)
   as a file for a compliance review.
@@ -133,6 +136,7 @@ flowchart LR
     DSP[Dispatch]
     AUD[Audit service<br/>relay · sink · log API<br/>exports]
     USE[Billing service<br/>usage meter · usage API]
+    HLT[Platform health<br/>Health page · warnings]
   end
   PG[(PostgreSQL<br/>row-level security)]
   TS[(TimescaleDB<br/>drift metrics)]
@@ -166,6 +170,10 @@ flowchart LR
   ENVOY --> AUD & USE
   K -->|predictions.raw| USE --> PG
   S3 -. daily size .-> USE
+  K -. waiting work .-> HLT
+  PG -. waiting jobs .-> HLT
+  HLT -->|warnings| EXT
+  AUTH -. Health page .-> HLT
   REG & BAS & ARS & NOTIF & QRY & RBAC --> PG
   QRY --> TS
   QRY -->|CSV exports| S3
@@ -174,7 +182,7 @@ flowchart LR
 The full design is in
 [`docs/architecture/Feature_Drift_Detection_Platform_EDD.md`](docs/architecture/Feature_Drift_Detection_Platform_EDD.md),
 and every significant decision is recorded as an ADR in
-[`docs/architecture/`](docs/architecture/README.md) (ADR-0001 to ADR-0039).
+[`docs/architecture/`](docs/architecture/README.md) (ADR-0001 to ADR-0040).
 
 ## Engineering highlights
 
@@ -219,11 +227,12 @@ and every significant decision is recorded as an ADR in
 | Path | Contents |
 |---|---|
 | `apps/` | API gateway (auth service and Envoy config), ingestion, model registry, baseline, query, alert-rule, notification, audit, billing (usage metering) and accounts (RBAC) services; the web dashboard |
-| `workers/` | archival, stream, batch (also the backfill pool and model repair), baseline-stats, alert engine, notification dispatch |
+| `workers/` | archival, stream, batch (also the backfill pool and model repair), baseline-stats, alert engine, notification dispatch, platform health |
 | `packages/` | database migrations (`db-schema`), API and event contracts (`schema-contracts`), the drift engine, audit, auth middleware, RBAC policy, notification delivery |
 | `sdks/python-sdk/` | the Python library a customer installs next to their model |
 | `docs/architecture/` | the design document (EDD) and ADRs |
 | `tools/local-dev-stack/` | the one-command demo; Docker Compose for the local infrastructure; local Keycloak with sign-up |
+| `tools/load-test/` | the load test and its measured results |
 | `DEVELOPMENT_STATUS.md` | the task-by-task build log |
 
 `packages/common-types`, `packages/observability-sdk`, `sdks/node-sdk`, `sdks/go-sdk` and
@@ -237,7 +246,7 @@ verification pipeline,
 [`fddp-task20-verify`](https://github.com/Pranshu-Gupta-12/fddp-task20-verify)
 ([runs](https://github.com/Pranshu-Gupta-12/fddp-task20-verify/actions)),
 builds this code, starts the real infrastructure and evaluates a checklist of
-**682 requirements** across Tasks 0–41 and 43–46, including end-to-end scenarios such as:
+**700 requirements** across Tasks 0–46, including end-to-end scenarios such as:
 
 - a breach raises an alert, the webhook is notified, a user acknowledges and
   resolves it through the gateway, and the next breach opens a new alert;
@@ -281,6 +290,10 @@ builds this code, starts the real infrastructure and evaluates a checklist of
   uploads a file;
 - in the demo: a suspended workspace's person and API key are refused, other workspaces
   keep working, and after resuming both get in again;
+- in the demo: the operator's Health page shows a stopped program and e-mails the warning,
+  and its return; another person cannot open the page;
+- under load: one busy company does not slow down another, and with the drift worker or
+  Kafka stopped, no accepted prediction is lost and every one is counted;
 - a 200,000-row file uploaded and the worker killed in the middle of it: every
   row arrives, with at most one small block sent twice.
 
@@ -304,12 +317,15 @@ The full end-to-end environment is what the verification pipeline builds.
 
 ## Status and limits
 
-- Verified in CI on real infrastructure; not deployed to production and not
-  load-tested.
+- Verified in CI on real infrastructure; not deployed to production.
+- Load-tested on one GitHub machine that ran everything: it accepted 3,000 predictions
+  a second, 99 of 100 within 0.06 seconds, for 20 seconds. The numbers are in
+  [`tools/load-test/README.md`](tools/load-test/README.md#results); larger set-ups are
+  not measured.
 - The dashboard and downloaded files show Indian Standard Time; the platform
   counts its days in UTC.
 - Placeholders for later phases are listed above (Node and Go
-  libraries, observability); invoices and payments are not built.
+  libraries, an observability SDK); invoices and payments are not built.
 - Migrations carry a "NOT APPROVED FOR DEPLOYMENT" header from development;
   their approval state is recorded in
   [`packages/db-schema/README.md`](packages/db-schema/README.md).

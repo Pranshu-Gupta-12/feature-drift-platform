@@ -1,7 +1,7 @@
 # Feature Drift Detection Platform — Monorepo
 
 > **Build log.** This file is the task-by-task development record
-> (Tasks 0–41 and 43–46), kept as written during development. Some "not yet"
+> (Tasks 0–46), kept as written during development. Some "not yet"
 > items further down were built in later tasks; the current overview is the
 > top-level [README](README.md).
 
@@ -96,7 +96,7 @@ optional `performance_spec` per model version (registry); a nightly
 `ConceptDay` joins labels to predictions and writes daily accuracy, F1, AUC,
 Brier, ECE, macro F1, label counts and their CUSUM statistics, served by the
 drift endpoint at `resolution=1d`. Migrations `0028` and `timeseries/0007`.
-Alerting on concept drift is its own later task. **Complete** (owner,
+Alerts on it came with Task 29. **Complete** (owner,
 2026-12-19); `0028` and `timeseries/0007` are approved for deployment.
 
 **Task 28** (backfill and reprocessing, ADR-0018; EDD Phase 4, part 3):
@@ -291,6 +291,16 @@ log. The two unbuilt web operations for this left the contract, so that no
 sign-in can reach every workspace. Notes that called finished work missing are
 corrected. No migration. **Complete** (owner, 2026-12-25).
 
+**Task 42** (Health page and load tests, ADR-0040): whoever runs the platform sees on
+one page of the site whether it is working: warnings, two graphs and the background
+programs. Every warning is also e-mailed, once when it begins and once when it is
+solved. Nobody else can open the page. A new program, `workers/platform-health`, asks
+the queue and the database; no other service changes. Migration `0043`. A load test
+(`tools/load-test`) measures how much traffic the platform takes and checks that no
+accepted prediction is lost when a program or the queue stops. Not included: following
+one request through every program, central log search, adding servers by itself.
+**Complete** (owner, 2026-12-25).
+
 What exists:
 
 - **Foundations:** CI workflows (`.github/workflows/`), the local dev stack
@@ -304,8 +314,8 @@ What exists:
   (`apps/billing-service`), and the web dashboard (`apps/web-dashboard`).
 - **Workers:** archival (with retention), stream drift computation,
   baseline statistics, the nightly batch with reprocessing and model repair,
-  alert engine and notification dispatch (`workers/*`), on the Python drift
-  engine (`packages/drift-engine`).
+  alert engine, notification dispatch and the health check (`workers/*`), on the
+  Python drift engine (`packages/drift-engine`).
 - **Library:** the Python client library (`sdks/python-sdk`).
 
 Start the local infrastructure (PostgreSQL, TimescaleDB, Kafka, Redis,
@@ -319,7 +329,7 @@ The CI workflows (`.github/workflows/`) are described in
 
 ## Repository Layout
 
-The top level and `apps/` mirror EDD §25 exactly. Below the top level, six
+The top level and `apps/` mirror EDD §25 exactly. Below the top level, eight
 folders were added beyond §25, each recorded where it was decided:
 
 | Folder | Recorded in |
@@ -327,6 +337,8 @@ folders were added beyond §25, each recorded where it was decided:
 | `workers/archival-worker` | [ADR-0002](docs/architecture/ADR-0002-archival-worker.md) (Task 13) |
 | `workers/alert-engine` | [ADR-0008](docs/architecture/ADR-0008-alert-engine.md) (Task 19) |
 | `workers/baseline-stats-worker` | [ADR-0010](docs/architecture/ADR-0010-baseline-stats-worker.md) (r8) |
+| `workers/platform-health` | [ADR-0040](docs/architecture/ADR-0040-health-page.md) (Task 42) |
+| `tools/load-test` | [ADR-0040](docs/architecture/ADR-0040-health-page.md) (Task 42) |
 | `packages/audit` | [ADR-0006](docs/architecture/ADR-0006-platform-audit-capability.md) (Platform Audit Capability) |
 | `packages/notification-delivery` | [ADR-0009](docs/architecture/ADR-0009-notification-service.md) (Task 20); Slack and PagerDuty clients: [ADR-0011](docs/architecture/ADR-0011-slack-pagerduty-channels.md) (Task 21) |
 | `packages/db-schema` | no ADR; the implementation decision in its [README](packages/db-schema/README.md#why-this-location-implementation-decision) (Task 5) |
@@ -339,7 +351,7 @@ fddp-platform/
 ├── sdks/               # Public client SDKs (Python, Node, Go)
 ├── infra/              # Terraform, Kubernetes manifests, CI/CD config
 ├── docs/                # This EDD, ADRs, and future runbooks
-└── tools/               # Schema codegen and the local dev stack (docker-compose, Tasks 3 and 41)
+└── tools/               # Schema codegen, the local dev stack (docker-compose, Tasks 3 and 41) and the load test
 ```
 
 Every subdirectory contains its own `README.md` explaining its specific
@@ -368,8 +380,8 @@ Parts of the design (EDD) that are not built:
 
 - Deployment (`infra/kubernetes`, `infra/terraform`): the platform runs on
   one computer, with the demo or the development stack
-- Metrics and tracing of the platform itself, and load tests
-  (`packages/observability-sdk`)
+- Tracing one request through every program, request metrics of every service and
+  central log search (`packages/observability-sdk`)
 - Invoices (`GET /v1/invoices` answers 501)
 - Before and after histograms of a feature (the distribution endpoint
   answers 501), and the KL and Wasserstein drift scores

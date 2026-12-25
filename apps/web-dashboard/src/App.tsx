@@ -8,6 +8,7 @@ import { AlertsView } from "./components/AlertsView";
 import { ApiKeys } from "./components/ApiKeys";
 import { DriftQuery, type JobRef } from "./components/DriftQuery";
 import { Footer } from "./components/Footer";
+import { HealthView } from "./components/HealthView";
 import { ModelsView } from "./components/ModelsView";
 import { RepairView } from "./components/RepairView";
 import { ReprocessView } from "./components/ReprocessView";
@@ -30,7 +31,8 @@ import { TIME_NOTE } from "./lib/time";
  * adds a third, Alerts; Task 39D (ADR-0032) Accuracy and the results
  * download; Task 39E (ADR-0033) Models, and picking a model by its name;
  * Task 43 (ADR-0035) Repair; Task 44 (ADR-0036) limits and e-mail
- * addresses under Alerts; Task 45 (ADR-0037) Settings: API keys and Team.
+ * addresses under Alerts; Task 45 (ADR-0037) Settings: API keys and Team;
+ * Task 42 (ADR-0040) Health, for the operator of the platform.
  *
  * Authentication: the API Gateway's browser login (Task 24, ADR-0014), in
  * development too (the dev server forwards /auth and /v1 to a gateway or
@@ -71,6 +73,7 @@ function SignedInApp({ navigate }: { navigate: (url: string) => void }) {
     <Workspace
       token=""
       role={session.info.role}
+      operator={session.info.operator}
       topbar={<SessionBar info={session.info} busy={busy} onSignOut={() => void doSignOut()} />}
       onUnauthorized={() => setSession({ kind: "signed-out" })}
     />
@@ -85,11 +88,14 @@ const VIEW_TEXT: Record<View, { title: string; lead: string }> = {
   reprocess: { title: "Reprocess jobs", lead: "Recalculate drift results for earlier dates using a different baseline." },
   alerts: { title: "Alerts", lead: "Review and manage alerts." },
   settings: { title: "Settings", lead: "Manage API keys and team members." },
+  health: { title: "Health", lead: "Check that the platform is working." },
 };
 
 interface WorkspaceProps {
   token: string;
   role: string | undefined;
+  /** Runs the platform: sees Health, which names workspaces. */
+  operator: boolean;
   topbar: ReactNode;
   onUnauthorized?: () => void;
 }
@@ -97,11 +103,12 @@ interface WorkspaceProps {
 /**
  * The app shell and its views (Tasks 32, 33, 39D, 39E, 43, 45): Models, Drift,
  * Accuracy, Repair, Reprocess jobs, Alerts and Settings, switched in the header.
- * Settings is there only for a role that may read it. All views
+ * Settings is there only for a role that may read it, Health only for the
+ * operator. All views
  * stay mounted so switching keeps their state; only the shown one is
  * visible, and the Reprocess view polls only while it is shown.
  */
-function Workspace({ token, role, topbar, onUnauthorized }: WorkspaceProps) {
+function Workspace({ token, role, operator, topbar, onUnauthorized }: WorkspaceProps) {
   const [view, setView] = useState<View>("drift");
   const [form, setForm] = useState<QueryFormState>(initialFormState);
   const [job, setJob] = useState<JobRef | null>(null);
@@ -137,7 +144,7 @@ function Workspace({ token, role, topbar, onUnauthorized }: WorkspaceProps) {
       <header className="masthead">
         <div className="masthead-row">
           <h1 className="wordmark">Feature Drift</h1>
-          <ViewTabs value={view} settings={settings} onChange={setView} />
+          <ViewTabs value={view} settings={settings} health={operator} onChange={setView} />
           {topbar}
         </div>
       </header>
@@ -146,7 +153,7 @@ function Workspace({ token, role, topbar, onUnauthorized }: WorkspaceProps) {
           <h2>{VIEW_TEXT[view].title}</h2>
           <p className="lead">{VIEW_TEXT[view].lead}</p>
         </header>
-        {view !== "settings" && (
+        {view !== "settings" && view !== "health" && (
           <VersionPicker
             modelId={form.modelId}
             versionId={form.versionId}
@@ -246,6 +253,7 @@ function Workspace({ token, role, topbar, onUnauthorized }: WorkspaceProps) {
               <Team token={token} role={role} active={view === "settings"} onUnauthorized={onUnauthorized} />
             </div>,
           )}
+        {operator && panel("health", <HealthView active={view === "health"} onUnauthorized={onUnauthorized} />)}
       </main>
       <Footer>{TIME_NOTE}</Footer>
     </div>

@@ -128,16 +128,18 @@ gateway replica shares them. A request needs a token in each of its buckets;
 when one is empty nothing is taken and the answer is 429 with
 `Retry-After` (whole seconds, at least 1). Requests refused earlier (400,
 401, 403, 404, 405, 501) take no token. Defaults (configurable,
-`RATE_LIMIT_TENANT_RPS/_BURST`, `RATE_LIMIT_KEY_RPS/_BURST`): tenant 100/s,
-burst 200; API key 50/s, burst 100. One default for every tenant
-(`tenants.tier` has no defined values yet); the numbers are starting values
-until load testing (EDD Phase 5).
+`RATE_LIMIT_TENANT_RPS/_BURST`, `RATE_LIMIT_KEY_RPS/_BURST`): tenant 400/s,
+burst 800; API key 200/s, burst 400. One default for every tenant
+(`tenants.tier` has no defined values yet). The owner chose these on
+2026-12-25 from the load test's numbers (Task 42,
+[`tools/load-test`](../../tools/load-test/README.md)); until then they were
+100/s and 50/s, with bursts of 200 and 100.
 
 **Redis unreachable: fail open.** The request is still authenticated and
 authorized, then allowed; the failure is logged and counted (`/healthz`).
 Rate limiting is a fairness control, and failing closed would stop all
-traffic on a cache outage. The owner accepted fail open and these defaults
-(2026-12-13, T23-10); the alternative was 503.
+traffic on a cache outage. The owner accepted fail open and the first
+defaults (2026-12-13, T23-10); the alternative was 503.
 
 ### Database login (migration 0025)
 

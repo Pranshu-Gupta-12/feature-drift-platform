@@ -108,6 +108,13 @@ func TestRateLimitConfig(t *testing.T) {
 	for _, k := range []string{"PORT", "POSTGRES_HOST", "POSTGRES_PORT", "POSTGRES_USER", "POSTGRES_PASSWORD", "POSTGRES_DB", "REDIS_ADDR", "REDIS_PASSWORD", "REDIS_DB"} {
 		t.Setenv(k, "")
 	}
+	// The owner's defaults, from the load test's numbers (Task 42).
+	for _, k := range []string{"RATE_LIMIT_TENANT_RPS", "RATE_LIMIT_TENANT_BURST", "RATE_LIMIT_KEY_RPS", "RATE_LIMIT_KEY_BURST"} {
+		t.Setenv(k, "")
+	}
+	if c, err := configFromEnv(); err != nil || c.TenantLimit != (bucketLimit{Rate: 400, Burst: 800}) || c.KeyLimit != (bucketLimit{Rate: 200, Burst: 400}) {
+		t.Fatalf("default limits key %+v tenant %+v, err %v", c.KeyLimit, c.TenantLimit, err)
+	}
 	t.Setenv("RATE_LIMIT_KEY_RPS", "x")
 	if _, err := configFromEnv(); err == nil {
 		t.Fatal("bad RATE_LIMIT_KEY_RPS accepted")

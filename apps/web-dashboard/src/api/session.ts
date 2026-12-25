@@ -1,9 +1,12 @@
 // The API Gateway's browser-login endpoints (Task 24, ADR-0014). They are
 // not part of the /v1 contract, so the generated client does not cover
-// them; these two calls are the dashboard's only hand-written HTTP requests
-// (the source guards allow exactly these). The session itself is an
+// them; these calls, with the operator's Health page (Task 42), are the
+// dashboard's only hand-written HTTP requests to the platform (the source
+// guards allow exactly these). The session itself is an
 // HttpOnly cookie the dashboard never sees: no token is ever read, stored
 // or sent from here.
+
+import { parseHealth, type Health } from "../lib/health";
 
 export const SIGN_IN_PATH = "/auth/login";
 /** Task 39E (ADR-0033): the same sign-in, but the provider opens its sign-up form. */
@@ -14,6 +17,8 @@ export interface SessionInfo {
   tenant_id: string;
   role: string;
   expires_at: string;
+  /** May open the Health page (Task 42); the gateway decides again on every request. */
+  operator: boolean;
 }
 
 export type SessionResult = { kind: "signed-in"; info: SessionInfo } | { kind: "signed-out" } | { kind: "unavailable" };
@@ -47,7 +52,21 @@ export async function fetchSession(): Promise<SessionResult> {
   if (!fields.every((f) => typeof b[f] === "string")) {
     return { kind: "unavailable" };
   }
-  return { kind: "signed-in", info: { subject: b.subject as string, tenant_id: b.tenant_id as string, role: b.role as string, expires_at: b.expires_at as string } };
+  return { kind: "signed-in", info: { subject: b.subject as string, tenant_id: b.tenant_id as string, role: b.role as string, expires_at: b.expires_at as string, operator: b.operator === true } };
+}
+
+export type HealthResult = { kind: "ok"; health: Health } | { kind: "signed-out" } | { kind: "unavailable" };
+
+/** GET /auth/operator/health: how the platform itself is doing, for its operator only. */
+export async function fetchHealth(): Promise<HealthResult> {
+  try {
+    const res = await globalThis.fetch(sameOrigin("/auth/operator/health"), { credentials: "same-origin", headers: { Accept: "application/json" } });
+    if (res.status === 401) return { kind: "signed-out" };
+    const health = res.status === 200 ? parseHealth(await res.json()) : null;
+    return health ? { kind: "ok", health } : { kind: "unavailable" };
+  } catch {
+    return { kind: "unavailable" };
+  }
 }
 
 /**

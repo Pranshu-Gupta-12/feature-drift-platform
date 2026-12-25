@@ -847,6 +847,17 @@ repair from finishing it. It refuses an unsafe login and checks itself. Deploy:
 the migration and the password, then the model registry and the repair worker,
 then the gateway.
 
+## Platform health (Task 42, `0043`)
+
+`0043_platform_health.sql`
+([ADR-0040](../../docs/architecture/ADR-0040-health-page.md)): the login `fddp_health`
+of `workers/platform-health`. It has no table privilege and may only call
+`health_waiting_jobs()` (for each kind of job, how long the oldest one that nobody has
+started has waited; the jobs of a suspended workspace do not count) and
+`health_workspaces()` (IDs and names). One partial index on `notification_dispatches`
+for e-mails that are waiting. It refuses an unsafe login and checks itself. Deploy: the
+migration and the password, then `platform-health`, then the gateway.
+
 ## Deployment approval
 
 Approval records the owner's permission to apply a migration to a
@@ -879,6 +890,7 @@ own headers keep their original status text; this list is authoritative.
 | `0031_worker_functions.sql` | **Approved for deployment**: deploy the notification service (with its router login), dispatch worker, stream worker, audit service and baseline-stats worker first (they fail their database calls until `0031` exists), then apply it as a superuser after `0024` and `0026` (it refuses a missing or unsafe login); the previous versions of those services stop working once it is applied, so both go out in one window. Removes every table, column and sequence privilege of the five logins and adds their definer functions; no table, column or policy change; no new login or password. Its header's "NOT APPROVED" text predates this approval | owner, 2026-12-20, Task 30 T30-12 |
 | `0032_alert_engine_functions.sql` | **Approved for deployment**: deploy the new alert engine first (it retries its database calls until `0032` exists), stop every previous engine, then apply it as a superuser after `0030` and `0031` (it refuses a missing or unsafe `fddp_app` or engine login); a previous engine still running would quarantine every event it reads, so both go out in one window. Removes every table and sequence privilege of `fddp_alert_engine` and adds its ten definer functions; no table, column or policy change; no new login or password. Its header's "NOT APPROVED" text predates this approval | owner, 2026-12-20, Task 31 T31-12 |
 | `0033_alerts_api.sql` | **Approved for deployment**: apply as a superuser after `0019` and `0026` (it refuses a missing or unsafe `fddp_alert_rules`); safe on its own, since nothing uses the new rights until the alert-rule service and the gateway are deployed next, then the dashboard (a service deployed before `0033` answers 500 on the two alert operations only). Grants `fddp_alert_rules` SELECT on `alerts` and UPDATE of `status` and `resolved_at`, adds one index; no table, column, policy or function change; no new login or password. Its header's "NOT APPROVED" text predates this approval | owner, 2026-12-21, Task 33 T33-14 |
+| `0043_platform_health.sql` | **Approved for deployment**: apply as a superuser after `0042` (it refuses an unsafe `fddp_health`), set its password. Additive: one login, two definer functions that only read, one partial index. Its header's "NOT APPROVED" text predates this approval | owner, 2026-12-25, Task 42 T42-17 |
 | `0042_model_repair.sql` | **Approved for deployment**: apply as a superuser after `0026` (it refuses an unsafe `fddp_repair`), set its password. Additive: three new tables, one login, six definer functions, and narrow rights for `fddp_registry` on the new tables. Its header's "NOT APPROVED" text predates this approval | owner, 2026-12-25, Task 43 T43-16 |
 | `0041_drift_exports.sql` | **Approved for deployment**: apply as a superuser (it refuses an unsafe `fddp_drift_exporter`), set its password. Additive: one new table, one login, five definer functions, and new rights for `fddp_query` on `drift_exports` and `audit_outbox`. Its header's "NOT APPROVED" text predates this approval | owner, 2026-12-24, Task 39C T39C-13 |
 | `timeseries/0010_metrics_export.sql` | **Approved for deployment**: apply as a superuser (it refuses an unsafe `fddp_metrics_exporter`), set its password. Additive: one login and one definer function. Its header's "NOT APPROVED" text predates this approval | owner, 2026-12-24, Task 39C T39C-13 |

@@ -94,8 +94,8 @@ service); tests keep it equal to
 | `REDIS_ADDR` / `REDIS_PASSWORD` / `REDIS_DB` | `localhost:6379` / — / `0` | API-key cache and rate-limit buckets |
 | `API_KEY_CACHE_TTL` | `5m` | as the services |
 | `OIDC_ISSUER_URL`, `OIDC_CLIENT_ID`, `OIDC_TENANT_CLAIM` / `_ROLE_CLAIM` / `_SCOPE_CLAIM` | — / — / `tenant_id` / `role` / `scope` | OIDC token validation, as the services |
-| `RATE_LIMIT_TENANT_RPS` / `_BURST` | `100` / `200` | tenant bucket |
-| `RATE_LIMIT_KEY_RPS` / `_BURST` | `50` / `100` | API-key bucket |
+| `RATE_LIMIT_TENANT_RPS` / `_BURST` | `400` / `800` | tenant bucket |
+| `RATE_LIMIT_KEY_RPS` / `_BURST` | `200` / `400` | API-key bucket |
 | `LOGIN_CLIENT_ID` | — | browser login off when unset; the provider's client for the dashboard |
 | `LOGIN_CLIENT_SECRET` | — | required with `LOGIN_CLIENT_ID` (confidential client; out of band) |
 | `PUBLIC_ORIGIN` | — | required with `LOGIN_CLIENT_ID`, e.g. `https://drift.example.com`: the redirect URI and the CSRF rule |
@@ -106,6 +106,8 @@ service); tests keep it equal to
 | `ASSERTION_TTL` | `60s` | an assertion's lifetime, at most `120s` |
 | `ASSERTION_LOGINS` | the `0024` logins, `rbac-service=fddp_rbac` (Task 34) , `audit-service=fddp_audit_reader` (Task 36) and `billing-service=fddp_usage` (Task 37) | `service=login[+login][;...]`: the database logins each service uses, one assertion each |
 | `ACCOUNTS_URL` / `ACCOUNTS_TOKEN` | — (off) | Task 34 (ADR-0024): at `/auth/callback` ask the RBAC service (`POST /internal/v1/sign-in`, the token is its `INTERNAL_TOKEN`, at least 32 characters) which tenant and role this person has; it links an invite, picks the membership used last or creates a new workspace, and sets the Keycloak attributes; the token is refreshed once when its claims differ. An unverified e-mail goes back to `/?signin=verify-email`, no membership to `/?signin=no-access`, both without a session. Off: tenant and role only from the provider, as in Task 24 |
+| `HEALTH_URL` / `HEALTH_TOKEN` | — (off) | Task 42 (ADR-0040): the operator's Health page. `GET /auth/operator/health` asks `workers/platform-health` (`GET /internal/v1/health`; the token is its `INTERNAL_TOKEN`, at least 32 characters) for the operator's own browser session; others get 403, and 404 while it is off |
+| `OPERATOR_EMAILS` | — (nobody) | the operators' e-mail addresses, separated by commas; one counts only when the identity provider says it is verified |
 
 **Tenant assertions (Task 25, ADR-0015).** With `ASSERTION_KEYS`, an allowed
 `/v1` request to a built operation gets one signed assertion per database

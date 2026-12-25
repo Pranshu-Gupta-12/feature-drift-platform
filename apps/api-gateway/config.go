@@ -17,12 +17,13 @@ import (
 
 // Default limits (ADR-0013). One default for every tenant: tenants.tier has
 // no defined values yet. Rates are tokens per second; bursts are bucket
-// sizes. They are starting values until load testing (EDD Phase 5).
+// sizes. The owner chose them from the load test's numbers (Task 42,
+// tools/load-test/README.md).
 const (
-	defaultTenantRPS   = 100.0
-	defaultTenantBurst = 200.0
-	defaultKeyRPS      = 50.0
-	defaultKeyBurst    = 100.0
+	defaultTenantRPS   = 400.0
+	defaultTenantBurst = 800.0
+	defaultKeyRPS      = 200.0
+	defaultKeyBurst    = 400.0
 )
 
 type config struct {
@@ -56,6 +57,10 @@ type loginConfig struct {
 	// only from the provider's token).
 	AccountsURL   string // ACCOUNTS_URL, e.g. http://rbac-service:8080
 	AccountsToken string // ACCOUNTS_TOKEN: the service's INTERNAL_TOKEN (at least 32 characters)
+	// Task 42 (ADR-0040): the operator's Health page. All three or none.
+	HealthURL      string   // HEALTH_URL, e.g. http://platform-health:8080
+	HealthToken    string   // HEALTH_TOKEN: that program's INTERNAL_TOKEN (at least 32 characters)
+	OperatorEmails []string // OPERATOR_EMAILS: who may see it, separated by commas
 }
 
 func (l loginConfig) enabled() bool { return l.ClientID != "" }
@@ -136,17 +141,42 @@ func loginFromEnv() (loginConfig, error) {
 	if l.IdleTimeout > l.AbsTimeout {
 		return l, fmt.Errorf("SESSION_IDLE_TIMEOUT must not exceed SESSION_ABSOLUTE_TIMEOUT")
 	}
-	l.AccountsURL, l.AccountsToken = strings.TrimSuffix(os.Getenv("ACCOUNTS_URL"), "/"), os.Getenv("ACCOUNTS_TOKEN")
-	if l.AccountsURL != "" || l.AccountsToken != "" {
-		u, err := url.Parse(l.AccountsURL)
-		if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" || (u.Path != "" && u.Path != "/") || u.RawQuery != "" || u.User != nil {
-			return l, fmt.Errorf("ACCOUNTS_URL must be an http(s) origin (no path, query or credentials)")
+	if l.AccountsURL, l.AccountsToken, err = serviceFromEnv("ACCOUNTS"); err != nil {
+		return l, err
+	}
+	if l.HealthURL, l.HealthToken, err = serviceFromEnv("HEALTH"); err != nil {
+		return l, err
+	}
+	for _, e := range strings.Split(os.Getenv("OPERATOR_EMAILS"), ",") {
+		if e = strings.TrimSpace(e); e == "" {
+			continue
 		}
-		if len(l.AccountsToken) < 32 {
-			return l, fmt.Errorf("ACCOUNTS_URL is set: ACCOUNTS_TOKEN of at least 32 characters is required")
+		if at := strings.LastIndexByte(e, '@'); at < 1 || at == len(e)-1 {
+			return l, fmt.Errorf("OPERATOR_EMAILS must be e-mail addresses, separated by commas")
 		}
+		l.OperatorEmails = append(l.OperatorEmails, e)
+	}
+	if (l.HealthURL != "") != (len(l.OperatorEmails) > 0) || (l.HealthURL != "" && l.AccountsURL == "") {
+		return l, fmt.Errorf("the Health page needs HEALTH_URL, HEALTH_TOKEN, OPERATOR_EMAILS and ACCOUNTS_URL")
 	}
 	return l, nil
+}
+
+// serviceFromEnv reads <prefix>_URL and <prefix>_TOKEN, the address of an
+// internal service and the secret shared with it: both or neither.
+func serviceFromEnv(prefix string) (origin, token string, err error) {
+	origin, token = strings.TrimSuffix(os.Getenv(prefix+"_URL"), "/"), os.Getenv(prefix+"_TOKEN")
+	if origin == "" && token == "" {
+		return "", "", nil
+	}
+	u, err := url.Parse(origin)
+	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" || (u.Path != "" && u.Path != "/") || u.RawQuery != "" || u.User != nil {
+		return "", "", fmt.Errorf("%s_URL must be an http(s) origin (no path, query or credentials)", prefix)
+	}
+	if len(token) < 32 {
+		return "", "", fmt.Errorf("%s_URL is set: %s_TOKEN of at least 32 characters is required", prefix, prefix)
+	}
+	return origin, token, nil
 }
 
 // parseOrigin accepts scheme://host[:port] with no path, query or fragment

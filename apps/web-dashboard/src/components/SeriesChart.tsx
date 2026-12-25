@@ -20,6 +20,8 @@ export interface DailyText {
   title: string;
   subtitle: string;
   help: string;
+  /** Points of a time of day, not of a day: no sample count and no summary (the Health view). */
+  clock?: boolean;
 }
 
 interface Props {
@@ -62,6 +64,7 @@ export function SeriesChart({ series, daily, scale = metricScale(series.metric_t
   const first = series.points[0];
   const last = series.points[series.points.length - 1];
   const end = g.points[g.points.length - 1];
+  const clock = daily?.clock === true;
   const change = first && last ? last.value - first.value : 0;
 
   const point = (e: PointerEvent<SVGSVGElement>) => {
@@ -116,9 +119,9 @@ export function SeriesChart({ series, daily, scale = metricScale(series.metric_t
         )}
         {g.path !== "" && <path className="series-line" d={g.path} strokeDasharray={series.computed_by === "batch" && !daily ? "5 3" : undefined} data-series={label} />}
         {end && <circle className="series-last" cx={end.x} cy={end.y} r={4.5} data-series={g.points.length === 1 ? label : undefined} />}
-        {at !== null && <Readout g={g} series={series} at={at} daily={daily !== undefined} />}
+        {at !== null && <Readout g={g} series={series} at={at} daily={daily !== undefined && !clock} samples={!clock} />}
       </svg>
-      {first && last && (
+      {first && last && !clock && (
         <>
           <dl className="series-stats">
             <div>
@@ -173,7 +176,7 @@ const TIP_WIDTH = 128;
 const TIP_HEIGHT = 58;
 
 /** The value nearest to the pointer: a line, a dot and a small label. */
-function Readout({ g, series, at, daily }: { g: ChartGeometry; series: DriftTimeSeries; at: number; daily: boolean }) {
+function Readout({ g, series, at, daily, samples }: { g: ChartGeometry; series: DriftTimeSeries; at: number; daily: boolean; samples: boolean }) {
   const p = series.points[at];
   const spot = g.points[at];
   if (!p || !spot) return null;
@@ -184,16 +187,18 @@ function Readout({ g, series, at, daily }: { g: ChartGeometry; series: DriftTime
     <g className="readout" data-testid="readout">
       <line className="readout-line" x1={spot.x} x2={spot.x} y1={g.plot.top} y2={g.plot.bottom} />
       <circle className="series-last" cx={spot.x} cy={spot.y} r={4.5} />
-      <rect className="readout-box" x={x} y={g.plot.top} width={TIP_WIDTH} height={TIP_HEIGHT} rx={6} />
+      <rect className="readout-box" x={x} y={g.plot.top} width={TIP_WIDTH} height={samples ? TIP_HEIGHT : TIP_HEIGHT - 14} rx={6} />
       <text className="readout-value" x={x + 10} y={g.plot.top + 20}>
         {formatValue(p.value)}
       </text>
       <text className="readout-text" x={x + 10} y={g.plot.top + 35}>
         {daily ? dayText(t) : `${dayText(t)}, ${clockText(t)}`}
       </text>
-      <text className="readout-text" x={x + 10} y={g.plot.top + 49}>
-        {p.sample_count} {p.sample_count === 1 ? "sample" : "samples"}
-      </text>
+      {samples && (
+        <text className="readout-text" x={x + 10} y={g.plot.top + 49}>
+          {p.sample_count} {p.sample_count === 1 ? "sample" : "samples"}
+        </text>
+      )}
     </g>
   );
 }

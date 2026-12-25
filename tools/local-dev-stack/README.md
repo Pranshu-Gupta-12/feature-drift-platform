@@ -79,6 +79,15 @@ the examples shown (Python, Task 46, or curl), or invite an address. To join, si
 out, choose Create account and register with that address; the confirmation e-mail
 arrives at the same mailbox.
 
+**Health (Task 42):** the demo user is also the platform's operator, so the menu has
+**Health**. To see a warning and its e-mail, stop a program in a second terminal; the
+warning appears after two minutes and is solved when you start it again:
+
+```bash
+docker compose -f tools/local-dev-stack/docker-compose.demo.yml stop stream-worker
+docker compose -f tools/local-dev-stack/docker-compose.demo.yml start stream-worker
+```
+
 **Workspaces (Task 40):** whoever runs the platform checks, suspends and resumes a
 workspace here, in a second terminal while the demo runs. Without `suspend`,
 `resume` or an ID it lists every workspace:

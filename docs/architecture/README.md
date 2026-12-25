@@ -345,3 +345,7 @@ sequentially.
   workspace with a command on the server, not on the web; the two unbuilt
   `/v1/internal/tenants` operations left the contract. No migration. Amends EDD §23
   and §24, ADR-0006 and ADR-0013.
+- [`ADR-0040-health-page.md`](ADR-0040-health-page.md)
+  — **Accepted** (owner, 2026-12-25; Task 42 **complete**): one page of the site shows the operator, and nobody else,
+  whether the platform is working, and e-mails every warning. One small program asks the
+  queue and the database; no other service changes. Migration `0043`. Amends EDD §29.

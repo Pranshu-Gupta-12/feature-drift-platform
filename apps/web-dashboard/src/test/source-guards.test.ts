@@ -49,9 +49,10 @@ describe("source guards", () => {
         expect(src).toContain("globalThis.fetch(input, init)");
       } else if (rel === join("api", "session.ts")) {
         // Task 24: the API Gateway's browser-login endpoints, which are not
-        // in the /v1 contract: exactly these two same-origin requests.
-        expect(fetchCalls).toHaveLength(2);
-        expect(src.match(/sameOrigin\("[^"]*"\)/g)).toEqual(['sameOrigin("/auth/session")', 'sameOrigin("/auth/logout")']);
+        // in the /v1 contract, and the operator's Health page (Task 42):
+        // exactly these three same-origin requests.
+        expect(fetchCalls).toHaveLength(3);
+        expect(src.match(/sameOrigin\("[^"]*"\)/g)).toEqual(['sameOrigin("/auth/session")', 'sameOrigin("/auth/operator/health")', 'sameOrigin("/auth/logout")']);
         expect(src).not.toMatch(/Authorization|X-Api-Key/);
       } else if (rel === join("api", "upload.ts")) {
         // Task 39E: one PUT of the chosen file to the temporary link, with

@@ -1,0 +1,9 @@
+# Raises the gateway's speed limits, to find out what the platform itself can take
+# (Task 42). Only for the load test; see README.md.
+services:
+  auth:
+    environment:
+      RATE_LIMIT_TENANT_RPS: "100000"
+      RATE_LIMIT_TENANT_BURST: "100000"
+      RATE_LIMIT_KEY_RPS: "100000"
+      RATE_LIMIT_KEY_BURST: "100000"

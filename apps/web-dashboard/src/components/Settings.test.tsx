@@ -141,6 +141,10 @@ describe("API keys", () => {
     expect(example).toContain(`${window.location.origin}/v1/predictions`);
     expect(example).toContain(VERSION);
     expect(example).not.toContain(SECRET);
+    const python = keys().getByTestId("python-example").textContent!;
+    expect(python).toContain(`url="${window.location.origin}"`);
+    expect(python).toContain(`version_id="${VERSION}"`);
+    expect(python).not.toContain(SECRET);
     click(keys(), "Copy key");
     expect(await keys().findByText("Key copied.")).toBeTruthy();
     expect(copied).toHaveBeenCalledWith(SECRET);
@@ -160,6 +164,7 @@ describe("API keys", () => {
     await keys().findByLabelText("New API key");
     expect(sent(`POST ${KEYS}`)).toEqual([{ scopes: ["query:read"] }]);
     expect(keys().queryByTestId("send-example")).toBeNull();
+    expect(keys().queryByTestId("python-example")).toBeNull();
   });
 
   it("where the browser does not allow copying, the key is selected instead", async () => {

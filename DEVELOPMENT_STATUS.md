@@ -1,7 +1,7 @@
 # Feature Drift Detection Platform — Monorepo
 
 > **Build log.** This file is the task-by-task development record
-> (Tasks 0–39E, 41 and 43–45), kept as written during development. Some "not yet"
+> (Tasks 0–39E, 41 and 43–46), kept as written during development. Some "not yet"
 > items further down were built in later tasks; the current overview is the
 > top-level [README](README.md).
 
@@ -277,6 +277,13 @@ people, changes their roles and removes them. The RBAC service gains two operati
 the list of keys and the list of people. No migration. Not included: names for keys,
 invitation e-mails, switching workspaces. **Complete** (owner, 2026-12-25).
 
+**Task 46** (Python library, ADR-0038): with a few lines beside its model, a company
+sends predictions and, later, their correct answers; also in the background, from
+async code, or as a file. It tries again when the site is busy, says in plain words
+what is wrong with the data, and needs no other package (`sdks/python-sdk`). The
+Settings page shows an example. No service or database changes. Not included: PyPI,
+reading results, Node and Go libraries. **Complete** (owner, 2026-12-25).
+
 What exists:
 
 - **Foundations:** CI workflows (`.github/workflows/`), the local dev stack
@@ -358,7 +365,7 @@ and phases and must not be inferred from this repository:
 - Tenant assertions for the workers' logins (ADR-0015) and API-key
   management (ADR-0013: G-P5); invoices and billing, and the shared
   `packages/common-types` and `packages/observability-sdk`
-- The public client SDKs (`sdks/*`, Phase 7)
+- The Node and Go client SDKs (`sdks/node-sdk`, `sdks/go-sdk`, Phase 7)
 - The parts of the public API that no task has built yet (for example the
   tenant settings endpoints, `PATCH /v1/tenant`; retention policies are set
   by SQL for now)

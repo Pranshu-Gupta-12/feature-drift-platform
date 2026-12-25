@@ -229,8 +229,9 @@ which only had `protoc`/OpenAPI validation available from Task 2.
   for this task).
 - **Python** (`packages/drift-engine`): generate Python bindings from
   the same `.proto` files via `protoc`'s Python plugin/`grpcio-tools`.
-- **SDKs** (`sdks/python-sdk`, `sdks/node-sdk`, `sdks/go-sdk`): generate
-  their public request/response types from `openapi.yaml`.
+- **SDKs** (`sdks/node-sdk`, `sdks/go-sdk`): generate
+  their public request/response types from `openapi.yaml`. The Python
+  library (`sdks/python-sdk`, Task 46) writes its few request bodies itself.
 
 No generated code is checked in by this task — only the source-of-truth
 contracts.

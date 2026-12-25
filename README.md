@@ -8,9 +8,9 @@ acknowledge and resolve those alerts in a web dashboard. When a model has gone
 bad, it can train a new one and test it against the current one, for a person to
 approve.
 
-**Status:** Tasks 0–39E, 41 and 43–45 are complete and verified. Every run of the
+**Status:** Tasks 0–39E, 41 and 43–46 are complete and verified. Every run of the
 verification pipeline starts the real stack (PostgreSQL, TimescaleDB, Kafka,
-Redis, MinIO, Temporal, Keycloak, Envoy) and checks **660 requirements; the
+Redis, MinIO, Temporal, Keycloak, Envoy) and checks **672 requirements; the
 latest run passed with 0 failures** — see [How it is tested](#how-it-is-tested).
 It has not been deployed to a production environment.
 
@@ -46,6 +46,9 @@ More, including how to stop and reset it:
   answers.
 - **Ingest** prediction events and delayed ground-truth labels through an API
   (machine API keys), with per-tenant rate limits.
+- **Connect a model from Python** with a few lines of code: the library
+  ([`sdks/python-sdk`](sdks/python-sdk/README.md)) sends predictions, their correct
+  answers and files, also in the background, and tries again when the platform is busy.
 - **Upload files in bulk:** a whole CSV or Parquet file of predictions goes
   to object storage through a temporary link; a background worker checks every
   row, sends the good ones on, reports how many were rejected and why, and
@@ -168,7 +171,7 @@ flowchart LR
 The full design is in
 [`docs/architecture/Feature_Drift_Detection_Platform_EDD.md`](docs/architecture/Feature_Drift_Detection_Platform_EDD.md),
 and every significant decision is recorded as an ADR in
-[`docs/architecture/`](docs/architecture/README.md) (ADR-0001 to ADR-0037).
+[`docs/architecture/`](docs/architecture/README.md) (ADR-0001 to ADR-0038).
 
 ## Engineering highlights
 
@@ -215,12 +218,13 @@ and every significant decision is recorded as an ADR in
 | `apps/` | API gateway (auth service and Envoy config), ingestion, model registry, baseline, query, alert-rule, notification, audit, billing (usage metering) and accounts (RBAC) services; the web dashboard |
 | `workers/` | archival, stream, batch (also the backfill pool and model repair), baseline-stats, alert engine, notification dispatch |
 | `packages/` | database migrations (`db-schema`), API and event contracts (`schema-contracts`), the drift engine, audit, auth middleware, RBAC policy, notification delivery |
+| `sdks/python-sdk/` | the Python library a customer installs next to their model |
 | `docs/architecture/` | the design document (EDD) and ADRs |
 | `tools/local-dev-stack/` | the one-command demo; Docker Compose for the local infrastructure; local Keycloak with sign-up |
 | `DEVELOPMENT_STATUS.md` | the task-by-task build log |
 
-`packages/common-types`, `packages/observability-sdk`, `sdks/*` and `tools/schema-codegen` are
-placeholders for later phases (a README only).
+`packages/common-types`, `packages/observability-sdk`, `sdks/node-sdk`, `sdks/go-sdk` and
+`tools/schema-codegen` are placeholders for later phases (a README only).
 
 ## How it is tested
 
@@ -230,7 +234,7 @@ verification pipeline,
 [`fddp-task20-verify`](https://github.com/Pranshu-Gupta-12/fddp-task20-verify)
 ([runs](https://github.com/Pranshu-Gupta-12/fddp-task20-verify/actions)),
 builds this code, starts the real infrastructure and evaluates a checklist of
-**660 requirements** across Tasks 0–39E, 41 and 43–45, including end-to-end scenarios such as:
+**672 requirements** across Tasks 0–39E, 41 and 43–46, including end-to-end scenarios such as:
 
 - a breach raises an alert, the webhook is notified, a user acknowledges and
   resolves it through the gateway, and the next breach opens a new alert;
@@ -269,6 +273,9 @@ builds this code, starts the real infrastructure and evaluates a checklist of
 - in the demo, as on the Settings page: a new API key sends data, still works after
   it is replaced, and stops about 5 minutes after it is revoked; an invited person
   joins, gets another role and is removed;
+- the Python library installed as a customer does: it sends predictions through the
+  real gateway, waits at the speed limit without holding up the program, and
+  uploads a file;
 - a 200,000-row file uploaded and the worker killed in the middle of it: every
   row arrives, with at most one small block sent twice.
 
@@ -296,8 +303,8 @@ The full end-to-end environment is what the verification pipeline builds.
   load-tested.
 - The dashboard and downloaded files show Indian Standard Time; the platform
   counts its days in UTC.
-- Placeholders for later phases are listed above (public SDKs,
-  observability); invoices and payments are not built.
+- Placeholders for later phases are listed above (Node and Go
+  libraries, observability); invoices and payments are not built.
 - Migrations carry a "NOT APPROVED FOR DEPLOYMENT" header from development;
   their approval state is recorded in
   [`packages/db-schema/README.md`](packages/db-schema/README.md).

@@ -16,12 +16,13 @@
 # Task 14, apps/baseline-service, and, as of Task 16,
 # workers/stream-worker (ADR-0003), and, as of Task 17,
 # apps/query-service (ADR-0004) — and nowhere else. Python/Node
-# dependency manifests remain forbidden everywhere, with exactly two
+# dependency manifests remain forbidden everywhere, with these
 # exceptions: as of Task 15, packages/drift-engine/pyproject.toml (the
 # EDD §20/§26 Python drift-engine library), and, as of Task 17,
 # apps/web-dashboard/package.json (the EDD §26 React + TypeScript SPA,
 # ADR-0004), and, as of r8, workers/baseline-stats-worker/pyproject.toml
-# (ADR-0010). No other pyproject.toml, setup.py, setup.cfg, Pipfile,
+# (ADR-0010), workers/batch-worker/pyproject.toml (ADR-0016) and
+# sdks/python-sdk/pyproject.toml (ADR-0038). No other pyproject.toml, setup.py, setup.cfg, Pipfile,
 # package.json or requirements.txt is allowed. Every search ignores
 # node_modules/ (installed dependencies, never committed).
 #
@@ -226,7 +227,8 @@ fi
 # authorized Python project manifests.
 ALLOWED_PY_MANIFEST="./packages/drift-engine/pyproject.toml
 ./workers/baseline-stats-worker/pyproject.toml
-./workers/batch-worker/pyproject.toml"
+./workers/batch-worker/pyproject.toml
+./sdks/python-sdk/pyproject.toml"
 for expected in $ALLOWED_PY_MANIFEST; do
   if [ -f "$expected" ]; then
     echo "  [OK]   $expected present (correct — Task 15 / r8 ADR-0010 / Task 26 ADR-0016)"
@@ -240,12 +242,12 @@ done
 
 EXTRA_PY_MANIFESTS="$(find . \( -iname "pyproject.toml" -o -iname "setup.py" -o -iname "setup.cfg" -o -iname "Pipfile" \) -not -path "*/node_modules/*" | grep -vFx "$ALLOWED_PY_MANIFEST" || true)"
 if [ -n "$EXTRA_PY_MANIFESTS" ]; then
-  echo "  [FAIL] found Python project manifest(s) outside packages/drift-engine, workers/baseline-stats-worker and workers/batch-worker — out of scope until later tasks"
+  echo "  [FAIL] found Python project manifest(s) outside packages/drift-engine, workers/baseline-stats-worker, workers/batch-worker and sdks/python-sdk — out of scope until later tasks"
   echo "$EXTRA_PY_MANIFESTS" | sed 's/^/         /'
   FORBIDDEN_PATTERNS_FOUND=1
   FAIL=$((FAIL + 1))
 else
-  echo "  [OK]   no Python project manifests outside packages/drift-engine, workers/baseline-stats-worker and workers/batch-worker (correct)"
+  echo "  [OK]   no Python project manifests outside packages/drift-engine, workers/baseline-stats-worker, workers/batch-worker and sdks/python-sdk (correct)"
   PASS=$((PASS + 1))
 fi
 

@@ -29,9 +29,39 @@ const SAMPLE: Partial<Record<string, unknown>> = { number: 1, string: "text", bo
 
 const sampleRow = (schema: Record<string, unknown>) => Object.fromEntries(Object.entries(schema).map(([name, type]) => [name, SAMPLE[String(type)] ?? "text"]));
 
+const exampleRow = (v: ModelVersion | undefined) =>
+  v ? { features: sampleRow(v.feature_schema), prediction: sampleRow(v.prediction_schema ?? {}) } : { features: { INPUT: 1 }, prediction: { OUTPUT: 1 } };
+
+const LIBRARY = "git+https://github.com/Pranshu-Gupta-12/feature-drift-platform#subdirectory=sdks/python-sdk";
+
+/** A sample value as Python writes it: JSON, but for True. */
+const python = (value: unknown): string => (value === true ? "True" : JSON.stringify(value).replaceAll(",", ", "));
+const pythonRow = (row: Record<string, unknown>) =>
+  `{${Object.entries(row)
+    .map(([name, value]) => `${JSON.stringify(name)}: ${python(value)}`)
+    .join(", ")}}`;
+
+/** The same prediction with the Python library (Task 46, ADR-0038), which reads the key itself. */
+export function pythonExample(apiBase: string, v: ModelVersion | undefined): string {
+  const row = exampleRow(v);
+  return `# Installation: pip install "${LIBRARY}"
+# The key is read from the environment variable FDDP_API_KEY.
+from fddp import Client
+
+client = Client(
+    url=${JSON.stringify(apiBase.replace(/\/v1$/, ""))},
+    model_id=${JSON.stringify(v?.model_id ?? "MODEL_ID")},
+    version_id=${JSON.stringify(v?.id ?? "VERSION_ID")},
+)
+receipt = client.send(
+    features=${pythonRow(row.features)},
+    prediction=${pythonRow(row.prediction)},
+)`;
+}
+
 /** One prediction of the selected version, sent with curl. The service takes one per request. */
 export function sendExample(apiBase: string, v: ModelVersion | undefined): string {
-  const row = v ? { features: sampleRow(v.feature_schema), prediction: sampleRow(v.prediction_schema ?? {}) } : { features: { INPUT: 1 }, prediction: { OUTPUT: 1 } };
+  const row = exampleRow(v);
   // An apostrophe would end the quoted text.
   const json = (value: unknown) => JSON.stringify(value).replaceAll("'", "\\u0027");
   return `curl -X POST ${apiBase}/predictions \\

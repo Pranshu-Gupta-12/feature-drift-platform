@@ -44,6 +44,11 @@ jobs:
     strategy:
       matrix:
         project: [packages/drift-engine, sdks/python-sdk, workers/baseline-stats-worker, workers/batch-worker]
+        python: ["3.12"]
+        include:
+          # Task 46: customers install the library next to their own model, also on the oldest version it allows.
+          - project: sdks/python-sdk
+            python: "3.11"
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -51,7 +56,7 @@ jobs:
       - name: Set up Python
         uses: actions/setup-python@v5
         with:
-          python-version: "3.12"
+          python-version: ${{ matrix.python }}
 
       - name: Detect Python project in ${{ matrix.project }}
         id: detect

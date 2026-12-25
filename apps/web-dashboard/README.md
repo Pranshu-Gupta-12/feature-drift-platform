@@ -93,7 +93,9 @@ shown once, with a copy button and an example request; replace it (the old one w
 24 more hours) or revoke it. **Team**: invite an e-mail address with a role, change
 the role, remove the person; the list says who has joined. The owner manages both, an
 admin the keys; ML engineers see the keys only; others have no Settings view. The API
-calls are exactly forty-four generated operations.
+calls are exactly forty-four generated operations. Task 46
+([ADR-0038](../../docs/architecture/ADR-0038-python-library.md)) adds an example for
+the Python library next to the `curl` one.
 
 ## Stack
 

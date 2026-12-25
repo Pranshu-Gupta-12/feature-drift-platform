@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import { addKey, apiBaseUrl, fetchKeys, replaceKey, revokeKey, type ApiKey, type ApiResult, type ModelVersion, type NewKey } from "../api/client";
-import { ACCESS, accessText, canManageKeys, canSend, keyErrorText, keyStatusText, sendExample } from "../lib/keys";
+import { ACCESS, accessText, canManageKeys, canSend, keyErrorText, keyStatusText, pythonExample, sendExample } from "../lib/keys";
 import { fullText, shortText } from "../lib/time";
 import { Message, useFailed, type Msg } from "./Message";
 
@@ -157,7 +157,11 @@ function ShowKey({ created, version, onDone }: { created: NewKey; version: Model
       </span>
       {canSend(created.scopes) && (
         <>
-          <p>Example of sending data. Replace YOUR_API_KEY and the values with your own.</p>
+          <p>Example of sending data with Python. Replace the values with your own.</p>
+          <pre data-testid="python-example" tabIndex={0} aria-label="Python example">
+            {pythonExample(apiBaseUrl(), version)}
+          </pre>
+          <p>The same with curl. Replace YOUR_API_KEY and the values with your own.</p>
           <pre data-testid="send-example" tabIndex={0} aria-label="Example request">
             {sendExample(apiBaseUrl(), version)}
           </pre>

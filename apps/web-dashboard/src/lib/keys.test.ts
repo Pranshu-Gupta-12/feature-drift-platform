@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { ModelVersion } from "../api/client";
-import { accessText, canManageKeys, canSeeKeys, keyErrorText, keyStatusText, sendExample } from "./keys";
+import { accessText, canManageKeys, canSeeKeys, keyErrorText, keyStatusText, pythonExample, sendExample } from "./keys";
 
 // Task 45 (ADR-0037): the API keys part of the Settings view.
 
@@ -57,6 +57,28 @@ describe("API keys", () => {
     const text = sendExample("https://drift.example/v1", { ...VERSION, feature_schema: { "shop's": "string" } });
     expect(text.match(/'/g)).toHaveLength(2);
     expect(body(text)).toMatchObject({ events: [{ features: { "shop's": "text" } }] });
+  });
+
+  // Task 46 (ADR-0038): the same row with the Python library.
+  it("the Python example sends the same row and never holds the key", () => {
+    const text = pythonExample("https://drift.example/v1", VERSION);
+    expect(text).toContain("#subdirectory=sdks/python-sdk");
+    expect(text).toContain("FDDP_API_KEY");
+    expect(text).toContain(`client = Client(
+    url="https://drift.example",
+    model_id="${VERSION.model_id}",
+    version_id="${VERSION.id}",
+)
+receipt = client.send(
+    features={"amount": 1, "shop": "text", "online": True, "vector": [1, 2]},
+    prediction={"is_fraud": True},
+)`);
+  });
+
+  it("the Python example names what to fill in, and quotes any name safely", () => {
+    expect(pythonExample("http://localhost:8000/v1", undefined)).toContain('model_id="MODEL_ID"');
+    const text = pythonExample("https://drift.example/v1", { ...VERSION, feature_schema: { 'a "b"\\': "boolean" }, prediction_schema: undefined });
+    expect(text).toContain('features={"a \\"b\\"\\\\": True},\n    prediction={},');
   });
 
   it("explains a refusal", () => {

@@ -336,3 +336,7 @@ sequentially.
   — **Accepted** (owner, 2026-12-25; Task 45 **complete**): the Settings page creates, replaces and revokes API keys
   and manages the team; two new operations list the keys and the people. No
   migration. Amends ADR-0004, ADR-0013, ADR-0024 and ADR-0025.
+- [`ADR-0038-python-library.md`](ADR-0038-python-library.md)
+  — **Accepted** (owner, 2026-12-25; Task 46 **complete**): the Python library sends predictions, correct answers and
+  files with an API key, also in the background and from async code. Standard library
+  only; no service changes.

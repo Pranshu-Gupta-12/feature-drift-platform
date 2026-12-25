@@ -243,5 +243,5 @@ a substitute for running against a real Kafka broker and real MinIO.
 
 No `predictions.archived` topic or producer, no DLQ, no audit fan-out,
 no export (retention: see above, r8), no compaction of small
-files, no backfill/batch/stream processing, no HTTP API. Those belong to
-later tasks.
+files, no backfill/batch/stream processing, no HTTP API. The batch and stream
+workers, reprocessing and the exports are separate parts of the platform.

@@ -11,8 +11,8 @@ Contract tests run against this package in CI to catch breaking schema
 changes before merge (EDD §30).
 
 This package contains **contracts only** — no application code, no
-service implementation, no database schema/migrations. Those belong to
-later tasks (Task 5 onward).
+service implementation, no database schema/migrations. Those are in
+`apps/`, `workers/` and `packages/db-schema`.
 
 ## What exists
 
@@ -75,7 +75,9 @@ and §17.2 does not list a distinct ground-truth topic.
 Covers exactly the endpoint list in EDD §24 ("Complete API List") —
 Model Registry, Baselines, Ingestion, Alert Rules, Alerts, Metrics/Query,
 Notification Channels, Tenant & Users, API Keys, Audit & Compliance,
-Billing/Usage, Backfill, and the internal Platform endpoints. Request/
+Billing/Usage and Backfill, plus the operations later tasks added; the
+internal Platform endpoints are the operator's commands instead (Task 40,
+[ADR-0039](../../docs/architecture/ADR-0039-workspace-commands.md)). Request/
 response schemas are derived from the conceptual DB design in EDD
 §15.2/§15.3/§16 — this is a contract, not a running service; there is no
 `servers:` entry pointing at anything real yet.

@@ -8,9 +8,9 @@ acknowledge and resolve those alerts in a web dashboard. When a model has gone
 bad, it can train a new one and test it against the current one, for a person to
 approve.
 
-**Status:** Tasks 0–39E, 41 and 43–46 are complete and verified. Every run of the
+**Status:** Tasks 0–41 and 43–46 are complete and verified. Every run of the
 verification pipeline starts the real stack (PostgreSQL, TimescaleDB, Kafka,
-Redis, MinIO, Temporal, Keycloak, Envoy) and checks **672 requirements; the
+Redis, MinIO, Temporal, Keycloak, Envoy) and checks **682 requirements; the
 latest run passed with 0 failures** — see [How it is tested](#how-it-is-tested).
 It has not been deployed to a production environment.
 
@@ -90,6 +90,9 @@ More, including how to stop and reset it:
   revoke the keys model services use (shown once, stored as a hash; a
   rotated key keeps working for 24 hours so nothing breaks mid-deploy);
   owners set the workspace name and how long raw data is kept.
+- **Suspend a workspace,** for example after misuse: whoever runs the platform does it
+  with a command on the server. Its people and API keys are refused within about 30
+  seconds, its data is kept, and it can be resumed.
 - **Audit** every change, from users and from the alert engine; owners filter
   the audit log through the API and export it (by default the last 12 months)
   as a file for a compliance review.
@@ -171,7 +174,7 @@ flowchart LR
 The full design is in
 [`docs/architecture/Feature_Drift_Detection_Platform_EDD.md`](docs/architecture/Feature_Drift_Detection_Platform_EDD.md),
 and every significant decision is recorded as an ADR in
-[`docs/architecture/`](docs/architecture/README.md) (ADR-0001 to ADR-0038).
+[`docs/architecture/`](docs/architecture/README.md) (ADR-0001 to ADR-0039).
 
 ## Engineering highlights
 
@@ -234,7 +237,7 @@ verification pipeline,
 [`fddp-task20-verify`](https://github.com/Pranshu-Gupta-12/fddp-task20-verify)
 ([runs](https://github.com/Pranshu-Gupta-12/fddp-task20-verify/actions)),
 builds this code, starts the real infrastructure and evaluates a checklist of
-**672 requirements** across Tasks 0–39E, 41 and 43–46, including end-to-end scenarios such as:
+**682 requirements** across Tasks 0–41 and 43–46, including end-to-end scenarios such as:
 
 - a breach raises an alert, the webhook is notified, a user acknowledges and
   resolves it through the gateway, and the next breach opens a new alert;
@@ -276,6 +279,8 @@ builds this code, starts the real infrastructure and evaluates a checklist of
 - the Python library installed as a customer does: it sends predictions through the
   real gateway, waits at the speed limit without holding up the program, and
   uploads a file;
+- in the demo: a suspended workspace's person and API key are refused, other workspaces
+  keep working, and after resuming both get in again;
 - a 200,000-row file uploaded and the worker killed in the middle of it: every
   row arrives, with at most one small block sent twice.
 

@@ -81,8 +81,10 @@ func TestRouteTable_MatchesContract(t *testing.T) {
 	// Task 39E: listModelVersions was added.
 	// Task 43: the six repair and two training-setting operations were added.
 	// Task 44: listNotificationChannels was added.
-	if len(builtOperations) != 56 || len(contractOnlyOperations) != 3 {
-		t.Fatalf("built %d, contract-only %d; want 56 and 3", len(builtOperations), len(contractOnlyOperations))
+	// Task 40: the two /internal/tenants operations left the contract (the
+	// operator's commands of the RBAC service replace them).
+	if len(builtOperations) != 56 || len(contractOnlyOperations) != 1 {
+		t.Fatalf("built %d, contract-only %d; want 56 and 1", len(builtOperations), len(contractOnlyOperations))
 	}
 }
 
@@ -135,7 +137,8 @@ func TestMatchRoute(t *testing.T) {
 		{"GET", "/v1/export/drift/j1", routeBuilt, "query-service"},
 		{"GET", "/v1/export/drift/j1/download", routeBuilt, "query-service"},
 		{"GET", "/v1/export/drift", routeMethodNotAllowed, ""},
-		{"GET", "/v1/internal/tenants/t1/health", routeNotImplemented, ""},
+		{"GET", "/v1/internal/tenants/t1/health", routeNotFound, ""}, // Task 40
+		{"POST", "/v1/internal/tenants/t1/suspend", routeNotFound, ""},
 		{"POST", "/v1/models/m1/versions/v1/reprocess", routeBuilt, "model-registry-service"}, // Task 28
 		{"POST", "/v1/reprocess-jobs/j1/cancel", routeBuilt, "model-registry-service"},
 		{"POST", "/v1/repairs/r1/approve", routeBuilt, "model-registry-service"}, // Task 43
@@ -147,7 +150,7 @@ func TestMatchRoute(t *testing.T) {
 		{"GET", "/v1/models/", routeNotFound, ""}, // empty {id}
 		{"GET", "/v1/models/m1/", routeNotFound, ""},
 		{"GET", "/v2/models", routeNotFound, ""},
-		{"GET", "/internal/tenants/t1/health", routeNotFound, ""}, // contract places it under /v1
+		{"GET", "/internal/tenants/t1/health", routeNotFound, ""},
 		{"GET", "/", routeNotFound, ""},
 	}
 	for _, c := range cases {

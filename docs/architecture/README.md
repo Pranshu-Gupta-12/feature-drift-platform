@@ -340,3 +340,8 @@ sequentially.
   — **Accepted** (owner, 2026-12-25; Task 46 **complete**): the Python library sends predictions, correct answers and
   files with an API key, also in the background and from async code. Standard library
   only; no service changes.
+- [`ADR-0039-workspace-commands.md`](ADR-0039-workspace-commands.md)
+  — **Accepted** (owner, 2026-12-25; Task 40 **complete**): whoever runs the platform checks, suspends and resumes a
+  workspace with a command on the server, not on the web; the two unbuilt
+  `/v1/internal/tenants` operations left the contract. No migration. Amends EDD §23
+  and §24, ADR-0006 and ADR-0013.

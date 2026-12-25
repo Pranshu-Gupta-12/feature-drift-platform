@@ -62,7 +62,7 @@ requires. Task 6 adds them additively, without rewriting Task 5's
 
 | Column | Type | Justification |
 |---|---|---|
-| `status` | `TEXT NOT NULL DEFAULT 'active'`, `CHECK (status IN ('active', 'suspended'))` | `POST /internal/tenants/{id}/suspend` (EDD §24) implies a tenant lifecycle state. Only the two states the EDD actually evidences — no speculative `pending`/`deleted` states, no `suspended_at` timestamp. |
+| `status` | `TEXT NOT NULL DEFAULT 'active'`, `CHECK (status IN ('active', 'suspended'))` | `POST /internal/tenants/{id}/suspend` (EDD §24) implies a tenant lifecycle state. Set by the operator's `workspace suspend` and `resume` commands (Task 40, ADR-0039). Only the two states the EDD actually evidences — no speculative `pending`/`deleted` states, no `suspended_at` timestamp. |
 | `retention_policy` | `JSONB NOT NULL DEFAULT '{}'::jsonb` | `GET/PATCH /v1/tenant (settings, retention policy)` (EDD §24) and FR-14 ("Configurable retention windows per tenant tier") both name retention policy explicitly. Kept as its own column, not folded into a generic `settings` bucket — a deliberate choice to keep this responsibility explicit in the schema rather than an unstructured catch-all. |
 
 Both are plain columns on an existing RLS-protected table — no RLS
@@ -273,13 +273,15 @@ ALTER ROLE fddp_audit_writer PASSWORD 'fddp_audit_writer_local_only';
 These values are local-development placeholders, never deployment
 secrets.
 
-**Limitations, stated plainly.** Tenant isolation of audit data is
-**application-level**, like the rest of this schema:
+**Limitations, stated plainly.** Tenant isolation of audit data was
+**application-level** when this migration was written: every service shared
+`fddp_app`, whose holder could write outbox rows that claim any tenant. Later
+migrations changed that: each service has its own login (`0024`), requests
+need the gateway's tenant assertion (`0026`), and the workers write through
+functions that take the tenant from the stored rows (`0031`, `0032`). Still
+true:
 
-- RLS trusts the caller-settable `app.tenant_id`.
-- `fddp_app` is shared by every service.
-- So any holder of the `fddp_app` credential can write outbox rows that
-  claim any tenant and any actor.
+- A service can name any actor in the rows of its own tenant.
 - There are no tenant-consistent foreign keys.
 - Payload digests are independent; there is no hash chain.
 

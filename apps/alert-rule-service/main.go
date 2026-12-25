@@ -2,7 +2,7 @@
 // ADR-0007): CRUD for per-feature static alert thresholds, behind the
 // shared OIDC middleware and RBAC policy, with every successful mutation
 // audited through packages/audit in the same transaction. It never
-// evaluates rules (the future Alert Engine does).
+// evaluates rules (the Alert Engine does).
 package main
 
 import (

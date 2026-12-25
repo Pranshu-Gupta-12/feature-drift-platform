@@ -112,7 +112,8 @@ func TestCheck_Outcomes(t *testing.T) {
 		{"user list with a key", "GET", "/check/v1/users", key("query:read"), 401},
 		{"tenant settings, admin", "GET", "/check/v1/tenant", user("admin"), 403},
 		{"tenant settings, owner", "PATCH", "/check/v1/tenant", user("owner"), 200},
-		{"internal path (user) to Envoy's 501", "POST", "/check/v1/internal/tenants/x/suspend", user("owner"), 200},
+		{"contract-only, to Envoy's 501", "GET", "/check/v1/invoices", user("owner"), 200},
+		{"suspend a workspace, not on the web (Task 40)", "POST", "/check/v1/internal/tenants/x/suspend", user("owner"), 404},
 		{"contract-only, wrong method", "POST", "/check/v1/invoices", user("owner"), 405},
 		// Task 37: usage follows billing/invoice read; a key never reads it
 		{"usage, billing admin", "GET", "/check/v1/usage", user("billing_admin"), 200},

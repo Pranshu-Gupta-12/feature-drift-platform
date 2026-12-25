@@ -281,7 +281,7 @@ shared test vector), and the services' side:
   external IdP.
 - **Any database schema change by Task 10.** Task 10 changed no schema;
   Task 9's only migration is `0015` (its `SECURITY DEFINER` lookup
-  function). Later tasks added migrations up to `0023` — see
+  function). Later tasks added more migrations — see
   [`packages/db-schema/README.md`](../db-schema/README.md).
 - **Any new wire/API contract.** `Principal` is an internal Go type, not
   a wire format — no public REST/Kafka contract for authentication

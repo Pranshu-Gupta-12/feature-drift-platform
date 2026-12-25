@@ -1,7 +1,7 @@
 # Feature Drift Detection Platform — Monorepo
 
 > **Build log.** This file is the task-by-task development record
-> (Tasks 0–39E, 41 and 43–46), kept as written during development. Some "not yet"
+> (Tasks 0–41 and 43–46), kept as written during development. Some "not yet"
 > items further down were built in later tasks; the current overview is the
 > top-level [README](README.md).
 
@@ -55,8 +55,8 @@ own database login with only the privileges its code uses (migration `0024`),
 and the stream worker reaches `drift_metrics` only through tenant-checking
 functions (`timeseries/0004`). **Complete** (owner, 2026-12-12; ADR-0012
 Accepted); both migrations are approved for deployment (approval only). The
-caller-settable tenant identity remains for ADR-0005 candidate A (after the
-API Gateway).
+caller-settable tenant identity was closed for requests by Task 25 and
+narrowed for the workers by Tasks 30 and 31.
 
 **Task 23** (API Gateway, ADR-0013): the platform's public ingress — Envoy
 plus a Go auth service (`apps/api-gateway`) that authenticates every request,
@@ -284,20 +284,29 @@ what is wrong with the data, and needs no other package (`sdks/python-sdk`). The
 Settings page shows an example. No service or database changes. Not included: PyPI,
 reading results, Node and Go libraries. **Complete** (owner, 2026-12-25).
 
+**Task 40** (cleanup, ADR-0039): whoever runs the platform checks, suspends and
+resumes a workspace with a command on the server
+(`rbac-service workspace check|suspend|resume`); every change is in the activity
+log. The two unbuilt web operations for this left the contract, so that no
+sign-in can reach every workspace. Notes that called finished work missing are
+corrected. No migration. **Complete** (owner, 2026-12-25).
+
 What exists:
 
 - **Foundations:** CI workflows (`.github/workflows/`), the local dev stack
   (`tools/local-dev-stack`), schema contracts (`packages/schema-contracts`),
-  the PostgreSQL schema with Row-Level Security and migrations
-  `0001`–`0025` (`packages/db-schema`), the tenant model, the RBAC policy
+  the PostgreSQL schema with Row-Level Security and its migrations
+  (`packages/db-schema`), the tenant model, the RBAC policy
   (`packages/rbac-policy`) and authentication — OIDC and API keys
   (`packages/auth-middleware`).
-- **Services:** model registry, ingestion, baseline, query, alert rules,
-  audit and notification (`apps/*`), and the web dashboard
-  (`apps/web-dashboard`).
+- **Services:** the API gateway, model registry, ingestion, baseline, query,
+  alert rules, audit, notification, accounts (`apps/rbac-service`) and usage
+  (`apps/billing-service`), and the web dashboard (`apps/web-dashboard`).
 - **Workers:** archival (with retention), stream drift computation,
-  baseline statistics, alert engine and notification dispatch
-  (`workers/*`), on the Python drift engine (`packages/drift-engine`).
+  baseline statistics, the nightly batch with reprocessing and model repair,
+  alert engine and notification dispatch (`workers/*`), on the Python drift
+  engine (`packages/drift-engine`).
+- **Library:** the Python client library (`sdks/python-sdk`).
 
 Start the local infrastructure (PostgreSQL, TimescaleDB, Kafka, Redis,
 MinIO) with `make dev-up`; `make dev-status` shows its health and
@@ -355,22 +364,21 @@ why this stack was confirmed and what was explicitly ruled out.
 
 ## What Is Explicitly NOT Here Yet
 
-Per the EDD roadmap (§33), these are deliberately deferred to later tasks
-and phases and must not be inferred from this repository:
+Parts of the design (EDD) that are not built:
 
-- Task 28 onward, and the rest of Phase 4 and later phases: the backfill
-  worker and reprocessing API (`workers/backfill-worker`, Task 28), rolling
-  baselines and baseline recomputation, alerting on batch and concept-drift
-  results, regression metrics, and data export (FR-14 export)
-- Tenant assertions for the workers' logins (ADR-0015) and API-key
-  management (ADR-0013: G-P5); invoices and billing, and the shared
-  `packages/common-types` and `packages/observability-sdk`
-- The Node and Go client SDKs (`sdks/node-sdk`, `sdks/go-sdk`, Phase 7)
-- The parts of the public API that no task has built yet (for example the
-  tenant settings endpoints, `PATCH /v1/tenant`; retention policies are set
-  by SQL for now)
+- Deployment (`infra/kubernetes`, `infra/terraform`): the platform runs on
+  one computer, with the demo or the development stack
+- Metrics and tracing of the platform itself, and load tests
+  (`packages/observability-sdk`)
+- Invoices (`GET /v1/invoices` answers 501)
+- Before and after histograms of a feature (the distribution endpoint
+  answers 501), and the KL and Wasserstein drift scores
+- Client libraries for Node and Go (`sdks/node-sdk`, `sdks/go-sdk`)
+- A central `authorize` call (EDD §23): each service and the gateway decide
+  from the same embedded policy instead
+- `packages/common-types` and `tools/schema-codegen`
 
-Directories for these exist with a `README.md` only.
+The directories named here hold a `README.md` only.
 
 ## A Note on the Prior Node.js Prototype
 

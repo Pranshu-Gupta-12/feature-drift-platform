@@ -1,10 +1,9 @@
 # -----------------------------------------------------------------------------
 # Feature Drift Detection Platform — root Makefile
 #
-# Phase 0 scope so far: scaffolding verification (Task 1) and the local
-# dev infrastructure stack (Task 3). Targets for building, running, or
-# testing actual services are added as each service is implemented in
-# later tasks and must not be added here prematurely.
+# The repository structure check, the local development stack (with the
+# sign-in server) and the demo. Building and testing a service is described
+# in its own README.md.
 # -----------------------------------------------------------------------------
 
 .DEFAULT_GOAL := help

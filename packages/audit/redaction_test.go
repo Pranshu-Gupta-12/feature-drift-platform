@@ -69,6 +69,11 @@ func validEvents() map[string]Event {
 		// Task 35.
 		"tenant.updated": {Action: "tenant.updated", ResourceType: "tenant", ResourceID: tenantA, Summary: "Workspace settings updated",
 			Before: []byte(`{"name":"Old","retention_policy":{}}`), After: []byte(`{"name":"New","retention_policy":{"version":1,"raw_archive_days":30}}`)},
+		// Task 40.
+		"tenant.suspended": {Action: "tenant.suspended", ResourceType: "tenant", ResourceID: tenantA, Summary: "Workspace suspended",
+			Before: []byte(`{"status":"active"}`), After: []byte(`{"status":"suspended"}`)},
+		"tenant.resumed": {Action: "tenant.resumed", ResourceType: "tenant", ResourceID: tenantA, Summary: "Workspace resumed",
+			Before: []byte(`{"status":"suspended"}`), After: []byte(`{"status":"active"}`)},
 		"api_key.created": {Action: "api_key.created", ResourceType: "api_key", ResourceID: keyID, Summary: "API key created",
 			After: []byte(`{"id":"` + keyID + `","scopes":"ingest query:read","rotated_from":null}`)},
 		"api_key.rotated": {Action: "api_key.rotated", ResourceType: "api_key", ResourceID: keyID, Summary: "API key rotated",

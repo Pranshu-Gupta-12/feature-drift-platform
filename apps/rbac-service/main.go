@@ -13,6 +13,9 @@
 //	                               API keys (owner and admin, Task 35)
 //	POST   /internal/v1/sign-in    the gateway's sign-in lookup (shared
 //	                               secret; Envoy never routes /internal)
+//
+// "rbac-service workspace check|suspend|resume" is the operator's command on
+// the server instead of the service (workspace.go, Task 40).
 package main
 
 import (
@@ -39,6 +42,19 @@ const (
 )
 
 func main() {
+	if len(os.Args) > 1 {
+		args := os.Args[1:]
+		if args[0] == "workspace" {
+			args = args[1:]
+		} else {
+			args = nil // the usage
+		}
+		if err := workspaceCommand(context.Background(), args, os.Stdout); err != nil {
+			fmt.Fprintln(os.Stderr, err)
+			os.Exit(1)
+		}
+		return
+	}
 	if err := run(); err != nil {
 		log.Fatalf("rbac-service: %v", err)
 	}

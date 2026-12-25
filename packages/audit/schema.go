@@ -152,6 +152,7 @@ var (
 		"name":             stringField,
 		"retention_policy": {kind: kindSchemaMap},
 	}
+	tenantStatusFields  = map[string]fieldSpec{"status": stringField}
 	apiKeyCreatedFields = map[string]fieldSpec{
 		"id": uuidField, "scopes": stringField, "rotated_from": {kind: kindUUID, nullable: true},
 	}
@@ -228,6 +229,9 @@ var auditSchemas = map[string]map[string]actionSpec{
 	// rotated and revoked = before/after {"revoked_at"} of the old key.
 	"tenant": {
 		"tenant.updated": {fields: tenantChangeFields},
+		// Task 40: the operator's command; before/after {"status"}.
+		"tenant.suspended": {fields: tenantStatusFields},
+		"tenant.resumed":   {fields: tenantStatusFields},
 	},
 	"api_key": {
 		"api_key.created": {fields: apiKeyCreatedFields, snapshot: true},

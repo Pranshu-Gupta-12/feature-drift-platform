@@ -2,7 +2,7 @@
 
 Producer library of the Platform Audit Capability
 ([ADR-0006](../../docs/architecture/ADR-0006-platform-audit-capability.md),
-**Proposed**). It writes exactly one row to `audit_outbox` inside the
+Accepted). It writes exactly one row to `audit_outbox` inside the
 caller's tenant transaction, so an audit record is committed if and only
 if the mutation it describes is committed (EDD FR-11).
 `apps/audit-service` later publishes each row to object storage and the
@@ -92,6 +92,7 @@ exact fields its payload may carry and the JSON kind of each:
 | `repair.approved`, `repair.rejected` | before, after | `decision`, `chosen` (nullable string), `created_version_id` (nullable UUID) (Task 43) |
 | `training_setting.updated` | before, after | `enabled` (bool) (Task 43) |
 | `tenant.updated` | before, after | the changed settings: `name` (string), `retention_policy` (object) (Task 35, the RBAC service) |
+| `tenant.suspended`, `tenant.resumed` | before, after | `status` (string) (Task 40, the operator's command, a system principal as actor) |
 | `api_key.created` | after (snapshot) | `id` (UUID), `scopes` (string, space-separated), `rotated_from` (nullable UUID) — never the key or its hash (Task 35) |
 | `api_key.rotated`, `api_key.revoked` | before, after | `revoked_at` (nullable string, RFC 3339) (Task 35) |
 | `audit_export.created` | after (snapshot) | `id` (UUID), `from`, `to` (strings, RFC 3339), `action`, `resource_type`, `resource_id` (nullable strings) (Task 36, the audit service's API, the owner as actor) |
@@ -173,7 +174,8 @@ new resource field cannot reach the audit payload by accident.
    `user.deleted`; Task 35: `tenant.updated`, `api_key.created`,
    `api_key.rotated`, `api_key.revoked`; Task 36: `audit_export.created`;
    Task 39C: `drift_export.created`; Task 43: `repair.created`,
-   `repair.approved`, `repair.rejected`, `training_setting.updated`.
+   `repair.approved`, `repair.rejected`, `training_setting.updated`;
+   Task 40 (system principal): `tenant.suspended`, `tenant.resumed`.
 5. Payload: created → `After` = the full resource as returned to the
    client; updated → `Before` and `After` of the changed fields; deleted →
    `Before` = the full resource — each built from an audit DTO whose

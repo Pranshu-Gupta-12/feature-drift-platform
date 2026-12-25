@@ -10,14 +10,13 @@ Postgres, Redis, Kafka, a TSDB, and MinIO (S3-compatible object storage
 for local dev), per the root README's stack section.
 
 `docker-compose.yml` provisions **infrastructure only**. It does not create
-application schemas, Kafka topics, buckets, tenants, or RBAC data —
-those belong to later tasks:
+application schemas, Kafka topics, buckets, tenants, or RBAC data. Those are
+elsewhere:
 
-- Schema contracts — Task 4
-- PostgreSQL schema / migrations / Row-Level Security — Task 5
-- Tenant model — Task 6
-- RBAC model — Task 7
-- Authentication — Task 8+
+- Schema contracts and topics — [`packages/schema-contracts`](../../packages/schema-contracts/README.md)
+- Database schema, migrations and Row-Level Security — [`packages/db-schema`](../../packages/db-schema/README.md)
+- Roles and permissions — [`packages/rbac-policy`](../../packages/rbac-policy/README.md)
+- Authentication — [`packages/auth-middleware`](../../packages/auth-middleware/README.md)
 
 Apart from the demo's own helpers (`demo/`), no application/service code and
 no Go/Python/Node dependency manifests are introduced by this directory.
@@ -51,7 +50,7 @@ stack first. Use Chrome or Edge; other browsers have not been tried.
 | start it again, data kept | the same command |
 | remove its containers, data kept | `make demo-down`, or `docker compose -f tools/local-dev-stack/docker-compose.demo.yml --profile full down` |
 | start from nothing | the same with `down -v`, which also deletes its data |
-| free the disk space too | the same with `down -v --rmi local`, which also deletes what it built |
+| free the disk space too | the same with `--profile operator` added and `down -v --rmi local`, which also deletes what it built |
 | use a newer version of the code | the first command with `--build` at the end |
 | turn everything on | `docker compose -f tools/local-dev-stack/docker-compose.demo.yml --profile full up` |
 
@@ -79,6 +78,18 @@ add an e-mail address; its code and its alerts arrive at <http://localhost:8025>
 the examples shown (Python, Task 46, or curl), or invite an address. To join, sign
 out, choose Create account and register with that address; the confirmation e-mail
 arrives at the same mailbox.
+
+**Workspaces (Task 40):** whoever runs the platform checks, suspends and resumes a
+workspace here, in a second terminal while the demo runs. Without `suspend`,
+`resume` or an ID it lists every workspace:
+
+```bash
+docker compose -f tools/local-dev-stack/docker-compose.demo.yml run --rm workspace
+docker compose -f tools/local-dev-stack/docker-compose.demo.yml run --rm workspace suspend <workspace ID>
+docker compose -f tools/local-dev-stack/docker-compose.demo.yml run --rm workspace resume <workspace ID>
+```
+
+The predictions of this month are counted with `--profile full` only.
 
 **Default or everything:** by default the Accuracy and Reprocess jobs pages open
 but have no results. `--profile full` adds Temporal, the nightly batch (run once

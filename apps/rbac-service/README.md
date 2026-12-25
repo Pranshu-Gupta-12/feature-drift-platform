@@ -34,6 +34,22 @@ never the e-mail) in the same transaction. A Keycloak failure rolls the
 change back (503). Envoy routes only `/v1/users…` here; `/internal` is
 never public.
 
+## The operator's commands (Task 40)
+
+Whoever runs the platform manages workspaces on the server
+([ADR-0039](../../docs/architecture/ADR-0039-workspace-commands.md)); there is no
+web address for it:
+
+| Command | What |
+|---|---|
+| `rbac-service workspace check [workspace ID]` | status, people who have joined, predictions of this month (UTC; counted by the billing service's meter) and name; without an ID, of every workspace |
+| `rbac-service workspace suspend <workspace ID>` | its people and API keys are refused within about 30 seconds; its data is kept; audited `tenant.suspended` |
+| `rbac-service workspace resume <workspace ID>` | allowed again within about 30 seconds; audited `tenant.resumed` |
+
+They need only the `POSTGRES_*` variables below, with the login that runs the
+migrations; the service's own login is refused. A status that is already set
+changes nothing. The command ends with 1 when it could not do what was asked.
+
 ## Configuration
 
 | Variable | Meaning |
@@ -47,10 +63,10 @@ never public.
 
 ## Tests
 
-`go test ./...`: `TestR34_*`, `TestR35_*` and `TestR45_*` (handlers, the shared secret,
-the Keycloak client against a fake Keycloak, settings, keys and lists) run
-anywhere; `TestIntegration_R34_*`, `_R35_*` and `_R45_*` run
-against the real database as `fddp_rbac` (skipped without one). The
+`go test ./...`: `TestR34_*`, `TestR35_*`, `TestR40_*` and `TestR45_*` (handlers, the shared
+secret, the Keycloak client against a fake Keycloak, settings, keys, lists and the
+commands' arguments) run anywhere; `TestIntegration_R34_*`, `_R35_*`, `_R40_*` and `_R45_*` run
+against the real database as `fddp_rbac` (`_R40_*` also as the owner; skipped without one). The
 gateway's `TestAccountsE2E_*` runs the whole life cycle with a real
 Keycloak in the `accounts-e2e` CI step.
 

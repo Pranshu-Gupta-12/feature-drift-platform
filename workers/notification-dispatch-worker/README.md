@@ -8,9 +8,8 @@ Tier R SP-35–SP-38 PASS, run #14); never contacted a real provider.
 
 **Task 22 (database hardening, migration `0024`, ADR-0012):** this service logs in as its own
 database login, `fddp_dispatch`, with only the privileges its code uses (it no longer uses the
-shared `fddp_app`, which stays only for the pinned verification kits). The tenant identity
-(`app.tenant_id`) is still caller-settable: the holder of `fddp_dispatch`'s password can act as any
-tenant on this service's tables until ADR-0005 candidate A (after the API Gateway).
+shared `fddp_app`, which stays only for the pinned verification kits). Task 30 (below)
+narrowed this login further.
 
 **Task 30 (narrow worker logins, migration `0031`, ADR-0020; complete, owner 2026-12-20):** `fddp_dispatch`
 has no table privilege. Each step below runs a definer function given the event tenant:
@@ -106,16 +105,13 @@ its timeout), completed records are committed, exit 0.
   alerts or channels (events of one channel share a partition key).
 - The event tenant is trustworthy only to the extent that produce access
   to `notifications.dispatch` is controlled: broker authentication and
-  ACLs are **production prerequisites** outside Task 20. RLS on the
-  caller-set `app.tenant_id` is defense in depth, not a complete security
-  boundary.
+  ACLs are **production prerequisites** outside Task 20. The functions of
+  Task 30 check the event's tenant against the stored rows.
 - A slow endpoint delays other channels that share its partition (bounded
   by the timeouts).
 - **Composite foreign keys** (`0020`) make it impossible for a dispatch or
   outbox row to reference another tenant's alert, channel or dispatch. They
-  do not solve the caller-settable context, the `fddp_dispatch`, the
-  relay role's cross-tenant read or TimescaleDB chunk exposure
-  (ADR-0004/ADR-0005).
+  do not solve the relay role's cross-tenant read (ids only).
 - **Routing exposure (OD-5).** The worker sends each alert to every
   verified, enabled channel of its tenant, and the content includes feature
   names and values; a tenant-controlled endpoint receives that tenant's

@@ -4,10 +4,9 @@ name: Python Validation
 # drift-engine library (§20, §26) and the Python SDK (§26, FR-13), plus
 # (r8) workers/baseline-stats-worker, which fills baselines.computed_stats
 # and depends on the drift engine, and (Task 26, ADR-0016)
-# workers/batch-worker, the nightly batch worker (drift engine + temporalio). No
-# Python source exists yet (Task 2 scope excludes application code). The
-# "Detect Python project" step determines whether a pyproject.toml,
-# setup.py, or requirements.txt exists in either directory; if none is
+# workers/batch-worker, the nightly batch worker (drift engine + temporalio).
+# The "Detect Python project" step determines whether a pyproject.toml,
+# setup.py, or requirements.txt exists in the job's directory; if none is
 # found, lint/test steps are skipped visibly rather than faked.
 
 on:
@@ -68,7 +67,6 @@ jobs:
           else
             echo "found=false" >> "$GITHUB_OUTPUT"
             echo "No pyproject.toml/setup.py/requirements.txt found in $dir yet."
-            echo "This is expected at this stage of the project (Task 2 — CI/CD skeleton only)."
             echo "SKIPPING: lint / test — nothing to validate yet."
           fi
 

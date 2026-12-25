@@ -18,9 +18,9 @@ moves along with the data.
 
 **Task 22 (database hardening, migration `0024`, ADR-0012):** this service logs in as its own
 database login, `fddp_baseline`, with only the privileges its code uses (it no longer uses the
-shared `fddp_app`, which stays only for the pinned verification kits). The tenant identity
-(`app.tenant_id`) is still caller-settable: the holder of `fddp_baseline`'s password can act as any
-tenant on this service's tables until ADR-0005 candidate A (after the API Gateway).
+shared `fddp_app`, which stays only for the pinned verification kits). Since Task 25
+(migration `0026`, [ADR-0015](../../docs/architecture/ADR-0015-tenant-assertions.md)) the password alone
+opens no tenant's rows: the database also requires the tenant assertion that the API Gateway signs.
 
 **Purpose (EDD §12, §15.2, FR-1, FR-3):** records, per model version,
 the reference ("baseline") dataset that live traffic will later be

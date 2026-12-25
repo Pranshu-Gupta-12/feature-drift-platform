@@ -100,7 +100,6 @@ jobs:
           if [ -z "$modules" ]; then
             echo "found=false" >> "$GITHUB_OUTPUT"
             echo "No go.mod files found under apps/, workers/, packages/, or sdks/go-sdk/ yet."
-            echo "This is expected at this stage of the project (Task 2 — CI/CD skeleton only)."
             echo "SKIPPING: go vet / go build / go test — nothing to validate yet."
           else
             echo "found=true" >> "$GITHUB_OUTPUT"

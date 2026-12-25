@@ -7,9 +7,8 @@ Measurement-event publication added by Task 19
 
 **Task 22 (database hardening, migration `0024`, ADR-0012):** this service logs in as its own
 database login, `fddp_stream`, with only the privileges its code uses (it no longer uses the
-shared `fddp_app`, which stays only for the pinned verification kits). The tenant identity
-(`app.tenant_id`) is still caller-settable: the holder of `fddp_stream`'s password can act as any
-tenant on this service's tables until ADR-0005 candidate A (after the API Gateway).
+shared `fddp_app`, which stays only for the pinned verification kits). Task 30 (below)
+narrowed this login further.
 
 **Task 30 (narrow worker logins, migration `0031`, ADR-0020; complete, owner 2026-12-20):** `fddp_stream`
 has no table privilege: the baseline selection is the definer function `stream_latest_baseline(tenant,

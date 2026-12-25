@@ -18,6 +18,8 @@
 # batch (Accuracy), reprocess jobs, the audit log and usage. The two other
 # compose files of this directory are for development and do not run with it.
 #
+# `run --rm workspace` in place of `up` is the operator's command (Task 40).
+#
 # A part with `build` has no `image` name on purpose: with one, Compose looks for
 # that name in the public registry before it builds.
 
@@ -314,6 +316,18 @@ services:
       KEYCLOAK_CLIENT_SECRET: fddp_accounts_local_only
     volumes: ["demo-keys:/run/fddp-demo:ro"]
     depends_on: *after-setup
+
+  # The operator's command, started only by `run --rm workspace` (Task 40,
+  # ADR-0039). The only part besides the set-up with the owner's login.
+  workspace:
+    profiles: [operator]
+    build: { context: ../.., dockerfile: apps/rbac-service/Dockerfile }
+    entrypoint: ["rbac-service", "workspace"]
+    command: ["check"]
+    environment:
+      <<: [*postgres, *owner]
+    depends_on:
+      postgres: { condition: service_healthy }
 
   notification-service: # the API, the alert router and the relay
     <<: *long-running

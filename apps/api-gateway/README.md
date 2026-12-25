@@ -50,8 +50,8 @@ service, with or without a credential (r22).
 | Tenant or API-key bucket empty | 429 with `Retry-After` |
 | Otherwise | 200 (Envoy forwards); for a session, with the session's access token for Envoy to send upstream |
 
-The route table (`routes.go`) lists the 23 built operations with each
-service's rule (Task 28 added the model registry's four reprocess
+The route table (`routes.go`) lists the 56 built operations with each
+service's rule: 23 after Task 32, more since (Task 28 added the model registry's four reprocess
 operations, OIDC only, making 22 built; Task 32 added the baseline service's
 `listBaselines`, OIDC only, read on baselines, making 23 built; Task 33 built
 `listAlerts` and `updateAlert` on the alert-rule service, OIDC only, read
@@ -80,7 +80,9 @@ operations (`model/model_version`; the model download needs update) and
 notification service's new `listNotificationChannels`, OIDC only, read on
 `notification_channel` (owner, admin), making 54 built; Task 45 built the RBAC
 service's new `listUsers` (read on `user/role_management`) and `listApiKeys` (read on
-`api_key`), OIDC only, making 56 built), and the 3 contract-only operations; tests keep it equal to
+`api_key`), OIDC only, making 56 built), and the one contract-only operation, `GET /v1/invoices` (Task 40 removed the two
+`/v1/internal/tenants` operations from the contract: they are commands of the RBAC
+service); tests keep it equal to
 `packages/schema-contracts/openapi/openapi.yaml` and to Envoy's routes.
 
 ## Configuration (auth service)

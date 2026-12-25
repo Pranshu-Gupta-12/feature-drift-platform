@@ -1,10 +1,10 @@
 name: Node SDK Validation
 
 # Path-scoped to the EDD-designated Node/TypeScript SDK directory (§26,
-# FR-13). No SDK source exists yet (Task 2 scope excludes application
-# code). The "Detect package.json" step determines whether the SDK
-# project has been initialized; if not, lint/test steps are skipped
-# visibly rather than faked.
+# FR-13). The Node SDK is not built (README only). The "Detect
+# package.json" step determines whether the SDK project has been
+# initialized; if not, lint/test steps are skipped visibly rather than
+# faked.
 #
 # Note: apps/web-dashboard is NOT covered by this workflow; it has its own
 # workflow (web-dashboard.yml, Task 17).
@@ -52,7 +52,7 @@ jobs:
           else
             echo "found=false" >> "$GITHUB_OUTPUT"
             echo "No sdks/node-sdk/package.json found yet."
-            echo "This is expected at this stage of the project (Task 2 — CI/CD skeleton only)."
+            echo "This is expected: the Node SDK is not built."
             echo "SKIPPING: npm ci / lint / test — nothing to validate yet."
           fi
 

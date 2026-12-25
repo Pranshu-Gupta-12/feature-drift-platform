@@ -2,7 +2,7 @@
 
 Delivery service of the Platform Audit Capability
 ([ADR-0006](../../docs/architecture/ADR-0006-platform-audit-capability.md),
-**Proposed**). Producing services write audit events into `audit_outbox`
+Accepted). Producing services write audit events into `audit_outbox`
 inside their own transaction through [`packages/audit`](../../packages/audit/README.md).
 This service moves them to object storage and Kafka, and stores an
 append-only pointer per event in `audit_log_pointers` (EDD FR-11, §12,

@@ -8,9 +8,8 @@ gate AE-55 PASS, most recently run #10). Design, decisions and EDD deviations:
 
 **Task 22 (database hardening, migration `0024`, ADR-0012):** this service logs in as its own
 database login, `fddp_alert_engine`, with only the privileges its code uses (it no longer uses the
-shared `fddp_app`, which stays only for the pinned verification kits). The tenant identity
-(`app.tenant_id`) is still caller-settable: the holder of `fddp_alert_engine`'s password can act as any
-tenant on this service's tables until ADR-0005 candidate A (after the API Gateway).
+shared `fddp_app`, which stays only for the pinned verification kits). Task 31 (below)
+narrowed this login further.
 
 **Task 31 (narrow the alert engine login, migration `0032`,
 [ADR-0021](../../docs/architecture/ADR-0021-narrow-alert-engine-login.md); complete, owner 2026-12-20).**
@@ -36,7 +35,7 @@ the drift measurements the stream worker publishes against enabled static
 alert rules, maintains alerts with PostgreSQL-enforced deduplication and
 event-time suppression, writes compliance audit records for alert creation
 and reminders, and relays notification intent to `alerts.triggered` for the
-future Notification Service.
+Notification Service (`apps/notification-service`).
 
 ```text
 drift.metrics.computed ──► evaluator (group alert-engine, manual commits)

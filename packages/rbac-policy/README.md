@@ -3,9 +3,9 @@
 **Status:** Canonical policy definition implemented (Phase 0, Task 7).
 A minimal Go runtime evaluator (`policy.go`) was added in Task 11 for
 this package's first real consumer, `apps/model-registry-service` —
-see "What Task 11 added" below. The full centralized `apps/rbac-service`
-and a general-purpose client SDK are still not built — see "What's
-deferred."
+see "What Task 11 added" below. The services and the gateway evaluate the
+policy this way. A central `authorize` call and a client for it are not
+built — see "What is not built."
 
 **Purpose (EDD §23, §25):** This package now contains the **canonical,
 static RBAC policy definition** — `policy.yaml` — transcribed exactly
@@ -15,11 +15,10 @@ Admin allowed to do to which resource," so no service ever needs to
 re-implement `if role == 'admin'`-style checks independently (the
 inconsistency risk EDD §23 explicitly calls out).
 
-Separately, this package is *also* planned (not yet built) to hold a
-**Go client library** that services will use to call the centralized
-RBAC service's (`apps/rbac-service`) policy-evaluation endpoint at
-runtime. That client SDK, and `apps/rbac-service` itself, are future
-work — see "What's deferred" below.
+EDD §23 also describes a **Go client library** here for calling a central
+policy-evaluation endpoint of `apps/rbac-service`. That service exists
+(users, roles, workspace settings and API keys, Tasks 34, 35 and 45), but
+neither the endpoint nor the client is built — see "What is not built" below.
 
 ## What's here
 
@@ -53,10 +52,9 @@ nothing here expresses per-tenant variation because EDD §23 doesn't
 describe any (all tenants get the same 5 roles with the same
 permissions). This file does **not** implement the mechanism that
 determines "the principal's own tenant" — that requires a trusted,
-authenticated request context, which does not exist yet (authentication
-is Task 8+). A future authenticated service layer is expected to resolve
-`(principal, tenant_id)` from a verified credential and pass both into
-whatever eventually evaluates this policy.
+authenticated request context. `packages/auth-middleware` resolves
+`(principal, tenant_id)` from a verified credential, and each service passes
+the role to `policy.go`.
 
 ## RBAC and RLS are independent enforcement layers — do not conflate them
 
@@ -80,20 +78,16 @@ A real request needs **both** layers to be correctly enforced to be
 safe: RBAC decides *what kind of thing* is allowed, RLS decides
 *whose data* is being touched.
 
-## What's deferred (not part of Task 7)
+## What is not built
 
-- **`apps/rbac-service`** — the actual running service that will load
-  `policy.yaml` and expose `authorize(principal, action, resource)` at
-  runtime. Not built here — see that package's own README.
-- **A Go (or any language) client SDK** in this package for calling that
-  service. Not built here.
-- **A general-purpose Go (or any language) client SDK** in this
-  package for calling that service. Not built here — `policy.go`
-  (Task 11) is a local, embed-based evaluator for a direct in-process
-  consumer (`apps/model-registry-service`), not an SDK for calling a
-  remote `apps/rbac-service` over the network.
-- Authentication, JWT/session handling, OAuth/OIDC, API-key auth, user
-  invitation workflows — all separate concerns, all later tasks.
+- **A central `authorize(principal, action, resource)` call** in
+  `apps/rbac-service` (EDD §23). Each service and the gateway decide from
+  this package's embedded policy instead (`policy.go`, Task 11).
+- **A client SDK** for that call.
+
+Authentication, API keys, sign-in and invitations are not part of this
+package: see `packages/auth-middleware`, `apps/api-gateway` and
+`apps/rbac-service`.
 
 ## Validating locally
 

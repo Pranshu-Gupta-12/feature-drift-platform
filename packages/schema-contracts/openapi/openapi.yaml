@@ -30,7 +30,6 @@ tags:
   - name: Billing/Usage
   - name: Backfill
   - name: Model Repair
-  - name: Platform
 
 paths:
   # ---- Model Registry (EDD §24) ----
@@ -2301,38 +2300,6 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/Error" }
 
-  # ---- Platform (internal, superadmin-only) (EDD §24) ----
-  /internal/tenants/{id}/health:
-    get:
-      tags: [Platform]
-      summary: Internal tenant health (superadmin-only)
-      operationId: getTenantHealth
-      parameters:
-        - name: id
-          in: path
-          required: true
-          schema: { type: string, format: uuid }
-      responses:
-        "200":
-          description: Tenant health
-          content:
-            application/json:
-              schema: { $ref: "#/components/schemas/TenantHealth" }
-
-  /internal/tenants/{id}/suspend:
-    post:
-      tags: [Platform]
-      summary: Suspend a tenant (superadmin-only)
-      operationId: suspendTenant
-      parameters:
-        - name: id
-          in: path
-          required: true
-          schema: { type: string, format: uuid }
-      responses:
-        "202":
-          description: Suspension accepted
-
 components:
   securitySchemes:
     ApiKeyAuth:
@@ -3440,11 +3407,3 @@ components:
         add:
           type: number
           description: Numbers; the quick fix adds this to every answer of the current model.
-
-    # ---- Platform (internal) ----
-    TenantHealth:
-      type: object
-      properties:
-        tenant_id: { type: string, format: uuid }
-        status: { type: string }
-        ingestion_lag_seconds: { type: number }

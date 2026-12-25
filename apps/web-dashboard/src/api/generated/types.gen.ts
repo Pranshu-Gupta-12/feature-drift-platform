@@ -810,12 +810,6 @@ export type RepairCandidate = {
     add?: number;
 };
 
-export type TenantHealth = {
-    tenant_id?: string;
-    status?: string;
-    ingestion_lag_seconds?: number;
-};
-
 export type BaselineWritable = {
     id?: string;
     model_version_id?: string;
@@ -2761,37 +2755,3 @@ export type UpdateTrainingSettingResponses = {
 };
 
 export type UpdateTrainingSettingResponse = UpdateTrainingSettingResponses[keyof UpdateTrainingSettingResponses];
-
-export type GetTenantHealthData = {
-    body?: never;
-    path: {
-        id: string;
-    };
-    query?: never;
-    url: '/internal/tenants/{id}/health';
-};
-
-export type GetTenantHealthResponses = {
-    /**
-     * Tenant health
-     */
-    200: TenantHealth;
-};
-
-export type GetTenantHealthResponse = GetTenantHealthResponses[keyof GetTenantHealthResponses];
-
-export type SuspendTenantData = {
-    body?: never;
-    path: {
-        id: string;
-    };
-    query?: never;
-    url: '/internal/tenants/{id}/suspend';
-};
-
-export type SuspendTenantResponses = {
-    /**
-     * Suspension accepted
-     */
-    202: unknown;
-};

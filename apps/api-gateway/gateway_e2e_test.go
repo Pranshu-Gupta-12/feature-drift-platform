@@ -303,10 +303,10 @@ func TestGatewayE2E_UnbuiltAndUnknownPaths(t *testing.T) {
 		want         int
 	}{
 		{"GET", "/v1/invoices", cred{}, 401},
-		{"GET", "/v1/usage", viewer, 403},              // r61: usage is built now (Task 37); not for viewers
-		{"GET", "/v1/invoices", e.apiKey("none"), 501}, // r58: API keys are built now (Task 35)
-		{"GET", "/v1/internal/tenants/" + e.tenant + "/health", viewer, 501},
-		{"GET", "/v1/invoices", viewer, 501}, // r60: the audit log is built now (Task 36)
+		{"GET", "/v1/usage", viewer, 403},                                    // r61: usage is built now (Task 37); not for viewers
+		{"GET", "/v1/invoices", e.apiKey("none"), 501},                       // r58: API keys are built now (Task 35)
+		{"GET", "/v1/internal/tenants/" + e.tenant + "/health", viewer, 404}, // Task 40: the operator's commands, not on the web
+		{"GET", "/v1/invoices", viewer, 501},                                 // r60: the audit log is built now (Task 36)
 		{"GET", "/v1/nope", cred{}, 401},
 		{"GET", "/v1/nope", viewer, 404},
 		{"PUT", "/v1/models", viewer, 405},

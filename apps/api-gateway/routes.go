@@ -155,8 +155,6 @@ var builtOperations = []operation{
 
 var contractOnlyOperations = []contractOnly{
 	{"GET", "/v1/invoices"},
-	{"GET", "/v1/internal/tenants/{id}/health"},
-	{"POST", "/v1/internal/tenants/{id}/suspend"},
 }
 
 // routeKind is the outcome of matching a request against the table.

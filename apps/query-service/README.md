@@ -7,9 +7,9 @@ read-only Query Service. Design and decisions:
 
 **Task 22 (database hardening, migration `0024`, ADR-0012):** this service logs in as its own
 database login, `fddp_query`, with only the privileges its code uses (it no longer uses the
-shared `fddp_app`, which stays only for the pinned verification kits). The tenant identity
-(`app.tenant_id`) is still caller-settable: the holder of `fddp_query`'s password can act as any
-tenant on this service's tables until ADR-0005 candidate A (after the API Gateway).
+shared `fddp_app`, which stays only for the pinned verification kits). Since Task 25
+(migration `0026`, [ADR-0015](../../docs/architecture/ADR-0015-tenant-assertions.md)) the password alone
+opens no tenant's rows: the database also requires the tenant assertion that the API Gateway signs.
 
 **Purpose (EDD §12, §13.2, §24):** read-only query API over the drift
 metrics the stream worker writes (Task 16). It never writes drift results
@@ -19,7 +19,7 @@ metrics the stream worker writes (Task 16). It never writes drift results
 `apps/model-registry-service` and `apps/baseline-service`.
 
 **Deployment boundary:** an **internal** service. The public ingress is
-the API Gateway (EDD §11, §28), which does not exist yet; this service is
+the API Gateway (EDD §11, §28; `apps/api-gateway`); this service is
 not meant to be exposed to the internet. It still authenticates and
 authorizes every request itself (defense in depth). It has no CORS
 handling: local dashboard development goes through the Vite dev proxy
@@ -129,9 +129,8 @@ included. API keys get 401.
   working until its Redis cache entry expires (`API_KEY_CACHE_TTL`,
   default 5 min) — inherited Task 9 behavior.
 - Tenant identity comes only from the authenticated principal; no path,
-  query, header or body value can change it. This is an API-level
-  guarantee: at the database level the tenant is the caller-settable
-  `app.tenant_id` (see Security limitations).
+  query, header or body value can change it. The database verifies it too
+  (Task 25; see Security limitations).
 - Uniform 404s control status/body disclosure; residual timing side
   channels are not guaranteed to be eliminated.
 

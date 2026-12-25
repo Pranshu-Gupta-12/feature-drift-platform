@@ -5,9 +5,9 @@ name: Schema Contracts Validation
 # EDD §30 specifically calls out contract tests as a required pre-merge
 # CI stage, since a producer/consumer schema mismatch is a dangerous,
 # hard-to-detect bug class in this platform's decoupled architecture
-# (§11). No schema files exist yet (Task 4 has not started). The "Detect
-# schema files" step checks for Protobuf/Avro/OpenAPI files; if none are
-# found, validation steps are skipped visibly rather than faked.
+# (§11). The "Detect schema files" step checks for Protobuf/Avro/OpenAPI
+# files; if none are found, validation steps are skipped visibly rather
+# than faked.
 
 on:
   push:
@@ -49,7 +49,6 @@ jobs:
           if [ -z "$proto_files" ] && [ -z "$avro_files" ] && [ -z "$openapi_files" ]; then
             echo "found=false" >> "$GITHUB_OUTPUT"
             echo "No .proto/.avsc/OpenAPI files found in packages/schema-contracts yet."
-            echo "This is expected at this stage of the project (Task 2 — CI/CD skeleton only)."
             echo "SKIPPING: contract validation — nothing to validate yet."
           else
             echo "found=true" >> "$GITHUB_OUTPUT"

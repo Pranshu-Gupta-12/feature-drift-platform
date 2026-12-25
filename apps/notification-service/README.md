@@ -12,9 +12,8 @@ PostgreSQL, contract receivers) PASS, run #14. Not provider-verified
 
 **Task 22 (database hardening, migration `0024`, ADR-0012):** this service logs in as its own
 database login, `fddp_notification`, with only the privileges its code uses (it no longer uses the
-shared `fddp_app`, which stays only for the pinned verification kits). The tenant identity
-(`app.tenant_id`) is still caller-settable: the holder of `fddp_notification`'s password can act as any
-tenant on this service's tables until ADR-0005 candidate A (after the API Gateway).
+shared `fddp_app`, which stays only for the pinned verification kits). Task 25 (below)
+closed what was left open here: the password alone opens no tenant's rows.
 
 **Task 25 (tenant assertions, migration `0026`, ADR-0015 Accepted; complete, owner 2026-12-15):** the channel API's
 login `fddp_notification` is cut over: each API transaction presents the gateway's assertion
@@ -153,13 +152,12 @@ exits 0.
 
 - Delivery is **at-least-once**, never exactly-once; email in particular
   can duplicate. No ordering across alerts or channels.
-- **Tenant isolation is application-level, not a complete security
-  boundary.** RLS filters by the caller-set `app.tenant_id`, which any
-  `fddp_notification` session can set: it is defense in depth and does not prevent
-  tenant spoofing by code that sets the wrong tenant. The composite foreign
-  keys of `0020` make cross-tenant references impossible; they do not solve
-  the caller-settable context, the `fddp_notification`, TimescaleDB chunk
-  exposure or the relay role's cross-tenant read (ids only).
+- **Tenant isolation.** The API's login needs the gateway's tenant assertion
+  (Task 25). The router and the dispatch worker serve every tenant: since
+  Task 30 their logins can only call functions that do their own job and take
+  the tenant from the stored rows, so a stolen password can do that job for
+  any tenant. The composite foreign keys of `0020` make cross-tenant
+  references impossible. The relay role reads across tenants (ids only).
 - The router trusts `metadata.tenant_id` **only to the extent that produce
   access to `alerts.triggered` is controlled**. Authenticated Kafka access
   and ACLs on `alerts.triggered` and `notifications.dispatch` are

@@ -71,6 +71,9 @@ database change back (503). Audit payloads hold the id, role and status,
 never the e-mail or the subject. There is no list operation (the EDD names
 none); a Team screen is later work.
 
+> **Amended by [ADR-0037](ADR-0037-settings-page.md) (Task 45):** `GET /v1/users`
+> lists the people, and the Settings page has a Team part.
+
 **The sign-in lookup.** `POST /internal/v1/sign-in` on the RBAC service,
 for the gateway only (shared secret `INTERNAL_TOKEN` = the gateway's
 `ACCOUNTS_TOKEN`; Envoy never routes `/internal`). With the ID token's

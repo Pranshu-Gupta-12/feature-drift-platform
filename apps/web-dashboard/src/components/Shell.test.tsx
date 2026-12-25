@@ -34,7 +34,7 @@ describe("app shell (signed in)", () => {
     const { container } = render(<App />);
     await screen.findByTestId("session-bar");
     expect(screen.getByRole("heading", { level: 1, name: "Feature Drift" })).toBeTruthy();
-    expect(screen.getAllByRole("tab").map((t) => t.textContent)).toEqual(["Models", "Drift", "Accuracy", "Repair", "Reprocess jobs", "Alerts"]);
+    expect(screen.getAllByRole("tab").map((t) => t.textContent)).toEqual(["Models", "Drift", "Accuracy", "Repair", "Reprocess jobs", "Alerts", "Settings"]);
     for (const svg of Array.from(container.querySelectorAll("svg"))) expect(svg.getAttribute("class")).toBe("icon");
   });
 

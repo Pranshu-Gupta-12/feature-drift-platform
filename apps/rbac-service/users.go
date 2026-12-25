@@ -58,6 +58,9 @@ type repository interface {
 	UpdateRole(ctx context.Context, p *authmiddleware.Principal, userID, role string, sync identitySync) (*User, error)
 	Delete(ctx context.Context, p *authmiddleware.Principal, userID string, sync identitySync) error
 	SignIn(ctx context.Context, subject, email string, emailVerified bool, workspaceName string) (*SignInResult, error)
+	// ListUsers returns up to limit users after the cursor, newest first,
+	// and the cursor of the next page (nil: none).
+	ListUsers(ctx context.Context, p *authmiddleware.Principal, limit int, after listCursor) ([]User, *listCursor, error)
 }
 
 var (

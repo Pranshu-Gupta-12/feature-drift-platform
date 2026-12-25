@@ -1,7 +1,6 @@
 import { SIGN_IN_PATH, type SessionInfo } from "../api/session";
+import { roleText } from "../lib/team";
 import { ThemeButton } from "./ThemeButton";
-
-const ROLE: Record<string, string> = { owner: "Owner", admin: "Administrator", ml_engineer: "ML engineer", viewer: "Viewer", billing_admin: "Billing administrator" };
 
 interface Props {
   info: SessionInfo | null;
@@ -29,7 +28,7 @@ export function SessionBar({ info, busy, onSignOut }: Props) {
         <span className="session-name" title={info.subject}>
           Signed in as <strong>{info.subject}</strong>
         </span>{" "}
-        <span className="session-where">{ROLE[info.role] ?? info.role}</span>
+        <span className="session-where">{roleText(info.role)}</span>
       </p>
       <ThemeButton />
       <button type="button" className="secondary" onClick={onSignOut} disabled={busy}>

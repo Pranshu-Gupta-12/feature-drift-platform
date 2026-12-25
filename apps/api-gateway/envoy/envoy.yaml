@@ -183,7 +183,7 @@ static_resources:
                         # /internal is never routed: the gateway's sign-in
                         # lookup goes to the service directly.
                         - match:
-                            safe_regex: {regex: "^/v1/users/[^/]+(/role)?$"}
+                            safe_regex: {regex: "^/v1/users(/[^/]+(/role)?)?$"}
                           route: {cluster: rbac-service, timeout: 30s}
                         # Task 35 (ADR-0025): workspace settings and API keys.
                         - match:

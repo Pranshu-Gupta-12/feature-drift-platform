@@ -1156,6 +1156,53 @@ paths:
               schema: { $ref: "#/components/schemas/Error" }
 
   # ---- Tenant & Users (EDD §24) ----
+  /users:
+    get:
+      tags: [Tenant & Users]
+      summary: List the workspace's users
+      operationId: listUsers
+      description: >
+        The users of the caller's tenant, newest first, with their role and
+        whether they have joined (`status`) (Task 45, ADR-0037).
+        `next_cursor` is present when more users follow; pass it as `cursor`.
+        Owner only (RBAC read on `user/role_management`); human credentials
+        only.
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: limit
+          in: query
+          schema: { type: integer, minimum: 1, maximum: 100, default: 20 }
+        - name: cursor
+          in: query
+          schema: { type: string }
+      responses:
+        "200":
+          description: Users, newest first
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/UserList" }
+        "400":
+          description: Invalid limit or cursor
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ValidationError" }
+        "401":
+          description: Missing or invalid bearer token (plain text `unauthorized`)
+          content:
+            text/plain:
+              schema: { type: string }
+        "403":
+          description: Authenticated but the role may not read this list
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "500":
+          description: Internal error
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+
   /users/invite:
     post:
       tags: [Tenant & Users]
@@ -1319,6 +1366,51 @@ paths:
 
   # ---- API Keys (EDD §24) ----
   /api-keys:
+    get:
+      tags: [API Keys]
+      summary: List the workspace's API keys
+      operationId: listApiKeys
+      description: >
+        The API keys of the caller's tenant, newest first, revoked ones
+        included (Task 45, ADR-0037). Never a key, its hash or any part of
+        it. `next_cursor` is present when more keys follow; pass it as
+        `cursor`. Owner, admin and ML engineer (RBAC read on `api_key`);
+        human credentials only.
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: limit
+          in: query
+          schema: { type: integer, minimum: 1, maximum: 100, default: 20 }
+        - name: cursor
+          in: query
+          schema: { type: string }
+      responses:
+        "200":
+          description: API keys, newest first
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ApiKeyList" }
+        "400":
+          description: Invalid limit or cursor
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ValidationError" }
+        "401":
+          description: Missing or invalid bearer token (plain text `unauthorized`)
+          content:
+            text/plain:
+              schema: { type: string }
+        "403":
+          description: Authenticated but the role may not read this list
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "500":
+          description: Internal error
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
     post:
       tags: [API Keys]
       summary: Create an API key
@@ -2937,6 +3029,15 @@ components:
             address, then active (Task 34).
           enum: [invited, active]
 
+    UserList:
+      type: object
+      required: [users]
+      properties:
+        users:
+          type: array
+          items: { $ref: "#/components/schemas/User" }
+        next_cursor: { type: string }
+
     UserInviteRequest:
       type: object
       required: [email, role]
@@ -2965,6 +3066,35 @@ components:
           items:
             type: string
             enum: [ingest, "query:read"]
+
+    ApiKey:
+      type: object
+      required: [id, scopes, status, created_at]
+      properties:
+        id: { type: string, format: uuid }
+        scopes:
+          type: array
+          items: { type: string }
+        status:
+          type: string
+          description: >
+            active; rotating (replaced, still accepted until `revoked_at`);
+            revoked (Task 45).
+          enum: [active, rotating, revoked]
+        created_at: { type: string, format: date-time }
+        revoked_at:
+          type: string
+          format: date-time
+          description: When the key stopped, or will stop, working.
+
+    ApiKeyList:
+      type: object
+      required: [api_keys]
+      properties:
+        api_keys:
+          type: array
+          items: { $ref: "#/components/schemas/ApiKey" }
+        next_cursor: { type: string }
 
     ApiKeyCreated:
       type: object

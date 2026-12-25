@@ -156,6 +156,11 @@ regenerated from this file with the pinned generator (no hand edits).
 Task 44 ([ADR-0036](../../docs/architecture/ADR-0036-alert-limits-and-addresses-page.md))
 adds a fourth, `listNotificationChannels`, with `NotificationChannelList`.
 
+**Lists of people and API keys (Task 45,
+[ADR-0037](../../docs/architecture/ADR-0037-settings-page.md)).** `listUsers` with
+`UserList`, and `listApiKeys` with `ApiKeyList`: OIDC bearer only, newest first, with
+a cursor. `ApiKey` holds the scopes and the status, never the key or its hash.
+
 **Slack and PagerDuty channels (Task 21,
 [ADR-0011](../../docs/architecture/ADR-0011-slack-pagerduty-channels.md)).**
 The create request accepts `{"webhook_url"}` (slack) and

@@ -71,6 +71,9 @@ tenant-assertion policy on `api_keys` for it. Fail-closed and self-checked.
 
 **K5 — no dashboard screen:** the contract has no list operation.
 
+> **Amended by [ADR-0037](ADR-0037-settings-page.md) (Task 45):** `GET /v1/api-keys`
+> lists the keys, and the Settings page has an API keys part.
+
 **K6 — naming and evidence:** Task 35, this ADR, migration `0035`, package
 r58, checklist `Task_35_Tenant_API_keys.md`, check `db-0035-api-keys`, CI
 step `apikeys-e2e` (window 1 minute and cache 5 s in CI).

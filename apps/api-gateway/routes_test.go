@@ -81,8 +81,8 @@ func TestRouteTable_MatchesContract(t *testing.T) {
 	// Task 39E: listModelVersions was added.
 	// Task 43: the six repair and two training-setting operations were added.
 	// Task 44: listNotificationChannels was added.
-	if len(builtOperations) != 54 || len(contractOnlyOperations) != 3 {
-		t.Fatalf("built %d, contract-only %d; want 54 and 3", len(builtOperations), len(contractOnlyOperations))
+	if len(builtOperations) != 56 || len(contractOnlyOperations) != 3 {
+		t.Fatalf("built %d, contract-only %d; want 56 and 3", len(builtOperations), len(contractOnlyOperations))
 	}
 }
 
@@ -120,7 +120,10 @@ func TestMatchRoute(t *testing.T) {
 		{"POST", "/v1/api-keys", routeBuilt, "rbac-service"}, // Task 35
 		{"POST", "/v1/api-keys/k1/rotate", routeBuilt, "rbac-service"},
 		{"DELETE", "/v1/api-keys/k1", routeBuilt, "rbac-service"},
-		{"GET", "/v1/api-keys", routeMethodNotAllowed, ""},
+		{"GET", "/v1/api-keys", routeBuilt, "rbac-service"}, // Task 45
+		{"GET", "/v1/api-keys/k1", routeMethodNotAllowed, ""},
+		{"GET", "/v1/users", routeBuilt, "rbac-service"},
+		{"POST", "/v1/users", routeMethodNotAllowed, ""},
 		{"PATCH", "/v1/tenant", routeBuilt, "rbac-service"},
 		{"GET", "/v1/invoices", routeNotImplemented, ""},
 		{"GET", "/v1/audit-log", routeBuilt, "audit-service"}, // Task 36

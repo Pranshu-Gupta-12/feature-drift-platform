@@ -130,6 +130,7 @@ var builtOperations = []operation{
 	{Method: "DELETE", Pattern: "/v1/notification-channels/{id}", Service: "notification-service", Accept: acceptOIDC, Resource: resChannel, Action: "delete"},
 	// Task 34 (ADR-0024): accounts, the Tenant & RBAC service; OIDC only,
 	// owner only (policy.yaml "user/role_management", unchanged).
+	{Method: "GET", Pattern: "/v1/users", Service: "rbac-service", Accept: acceptOIDC, Resource: resUsers, Action: "read"}, // Task 45
 	{Method: "POST", Pattern: "/v1/users/invite", Service: "rbac-service", Accept: acceptOIDC, Resource: resUsers, Action: "create"},
 	{Method: "PATCH", Pattern: "/v1/users/{id}/role", Service: "rbac-service", Accept: acceptOIDC, Resource: resUsers, Action: "update"},
 	{Method: "DELETE", Pattern: "/v1/users/{id}", Service: "rbac-service", Accept: acceptOIDC, Resource: resUsers, Action: "delete"},
@@ -137,6 +138,7 @@ var builtOperations = []operation{
 	// and API keys (resource api_key); OIDC only (a key never manages keys).
 	{Method: "GET", Pattern: "/v1/tenant", Service: "rbac-service", Accept: acceptOIDC, Resource: resTenant, Action: "read"},
 	{Method: "PATCH", Pattern: "/v1/tenant", Service: "rbac-service", Accept: acceptOIDC, Resource: resTenant, Action: "update"},
+	{Method: "GET", Pattern: "/v1/api-keys", Service: "rbac-service", Accept: acceptOIDC, Resource: resAPIKey, Action: "read"}, // Task 45
 	{Method: "POST", Pattern: "/v1/api-keys", Service: "rbac-service", Accept: acceptOIDC, Resource: resAPIKey, Action: "create"},
 	{Method: "POST", Pattern: "/v1/api-keys/{id}/rotate", Service: "rbac-service", Accept: acceptOIDC, Resource: resAPIKey, Action: "update"},
 	{Method: "DELETE", Pattern: "/v1/api-keys/{id}", Service: "rbac-service", Accept: acceptOIDC, Resource: resAPIKey, Action: "delete"},

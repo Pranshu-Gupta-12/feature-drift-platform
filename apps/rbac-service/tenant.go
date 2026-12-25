@@ -80,6 +80,9 @@ type tenantRepository interface {
 	// key's id, its scopes and the old key's revoked_at.
 	RotateApiKey(ctx context.Context, p *authmiddleware.Principal, oldID string, k newKey, window time.Duration) (string, []string, time.Time, error)
 	RevokeApiKey(ctx context.Context, p *authmiddleware.Principal, id string) error
+	// ListApiKeys returns up to limit keys after the cursor, newest first,
+	// and the cursor of the next page (nil: none).
+	ListApiKeys(ctx context.Context, p *authmiddleware.Principal, limit int, after listCursor) ([]ApiKey, *listCursor, error)
 }
 
 func rotationWindowFromEnv() (time.Duration, error) {

@@ -86,6 +86,15 @@ of the workspace: add one, enter the code sent to it, remove it; the list shows
 them partly hidden. ML engineers manage limits only, viewers see limits only. The
 API calls are exactly thirty-six generated operations.
 
+**Task 45 (Settings,
+[ADR-0037](../../docs/architecture/ADR-0037-settings-page.md)).** A view for the whole
+workspace. **API keys**: create one that sends data, reads results or both; it is
+shown once, with a copy button and an example request; replace it (the old one works
+24 more hours) or revoke it. **Team**: invite an e-mail address with a role, change
+the role, remove the person; the list says who has joined. The owner manages both, an
+admin the keys; ML engineers see the keys only; others have no Settings view. The API
+calls are exactly forty-four generated operations.
+
 ## Stack
 
 - React 19, TypeScript (`strict`), Vite; Vitest + Testing Library +

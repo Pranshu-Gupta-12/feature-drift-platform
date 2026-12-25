@@ -9,15 +9,16 @@
 // Registry), file uploads (Ingestion Service) and baselines, and since Task 43
 // (ADR-0035) the six repair and two training-setting operations (Model
 // Registry), and since Task 44 (ADR-0036) the alert-rule operations (Alert
-// Rule Service) and the notification-channel ones (Notification Service). The
-// only other
-// requests are the API Gateway's browser-login endpoints in ./session.ts
+// Rule Service) and the notification-channel ones (Notification Service),
+// and since Task 45 (ADR-0037) the API-key and user operations (Tenant & RBAC
+// Service). The only other requests are the API Gateway's browser-login endpoints in ./session.ts
 // (Task 24) and the file itself in ./upload.ts.
 import { createClient } from "./generated/client";
 import {
   approveRepair,
   cancelReprocessJob,
   createAlertRule,
+  createApiKey,
   createBaseline,
   createBatchUploadFile,
   createModel,
@@ -25,6 +26,8 @@ import {
   createNotificationChannel,
   createRepair,
   deleteAlertRule,
+  deleteApiKey,
+  deleteUser,
   disableNotificationChannel,
   downloadDriftExport,
   downloadRepairModel,
@@ -36,20 +39,25 @@ import {
   getRepair,
   getReprocessJob,
   getTrainingSetting,
+  inviteUser,
   listAlertRules,
   listAlerts,
+  listApiKeys,
   listBaselines,
   listModels,
   listModelVersions,
   listNotificationChannels,
   listRepairs,
   listReprocessJobs,
+  listUsers,
   registerBatchUpload,
   rejectRepair,
+  rotateApiKey,
   triggerReprocess,
   updateAlert,
   updateAlertRule,
   updateTrainingSetting,
+  updateUserRole,
   verifyNotificationChannel,
 } from "./generated/sdk.gen";
 import type {
@@ -58,6 +66,10 @@ import type {
   AlertRule,
   AlertRuleCreateRequest,
   AlertRuleUpdateRequest,
+  ApiKey,
+  ApiKeyCreated,
+  ApiKeyCreateRequest,
+  ApiKeyList,
   Baseline as GeneratedBaseline,
   BaselineList,
   BaselineSummary,
@@ -81,12 +93,14 @@ import type {
   RepairResult,
   ReprocessJobList,
   TrainingSetting,
+  User,
+  UserList,
   ValidationError,
 } from "./generated/types.gen";
 
 export type { RepairCandidate, RepairRequest, RepairResult };
 export type Repair = GeneratedRepair;
-export type { Alert, AlertList, AlertRule, BaselineList, BaselineSummary, DriftExportRequest, DriftTimeSeries, ReprocessJob, ReprocessJobList };
+export type { Alert, AlertList, AlertRule, ApiKey, BaselineList, BaselineSummary, DriftExportRequest, DriftTimeSeries, ReprocessJob, ReprocessJobList };
 /** An export job as the client accepts it: always with its id and status. */
 export type ExportJob = GeneratedExportJob & Required<Pick<GeneratedExportJob, "job_id" | "status">>;
 /** Models, versions and baselines as the client accepts them: always with these fields. */
@@ -100,6 +114,10 @@ export type UploadFormat = "csv" | "parquet";
 export type AlertRuleDraft = AlertRuleCreateRequest;
 export type AlertRuleChange = AlertRuleUpdateRequest;
 export type Channel = NotificationChannel;
+export type KeyScope = ApiKeyCreateRequest["scopes"][number];
+export type NewKey = ApiKeyCreated & Required<Pick<ApiKeyCreated, "id" | "key" | "scopes">>;
+export type Person = Required<User>;
+export type Role = Person["role"];
 export type AlertQuery = NonNullable<ListAlertsData["query"]>;
 export type DriftQuery = NonNullable<GetDriftTimeSeriesData["query"]>;
 export type MetricType = NonNullable<DriftQuery["metric_type"]>[number];
@@ -358,15 +376,23 @@ export function removeAlertRule(path: RulePath, token: string): Promise<ApiResul
 }
 
 /** All notification channels in use, newest first. */
-export async function fetchChannels(token: string): Promise<ApiResult<Channel[]>> {
-  const all: Channel[] = [];
+/** Every page of a list, 100 at a time. */
+async function allPages<P extends { next_cursor?: string }, T>(page: (query: { limit: number; cursor?: string }) => Promise<ApiResult<P>>, items: (p: P) => T[]): Promise<ApiResult<T[]>> {
+  const all: T[] = [];
   for (let cursor: string | undefined; ; ) {
-    const r = await settle(listNotificationChannels({ client: apiClient(token), query: { limit: 100, ...(cursor ? { cursor } : {}) } }), 200, isChannelList);
+    const r = await page({ limit: 100, ...(cursor ? { cursor } : {}) });
     if (r.kind !== "ok") return r;
-    all.push(...r.data.channels);
+    all.push(...items(r.data));
     cursor = r.data.next_cursor;
     if (!cursor) return { kind: "ok", data: all };
   }
+}
+
+export function fetchChannels(token: string): Promise<ApiResult<Channel[]>> {
+  return allPages(
+    (query) => settle(listNotificationChannels({ client: apiClient(token), query }), 200, isChannelList),
+    (p) => p.channels,
+  );
 }
 
 export function addEmail(recipient: string, token: string): Promise<ApiResult<Channel>> {
@@ -384,6 +410,52 @@ export function confirmEmail(id: string, code: string, token: string): Promise<A
 
 export function removeChannel(id: string, token: string): Promise<ApiResult<unknown>> {
   return settle(disableNotificationChannel({ client: apiClient(token), path: { id } }), 204, anything);
+}
+
+const isApiKey = (d: unknown): d is ApiKey => isObject(d) && typeof d.id === "string" && typeof d.status === "string" && typeof d.created_at === "string" && Array.isArray(d.scopes);
+const isApiKeyList = (d: unknown): d is ApiKeyList => isObject(d) && Array.isArray(d.api_keys) && d.api_keys.every(isApiKey);
+const isNewKey = (d: unknown): d is NewKey => isObject(d) && typeof d.id === "string" && typeof d.key === "string" && Array.isArray(d.scopes);
+
+export function fetchKeys(token: string): Promise<ApiResult<ApiKey[]>> {
+  return allPages(
+    (query) => settle(listApiKeys({ client: apiClient(token), query }), 200, isApiKeyList),
+    (p) => p.api_keys,
+  );
+}
+
+/** The answer holds the key itself: the only time it can be read. */
+export function addKey(scopes: KeyScope[], token: string): Promise<ApiResult<NewKey>> {
+  return settle(createApiKey({ client: apiClient(token), body: { scopes } }), 201, isNewKey);
+}
+
+export function replaceKey(id: string, token: string): Promise<ApiResult<NewKey>> {
+  return settle(rotateApiKey({ client: apiClient(token), path: { id } }), 201, isNewKey);
+}
+
+export function revokeKey(id: string, token: string): Promise<ApiResult<unknown>> {
+  return settle(deleteApiKey({ client: apiClient(token), path: { id } }), 204, anything);
+}
+
+const isPerson = (d: unknown): d is Person => isObject(d) && typeof d.id === "string" && typeof d.email === "string" && typeof d.role === "string" && typeof d.status === "string";
+const isTeam = (d: unknown): d is UserList & { users: Person[] } => isObject(d) && Array.isArray(d.users) && d.users.every(isPerson);
+
+export function fetchTeam(token: string): Promise<ApiResult<Person[]>> {
+  return allPages(
+    (query) => settle(listUsers({ client: apiClient(token), query }), 200, isTeam),
+    (p) => p.users,
+  );
+}
+
+export function invite(email: string, role: Role, token: string): Promise<ApiResult<Person>> {
+  return settle(inviteUser({ client: apiClient(token), body: { email, role } }), 201, isPerson);
+}
+
+export function changeRole(id: string, role: Role, token: string): Promise<ApiResult<Person>> {
+  return settle(updateUserRole({ client: apiClient(token), path: { id }, body: { role } }), 200, isPerson);
+}
+
+export function removePerson(id: string, token: string): Promise<ApiResult<unknown>> {
+  return settle(deleteUser({ client: apiClient(token), path: { id } }), 204, anything);
 }
 
 function errorMessages(body: unknown): string[] {

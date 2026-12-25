@@ -75,6 +75,10 @@ and strongly. A repair takes seconds to a minute.
 **Limits and addresses (Task 44):** below the alerts, set a limit for any input and
 add an e-mail address; its code and its alerts arrive at <http://localhost:8025>.
 
+**Keys and team (Task 45):** on Settings, create an API key and send data with the
+example shown, or invite an address. To join, sign out, choose Create account and
+register with that address; the confirmation e-mail arrives at the same mailbox.
+
 **Default or everything:** by default the Accuracy and Reprocess jobs pages open
 but have no results. `--profile full` adds Temporal, the nightly batch (run once
 at the start for the last two days), reprocess jobs, the audit log and usage,

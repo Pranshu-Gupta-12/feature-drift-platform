@@ -1110,8 +1110,9 @@ caption {
 .jobs + .text-button {
   margin-top: var(--space-5);
 }
-/* limits and e-mail addresses, below the alerts */
-.alert-setup {
+/* limits and e-mail addresses, below the alerts; the settings */
+.alert-setup,
+.settings {
   margin-top: var(--space-7);
 }
 .field-row {
@@ -1119,8 +1120,23 @@ caption {
   grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
   gap: var(--space-4);
 }
-.alert-setup form .note {
+.alert-setup form .note,
+.settings form .note {
   margin: 0;
+}
+/* the key, while it can be read */
+.new-key {
+  display: grid;
+  gap: var(--space-4);
+  max-width: 704px;
+  margin-top: var(--space-5);
+}
+.new-key p,
+.new-key pre {
+  margin: 0;
+}
+.new-key input {
+  font-family: ui-monospace, Consolas, monospace;
 }
 .state--on .job-status {
   color: var(--ok);
@@ -1280,7 +1296,7 @@ caption {
 
 /* ---------- smaller screens ---------- */
 
-@media (max-width: 1180px) {
+@media (max-width: 1270px) {
   .session-where {
     display: none;
   }
@@ -1297,7 +1313,7 @@ caption {
   }
 }
 /* the header is one row and just fits */
-@media (min-width: 1000px) and (max-width: 1100px) {
+@media (min-width: 1000px) and (max-width: 1190px) {
   .session-who {
     display: none;
   }

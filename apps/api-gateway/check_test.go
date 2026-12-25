@@ -103,6 +103,13 @@ func TestCheck_Outcomes(t *testing.T) {
 		{"API key create with a key", "POST", "/check/v1/api-keys", key("ingest"), 401},
 		{"API key create, ml_engineer", "POST", "/check/v1/api-keys", user("ml_engineer"), 403},
 		{"API key create, admin", "POST", "/check/v1/api-keys", user("admin"), 200},
+		// Task 45: the lists of the Settings page
+		{"API key list, ml_engineer", "GET", "/check/v1/api-keys", user("ml_engineer"), 200},
+		{"API key list, viewer", "GET", "/check/v1/api-keys", user("viewer"), 403},
+		{"API key list with a key", "GET", "/check/v1/api-keys", key("query:read"), 401},
+		{"user list, owner", "GET", "/check/v1/users", user("owner"), 200},
+		{"user list, admin", "GET", "/check/v1/users", user("admin"), 403},
+		{"user list with a key", "GET", "/check/v1/users", key("query:read"), 401},
 		{"tenant settings, admin", "GET", "/check/v1/tenant", user("admin"), 403},
 		{"tenant settings, owner", "PATCH", "/check/v1/tenant", user("owner"), 200},
 		{"internal path (user) to Envoy's 501", "POST", "/check/v1/internal/tenants/x/suspend", user("owner"), 200},

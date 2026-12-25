@@ -117,7 +117,7 @@ func TestEnvoyRoutes_MatchTheRouteTable(t *testing.T) {
 		}
 	}
 	for _, p := range []string{"/v1/nope", "/v1", "/v1/", "/v1/models/a/b", "/v1/predictions/x", "/v1/predictions/batch-upload/x/y", "/v1/alerts/a/b", "/v1/api-keys/a/b",
-		"/v1/users", "/v1/reprocess-jobs", "/v1/export", "/v1/internal/tenants/x", "/v1/models/a/versions/b/reprocess/x",
+		"/v1/usersx", "/v1/users/a/b", "/v1/reprocess-jobs", "/v1/export", "/v1/internal/tenants/x", "/v1/models/a/versions/b/reprocess/x",
 		"/v1/repairs", "/v1/repairs/a/approve/x", "/v1/training-setting/x"} {
 		if got := envoyCluster(t, routes, p); got != "direct:404" {
 			t.Errorf("%s: Envoy routes to %q, want the direct 404", p, got)

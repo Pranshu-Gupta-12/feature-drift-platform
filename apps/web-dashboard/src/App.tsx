@@ -5,6 +5,7 @@ import { AccuracyView } from "./components/AccuracyView";
 import { AlertEmails } from "./components/AlertEmails";
 import { AlertLimits } from "./components/AlertLimits";
 import { AlertsView } from "./components/AlertsView";
+import { ApiKeys } from "./components/ApiKeys";
 import { DriftQuery, type JobRef } from "./components/DriftQuery";
 import { Footer } from "./components/Footer";
 import { ModelsView } from "./components/ModelsView";
@@ -12,7 +13,9 @@ import { RepairView } from "./components/RepairView";
 import { ReprocessView } from "./components/ReprocessView";
 import { SessionBar } from "./components/SessionBar";
 import { SignInScreen } from "./components/SignInScreen";
+import { Team } from "./components/Team";
 import { useCatalog } from "./components/useCatalog";
+import { canSeeKeys } from "./lib/keys";
 import { signInReason } from "./lib/signin";
 import { VersionPicker } from "./components/VersionPicker";
 import { panelId, tabId, ViewTabs, type View } from "./components/ViewTabs";
@@ -27,7 +30,7 @@ import { TIME_NOTE } from "./lib/time";
  * adds a third, Alerts; Task 39D (ADR-0032) Accuracy and the results
  * download; Task 39E (ADR-0033) Models, and picking a model by its name;
  * Task 43 (ADR-0035) Repair; Task 44 (ADR-0036) limits and e-mail
- * addresses under Alerts.
+ * addresses under Alerts; Task 45 (ADR-0037) Settings: API keys and Team.
  *
  * Authentication: the API Gateway's browser login (Task 24, ADR-0014), in
  * development too (the dev server forwards /auth and /v1 to a gateway or
@@ -81,6 +84,7 @@ const VIEW_TEXT: Record<View, { title: string; lead: string }> = {
   repair: { title: "Repair", lead: "Train a replacement model and compare it with the current one." },
   reprocess: { title: "Reprocess jobs", lead: "Recalculate drift results for earlier dates using a different baseline." },
   alerts: { title: "Alerts", lead: "Review and manage alerts." },
+  settings: { title: "Settings", lead: "Manage API keys and team members." },
 };
 
 interface WorkspaceProps {
@@ -91,8 +95,9 @@ interface WorkspaceProps {
 }
 
 /**
- * The app shell and its views (Tasks 32, 33, 39D, 39E, 43): Models, Drift,
- * Accuracy, Repair, Reprocess jobs and Alerts, switched in the header. All views
+ * The app shell and its views (Tasks 32, 33, 39D, 39E, 43, 45): Models, Drift,
+ * Accuracy, Repair, Reprocess jobs, Alerts and Settings, switched in the header.
+ * Settings is there only for a role that may read it. All views
  * stay mounted so switching keeps their state; only the shown one is
  * visible, and the Reprocess view polls only while it is shown.
  */
@@ -110,6 +115,7 @@ function Workspace({ token, role, topbar, onUnauthorized }: WorkspaceProps) {
     if (job && (ids.modelId !== form.modelId || ids.versionId !== form.versionId)) setJob(null);
   };
 
+  const settings = canSeeKeys(role);
   const version = catalog.versions?.find((v) => v.id === form.versionId);
   const schema = version?.feature_schema;
   const featureNames = useMemo(() => (schema ? Object.keys(schema).sort() : null), [schema]);
@@ -131,7 +137,7 @@ function Workspace({ token, role, topbar, onUnauthorized }: WorkspaceProps) {
       <header className="masthead">
         <div className="masthead-row">
           <h1 className="wordmark">Feature Drift</h1>
-          <ViewTabs value={view} onChange={setView} />
+          <ViewTabs value={view} settings={settings} onChange={setView} />
           {topbar}
         </div>
       </header>
@@ -140,13 +146,15 @@ function Workspace({ token, role, topbar, onUnauthorized }: WorkspaceProps) {
           <h2>{VIEW_TEXT[view].title}</h2>
           <p className="lead">{VIEW_TEXT[view].lead}</p>
         </header>
-        <VersionPicker
-          modelId={form.modelId}
-          versionId={form.versionId}
-          catalog={catalog}
-          disabled={driftLoading || uploading}
-          onChange={pick}
-        />
+        {view !== "settings" && (
+          <VersionPicker
+            modelId={form.modelId}
+            versionId={form.versionId}
+            catalog={catalog}
+            disabled={driftLoading || uploading}
+            onChange={pick}
+          />
+        )}
         {panel(
           "models",
           <ModelsView
@@ -230,6 +238,14 @@ function Workspace({ token, role, topbar, onUnauthorized }: WorkspaceProps) {
             </div>
           </>,
         )}
+        {settings &&
+          panel(
+            "settings",
+            <div className="settings">
+              <ApiKeys token={token} role={role} version={version} active={view === "settings"} onUnauthorized={onUnauthorized} />
+              <Team token={token} role={role} active={view === "settings"} onUnauthorized={onUnauthorized} />
+            </div>,
+          )}
       </main>
       <Footer>{TIME_NOTE}</Footer>
     </div>

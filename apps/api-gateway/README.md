@@ -78,7 +78,9 @@ operations (`model/model_version`; the model download needs update) and
 `getTrainingSetting` and `updateTrainingSetting` (resource
 `training_setting`), OIDC only, making 53 built; Task 44 built the
 notification service's new `listNotificationChannels`, OIDC only, read on
-`notification_channel` (owner, admin), making 54 built), and the 3 contract-only operations; tests keep it equal to
+`notification_channel` (owner, admin), making 54 built; Task 45 built the RBAC
+service's new `listUsers` (read on `user/role_management`) and `listApiKeys` (read on
+`api_key`), OIDC only, making 56 built), and the 3 contract-only operations; tests keep it equal to
 `packages/schema-contracts/openapi/openapi.yaml` and to Envoy's routes.
 
 ## Configuration (auth service)
@@ -151,6 +153,6 @@ the services are addressed by name (`<service>:8080`).
 ## Not here yet
 
 Tenant assertions for the workers (ADR-0015 leaves them on `app.tenant_id`),
-API-key management (G-P5), per-tenant SSO and MFA policy (the identity broker's
+per-tenant SSO and MFA policy (the identity broker's
 configuration), Envoy's connection and overload limits and TLS termination
 (Deployment), mTLS between services, per-tier limits and quotas.

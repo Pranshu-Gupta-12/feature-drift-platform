@@ -1,7 +1,7 @@
 # Feature Drift Detection Platform — Monorepo
 
 > **Build log.** This file is the task-by-task development record
-> (Tasks 0–39E, 41, 43 and 44), kept as written during development. Some "not yet"
+> (Tasks 0–39E, 41 and 43–45), kept as written during development. Some "not yet"
 > items further down were built in later tasks; the current overview is the
 > top-level [README](README.md).
 
@@ -270,6 +270,12 @@ the addresses alerts are sent to. An address is used once the code sent to it is
 entered. The notification service gains one operation, the list of its channels.
 No migration. Not included: Slack and other channels on the page, a second value
 for critical alerts, suggested limits. **Complete** (owner, 2026-12-25).
+
+**Task 45** (Settings page, ADR-0037): the owner or an admin creates, replaces and
+revokes the API keys with which a company's systems send data, and the owner invites
+people, changes their roles and removes them. The RBAC service gains two operations,
+the list of keys and the list of people. No migration. Not included: names for keys,
+invitation e-mails, switching workspaces. **Complete** (owner, 2026-12-25).
 
 What exists:
 

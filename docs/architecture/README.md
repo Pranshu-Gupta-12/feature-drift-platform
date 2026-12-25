@@ -332,3 +332,7 @@ sequentially.
   — **Accepted** (owner, 2026-12-25; Task 44 **complete**): the Alerts page sets the limits that raise alerts and
   the e-mail addresses that receive them; one new operation lists the notification
   channels. No migration. Amends ADR-0004, ADR-0009, ADR-0013 and ADR-0023.
+- [`ADR-0037-settings-page.md`](ADR-0037-settings-page.md)
+  — **Accepted** (owner, 2026-12-25; Task 45 **complete**): the Settings page creates, replaces and revokes API keys
+  and manages the team; two new operations list the keys and the people. No
+  migration. Amends ADR-0004, ADR-0013, ADR-0024 and ADR-0025.

@@ -480,6 +480,11 @@ export type User = {
     status?: 'invited' | 'active';
 };
 
+export type UserList = {
+    users: Array<User>;
+    next_cursor?: string;
+};
+
 export type UserInviteRequest = {
     email: string;
     role: 'owner' | 'admin' | 'ml_engineer' | 'viewer' | 'billing_admin';
@@ -491,6 +496,26 @@ export type UserRoleUpdateRequest = {
 
 export type ApiKeyCreateRequest = {
     scopes: Array<'ingest' | 'query:read'>;
+};
+
+export type ApiKey = {
+    id: string;
+    scopes: Array<string>;
+    /**
+     * active; rotating (replaced, still accepted until `revoked_at`); revoked (Task 45).
+     *
+     */
+    status: 'active' | 'rotating' | 'revoked';
+    created_at: string;
+    /**
+     * When the key stopped, or will stop, working.
+     */
+    revoked_at?: string;
+};
+
+export type ApiKeyList = {
+    api_keys: Array<ApiKey>;
+    next_cursor?: string;
 };
 
 export type ApiKeyCreated = {
@@ -1725,6 +1750,46 @@ export type DisableNotificationChannelResponses = {
 
 export type DisableNotificationChannelResponse = DisableNotificationChannelResponses[keyof DisableNotificationChannelResponses];
 
+export type ListUsersData = {
+    body?: never;
+    path?: never;
+    query?: {
+        limit?: number;
+        cursor?: string;
+    };
+    url: '/users';
+};
+
+export type ListUsersErrors = {
+    /**
+     * Invalid limit or cursor
+     */
+    400: ValidationError;
+    /**
+     * Missing or invalid bearer token (plain text `unauthorized`)
+     */
+    401: string;
+    /**
+     * Authenticated but the role may not read this list
+     */
+    403: Error;
+    /**
+     * Internal error
+     */
+    500: Error;
+};
+
+export type ListUsersError = ListUsersErrors[keyof ListUsersErrors];
+
+export type ListUsersResponses = {
+    /**
+     * Users, newest first
+     */
+    200: UserList;
+};
+
+export type ListUsersResponse = ListUsersResponses[keyof ListUsersResponses];
+
 export type InviteUserData = {
     body: UserInviteRequest;
     path?: never;
@@ -1864,6 +1929,46 @@ export type UpdateTenantResponses = {
 };
 
 export type UpdateTenantResponse = UpdateTenantResponses[keyof UpdateTenantResponses];
+
+export type ListApiKeysData = {
+    body?: never;
+    path?: never;
+    query?: {
+        limit?: number;
+        cursor?: string;
+    };
+    url: '/api-keys';
+};
+
+export type ListApiKeysErrors = {
+    /**
+     * Invalid limit or cursor
+     */
+    400: ValidationError;
+    /**
+     * Missing or invalid bearer token (plain text `unauthorized`)
+     */
+    401: string;
+    /**
+     * Authenticated but the role may not read this list
+     */
+    403: Error;
+    /**
+     * Internal error
+     */
+    500: Error;
+};
+
+export type ListApiKeysError = ListApiKeysErrors[keyof ListApiKeysErrors];
+
+export type ListApiKeysResponses = {
+    /**
+     * API keys, newest first
+     */
+    200: ApiKeyList;
+};
+
+export type ListApiKeysResponse = ListApiKeysResponses[keyof ListApiKeysResponses];
 
 export type CreateApiKeyData = {
     body: ApiKeyCreateRequest;

@@ -84,6 +84,9 @@ x-seeder: &seeder
     ARCHIVE_BUCKET: fddp-raw-predictions
     DEMO_API_KEY_FILE: /run/fddp-demo/api-key
     DEMO_GATEWAY_URL: http://envoy:8000
+    DEMO_SERVICES: >- # the demo is ready when all of them answer
+      model-registry-service:8080 ingestion-service:8080 baseline-service:8080 query-service:8080
+      alert-rule-service:8080 rbac-service:8080 notification-service:8080 web-dashboard:8080
     DEMO_SITE_URL: http://localhost:8000
     DEMO_MAIL_URL: http://localhost:8025
 
@@ -221,7 +224,15 @@ services:
     environment: { UPLOAD_STORAGE_ORIGIN: "http://localhost:9000" }
     ports: ["127.0.0.1:8000:8000"]
     volumes: ["../../apps/api-gateway/envoy/envoy.yaml:/etc/envoy/envoy.yaml:ro"]
-    depends_on: *after-setup
+    depends_on: # Envoy looks a service up when it starts, and again only 5 seconds after a miss
+      model-registry-service: { condition: service_started }
+      ingestion-service: { condition: service_started }
+      baseline-service: { condition: service_started }
+      query-service: { condition: service_started }
+      alert-rule-service: { condition: service_started }
+      rbac-service: { condition: service_started }
+      notification-service: { condition: service_started }
+      web-dashboard: { condition: service_started }
 
   auth:
     <<: *long-running

@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -60,5 +61,19 @@ func TestSite_ChartIsReadyAtTheEndOfTheEarlierPredictions(t *testing.T) {
 	srv.Close()
 	if err := chartReady(context.Background(), s, end, end.Add(8*24*time.Hour)); err != nil {
 		t.Errorf("a demo started again after a week waits for a chart that can no longer show its first day: %v", err)
+	}
+}
+
+func TestServicesAnswer_NamesTheOneThatDoesNot(t *testing.T) {
+	open := httptest.NewServer(http.NotFoundHandler())
+	defer open.Close()
+	closed := httptest.NewServer(http.NotFoundHandler())
+	up, down := open.Listener.Addr().String(), closed.Listener.Addr().String()
+	if err := servicesAnswer(context.Background(), []string{up, down}); err != nil {
+		t.Errorf("both take connections: %v", err)
+	}
+	closed.Close()
+	if err := servicesAnswer(context.Background(), []string{up, down}); err == nil || !strings.Contains(err.Error(), down) {
+		t.Errorf("one does not answer: %v", err)
 	}
 }

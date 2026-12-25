@@ -42,6 +42,7 @@ type config struct {
 	dsn, bucket, keyFile  string
 	gateway, site, mail   string
 	email, passwordToShow string
+	services              []string // host:port of each service behind the gateway
 }
 
 func configFromEnv() (config, error) {
@@ -58,7 +59,7 @@ func configFromEnv() (config, error) {
 	c := config{
 		brokers: strings.Split(get("KAFKA_BOOTSTRAP_SERVERS"), ","), dsn: dsn.String(), bucket: get("ARCHIVE_BUCKET"),
 		keyFile: get("DEMO_API_KEY_FILE"), gateway: get("DEMO_GATEWAY_URL"), site: get("DEMO_SITE_URL"), mail: get("DEMO_MAIL_URL"),
-		email: get("DEMO_USER_EMAIL"), passwordToShow: get("DEMO_USER_PASSWORD"),
+		email: get("DEMO_USER_EMAIL"), passwordToShow: get("DEMO_USER_PASSWORD"), services: strings.Fields(get("DEMO_SERVICES")),
 	}
 	if len(missing) > 0 {
 		return c, fmt.Errorf("not set: %s", strings.Join(missing, ", "))
@@ -212,6 +213,7 @@ func runDemo(ctx context.Context, c config) error {
 		what string
 		f    func(context.Context) error
 	}{
+		{"the services", func(ctx context.Context) error { return servicesAnswer(ctx, c.services) }},
 		{"the site", func(ctx context.Context) error {
 			return newSite(c.gateway, "").call(ctx, http.MethodGet, "/", nil, http.StatusOK, nil)
 		}},

@@ -8,6 +8,7 @@ import (
 	"io"
 	"log"
 	"math/rand"
+	"net"
 	"net/http"
 	"time"
 )
@@ -51,6 +52,19 @@ func (s *site) call(ctx context.Context, method, path string, body []byte, want 
 		return nil
 	}
 	return json.Unmarshal(answer, into)
+}
+
+// servicesAnswer returns nil once each of addrs takes connections. Until then
+// a page of the site can still show an error.
+func servicesAnswer(ctx context.Context, addrs []string) error {
+	for _, a := range addrs {
+		conn, err := (&net.Dialer{Timeout: 5 * time.Second}).DialContext(ctx, "tcp", a)
+		if err != nil {
+			return fmt.Errorf("%s does not answer: %w", a, err)
+		}
+		conn.Close()
+	}
+	return nil
 }
 
 // predictionRequest is p as a customer's program would send it.
